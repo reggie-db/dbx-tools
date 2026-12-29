@@ -3,7 +3,4 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as cli from "./src/auth/cli.ts";
-export * as options from "./src/auth/options.ts";
 export { buildProgram } from "./src/auth/cli.ts";
-export { AuthCliOptionsSchema, TokenCommandOptionsSchema, databricksAuthOptions } from "./src/auth/options.ts";
-export type { AuthCliOptions, TokenCommandOptions } from "./src/auth/options.ts";

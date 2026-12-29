@@ -156,7 +156,6 @@
             "--no-orphans",
             "--isolate",
             "--timeout=0",
-            "./test/appkit-options.test.ts",
             "./test/auth-cli.test.ts",
             "./test/auth-proxy-cli.test.ts",
             "./test/brand.test.ts",

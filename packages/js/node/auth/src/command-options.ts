@@ -1,16 +1,20 @@
 /**
- * Databricks auth command-line option schemas and runtime projection.
+ * Flat option schemas, their conversion to client options, and the JSON shapes
+ * printed by auth commands.
  *
  * @module
  */
 
+import type { DatabricksAuthClientInfo } from "@dbx-tools/shared-auth";
+import { parseList } from "@dbx-tools/shared-core";
+import { z } from "zod";
+
+import type { AccessToken, AuthClient } from "./client.ts";
 import {
   AuthOptionsSchema,
   DatabricksAuthOptionsSchema,
   type DatabricksAuthOptions,
-} from "@dbx-tools/auth";
-import { parseList } from "@dbx-tools/shared-core";
-import { z } from "zod";
+} from "./config.ts";
 
 export const AuthCliOptionsSchema = z
   .object({
@@ -20,7 +24,7 @@ export const AuthCliOptionsSchema = z
       .preprocess(
         (value) =>
           Array.isArray(value) ? value.flatMap((entry) => parseList(String(entry))) : value,
-        z.array(z.string().trim().min(1)),
+        DatabricksAuthOptionsSchema.shape.scopes.unwrap(),
       )
       .default([])
       .describe("OAuth scopes."),
@@ -50,7 +54,7 @@ export type AuthCliOptions = z.output<typeof AuthCliOptionsSchema>;
 
 export type TokenCommandOptions = z.output<typeof TokenCommandOptionsSchema>;
 
-/** Project CLI controls without overriding the auth package's credential-source resolution. */
+/** Project flat command controls without overriding the auth package's credential-source resolution. */
 export function databricksAuthOptions(options: AuthCliOptions): DatabricksAuthOptions {
   return {
     profile: options.profile,
@@ -64,5 +68,28 @@ export function databricksAuthOptions(options: AuthCliOptions): DatabricksAuthOp
     },
     preferUserToMachine: options.preferUserToMachine,
     preferAuthType: options.preferAuthType,
+  };
+}
+
+/** Token record printed with the field names the Databricks CLI uses. */
+export function tokenJson(token: AccessToken): Record<string, unknown> {
+  return {
+    access_token: token.accessToken,
+    token_type: token.tokenType,
+    ...(token.expiry ? { expiry: token.expiry } : {}),
+    ...(token.scopes.length ? { scopes: token.scopes } : {}),
+  };
+}
+
+/** The serializable identity fields of an authentication client. */
+export function clientInfo(auth: AuthClient): DatabricksAuthClientInfo {
+  return {
+    ...(auth.profile ? { profile: auth.profile } : {}),
+    host: auth.host,
+    ...(auth.accountId ? { accountId: auth.accountId } : {}),
+    ...(auth.workspaceId ? { workspaceId: auth.workspaceId } : {}),
+    target: auth.target,
+    authType: auth.authType,
+    principal: auth.principal,
   };
 }

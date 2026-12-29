@@ -7,9 +7,6 @@
  *
  * @module
  */
-import { homedir } from "node:os";
-import { join } from "node:path";
-
 import { runtime as graphitiRuntime } from "@dbx-tools/appkit-memory/graphiti";
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
 import {
@@ -20,18 +17,10 @@ import {
 } from "@dbx-tools/cli-service";
 import { serviceTrayIcon } from "@dbx-tools/cli-service";
 import { defineDatabricksService } from "@dbx-tools/cli-service/databricks";
-import {
-  GraphitiCliOptionsSchema,
-  GraphitiOptionsSchema,
-  graphitiOptionsEnvironment,
-  type GraphitiOptions,
-} from "@dbx-tools/shared-graphiti";
+import { GraphitiCliOptionsSchema, type GraphitiOptions } from "@dbx-tools/shared-graphiti";
 import { Command } from "commander";
 
 import { PACKAGE_VERSION } from "../../index.ts";
-
-const DEFAULT_SERVICE_DIRECTORY = join(homedir(), ".dbx-tools", "services", "graphiti");
-const DEFAULT_SERVICE_HOME = join(homedir(), ".dbx-tools", "graphiti");
 
 /** Injectable runtime and service lifecycle boundaries for CLI callers. */
 export interface GraphitiCliDependencies {
@@ -46,17 +35,10 @@ export function graphitiServiceDefinition(
   options: GraphitiOptions = {},
   serviceOptions: Pick<CliServiceInstallOptions, "waitForAuth"> = {},
 ): CliServiceDefinition {
-  const resolved = GraphitiOptionsSchema.parse({
-    ...options,
-    graphitiHome: options.graphitiHome ?? DEFAULT_SERVICE_HOME,
-  });
-  return defineDatabricksService(import.meta.url, "graphiti", serviceOptions, resolved.profile, {
+  const { profile, ...runtime } = graphitiRuntime.graphitiServiceRuntime(options);
+  return defineDatabricksService(import.meta.url, "graphiti", serviceOptions, profile, {
     icon: serviceTrayIcon("graphiti"),
-    dataDirectory: DEFAULT_SERVICE_DIRECTORY,
-    pythonPackage: {
-      name: resolved.databaseUrl ? "dbx-tools-graphiti" : "dbx-tools-graphiti[dev]",
-    },
-    command: { environment: graphitiOptionsEnvironment(resolved) },
+    ...runtime,
   });
 }
 

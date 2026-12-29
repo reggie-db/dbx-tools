@@ -12,34 +12,9 @@
  * @module
  */
 
-import { autoConfigure } from "@dbx-tools/appkit/auto-configure";
+import { EnvCommandOptionsSchema, exportAppKitEnv } from "@dbx-tools/appkit/auto-configure";
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
-import { log } from "@dbx-tools/shared-core";
 import { Command } from "commander";
-
-import {
-  diffEnv,
-  EnvCommandOptionsSchema,
-  formatEnvExport,
-  snapshotEnv,
-  type EnvCommandOptions,
-} from "./env-export.ts";
-
-const logger = log.logger("appkit-env");
-
-/** Run auto-config and write the resulting env delta to stdout. */
-async function writeEnvExport(opts: EnvCommandOptions): Promise<void> {
-  if (opts.quiet) {
-    process.env.LOG_LEVEL = "error";
-  }
-
-  logger.debug("Snapshotting env vars");
-  const before = snapshotEnv();
-  await autoConfigure({ autoConfigure: "env" });
-  const changes = diffEnv(before, snapshotEnv());
-
-  process.stdout.write(formatEnvExport(changes, opts.format));
-}
 
 /**
  * Build the `env` command on its own, so a host CLI can mount it under a
@@ -51,7 +26,7 @@ export function buildEnvCommand(name = "env"): Command {
     EnvCommandOptionsSchema,
   );
   return command.action(async () => {
-    await writeEnvExport(parseArgs(command, EnvCommandOptionsSchema));
+    process.stdout.write(await exportAppKitEnv(parseArgs(command, EnvCommandOptionsSchema)));
   });
 }
 

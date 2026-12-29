@@ -34,6 +34,24 @@ Set `DBX_TOOLS_APPKIT_LAKEBASE_READY_TIMEOUT_MS` in the environment or `.env`
 to change the total wait in milliseconds. Set it to `0` to skip the readiness
 check. This setting does not change the native plugin's connection timeout.
 
+## Export the resolved environment
+
+`dbx appkit env` is built from `autoConfigure` and these helpers from
+`@dbx-tools/appkit/auto-configure`:
+
+```ts
+import {
+  autoConfigure,
+  diffEnv,
+  formatEnvExport,
+  snapshotEnv,
+} from "@dbx-tools/appkit/auto-configure";
+
+const before = snapshotEnv();
+await autoConfigure({ autoConfigure: "env" });
+process.stdout.write(formatEnvExport(diffEnv(before, snapshotEnv()), "export"));
+```
+
 ## Deliver a Lakebase connection to a sidecar
 
 Enable the authenticated connection endpoint on the existing native AppKit server:

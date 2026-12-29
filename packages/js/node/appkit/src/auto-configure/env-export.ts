@@ -5,7 +5,9 @@
  * @module
  */
 
+import { log } from "@dbx-tools/shared-core";
 import { z } from "zod";
+import { autoConfigure } from "./auto-configure.ts";
 
 export const EnvExportFormatSchema = z
   .preprocess(
@@ -121,4 +123,20 @@ export function formatEnvExport(env: Record<string, string>, format: EnvExportFo
 /** Normalize CLI format aliases to a supported export format. */
 export function parseEnvExportFormat(value: string): EnvExportFormat {
   return EnvExportFormatSchema.parse(value);
+}
+
+const logger = log.logger("appkit-env");
+
+/** Run auto-configuration and format the changed environment variables. */
+export async function exportAppKitEnv(opts: EnvCommandOptions): Promise<string> {
+  if (opts.quiet) {
+    process.env.LOG_LEVEL = "error";
+  }
+
+  logger.debug("Snapshotting env vars");
+  const before = snapshotEnv();
+  await autoConfigure({ autoConfigure: "env" });
+  const changes = diffEnv(before, snapshotEnv());
+
+  return formatEnvExport(changes, opts.format);
 }

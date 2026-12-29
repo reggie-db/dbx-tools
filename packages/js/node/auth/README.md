@@ -82,6 +82,25 @@ Browser and UI code should import auth-type values, target values, profile
 summaries, profile selections, and client-configuration schemas from
 `@dbx-tools/shared-auth`.
 
+## Build an auth command
+
+`AuthCliOptionsSchema` and `TokenCommandOptionsSchema` describe the flat options
+that `dbx auth` accepts. `databricksAuthOptions()` converts them to client
+options, and `tokenJson()` and `clientInfo()` shape the printed records.
+
+```ts
+import {
+  AuthCliOptionsSchema,
+  clientInfo,
+  createAuthClient,
+  databricksAuthOptions,
+} from "@dbx-tools/auth";
+
+const options = AuthCliOptionsSchema.parse({ profile: "PROFILE" });
+const auth = await createAuthClient(databricksAuthOptions(options));
+console.log(clientInfo(auth));
+```
+
 ## Use the credentials in a client
 
 Use the returned `AuthClient` directly:

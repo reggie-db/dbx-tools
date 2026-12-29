@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { EnvCommandOptionsSchema, EnvExportFormatSchema } from "../src/appkit/env-export.ts";
+import {
+  EnvCommandOptionsSchema,
+  EnvExportFormatSchema,
+} from "../src/auto-configure/env-export.ts";
 
 describe("AppKit environment export options", () => {
   it("normalizes supported output aliases", () => {

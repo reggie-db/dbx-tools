@@ -2,6 +2,8 @@
 // Regenerated from the exporting modules in ./src.
 // Hand edits are overwritten on the next generation; this file is read-only.
 
-
+export * as envExport from "./src/auto-configure/env-export.ts";
 export { autoConfigure, redactLakebaseConnection } from "./src/auto-configure/auto-configure.ts";
 export type { AutoConfigureMode, AutoConfigurePlugin, AutoConfigureOptions } from "./src/auto-configure/auto-configure.ts";
+export { EnvExportFormatSchema, snapshotEnv, diffEnv, defaultEnvExportFormat, EnvCommandOptionsSchema, formatEnvExport, parseEnvExportFormat, exportAppKitEnv } from "./src/auto-configure/env-export.ts";
+export type { EnvExportFormat, EnvCommandOptions } from "./src/auto-configure/env-export.ts";

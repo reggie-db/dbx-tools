@@ -4,11 +4,13 @@
  * @module
  */
 
-import { delimiter, dirname } from "node:path";
+import { homedir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
 import { spawn } from "@dbx-tools/core";
 import type { ChildProcessResult } from "@dbx-tools/core";
 import { poll, isDatabricksAppEnv, memoize, formatListenAddress } from "@dbx-tools/shared-core";
 import {
+  GraphitiOptionsSchema,
   type GraphitiOptions,
   type ResolvedGraphitiOptions,
   graphitiOptionsEnvironment,
@@ -42,6 +44,26 @@ export type GraphitiRuntimeOptions = GraphitiOptions & {
 };
 
 const HEALTH_CHECK_INTERVAL_MS = 200;
+
+function graphitiDistribution(dev: boolean): string {
+  return dev ? "dbx-tools-graphiti[dev]" : "dbx-tools-graphiti";
+}
+
+/** Resolve the service home, embedded database extra and child environment. */
+export function graphitiServiceRuntime(options: GraphitiOptions = {}) {
+  const root = join(homedir(), ".dbx-tools");
+  const resolved = GraphitiOptionsSchema.parse({
+    ...options,
+    graphitiHome: options.graphitiHome ?? join(root, "graphiti"),
+  });
+  return {
+    profile: resolved.profile,
+    dataDirectory: join(root, "services", "graphiti"),
+    pythonPackage: { name: graphitiDistribution(!resolved.databaseUrl) },
+    command: { environment: graphitiOptionsEnvironment(resolved) },
+  };
+}
+
 const PYTHON_CANDIDATES = ["python", "python3"] as const;
 const GRAPHITI_IMPORT_PROBE = "import dbx_tools.graphiti";
 
@@ -144,10 +166,9 @@ export async function resolveGraphitiPythonCommand(
     const installed = await graphitiPython();
     if (installed) return { command: installed, args };
   }
-  const extra = options.dev ? "[dev]" : "";
   const packageArgs = [
     "--with",
-    `dbx-tools-graphiti${extra}==${(await import("../../index.ts")).PACKAGE_VERSION}`,
+    `${graphitiDistribution(!!options.dev)}==${(await import("../../index.ts")).PACKAGE_VERSION}`,
   ];
   return {
     command: "uv",

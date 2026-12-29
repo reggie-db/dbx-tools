@@ -7,31 +7,25 @@
  * @module
  */
 
-import * as databricks from "@dbx-tools/auth";
-import { addArgs, parseArgs } from "@dbx-tools/cli-args";
-import type { DatabricksAuthClientInfo } from "@dbx-tools/shared-auth";
-import { Command } from "commander";
-
 import {
   AuthCliOptionsSchema,
+  clientInfo,
   databricksAuthOptions,
   TokenCommandOptionsSchema,
-  type AuthCliOptions,
-} from "./options.ts";
-
-interface AuthContext {
-  auth: databricks.AuthClient;
-  close(): Promise<void>;
-}
+  tokenJson,
+  createAuthClient,
+} from "@dbx-tools/auth";
+import { addArgs, parseArgs } from "@dbx-tools/cli-args";
+import { Command } from "commander";
 
 interface AuthCliDependencies {
-  createAuthClient: typeof databricks.client.createAuthClient;
+  createAuthClient: typeof createAuthClient;
   writeJson(value: unknown): void;
   writeText(value: string): void;
 }
 
 const DEFAULT_DEPENDENCIES: AuthCliDependencies = {
-  createAuthClient: databricks.client.createAuthClient,
+  createAuthClient: createAuthClient,
   writeJson: (value) => {
     process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
   },
@@ -39,54 +33,6 @@ const DEFAULT_DEPENDENCIES: AuthCliDependencies = {
     process.stdout.write(`${value}\n`);
   },
 };
-
-/** Open the selected authentication client. */
-async function openAuth(
-  options: AuthCliOptions,
-  dependencies: AuthCliDependencies,
-): Promise<AuthContext> {
-  return {
-    auth: await dependencies.createAuthClient(databricksAuthOptions(options)),
-    close: async () => {},
-  };
-}
-
-/** Execute an auth action and close resources owned by the command. */
-async function withAuth(
-  options: AuthCliOptions,
-  dependencies: AuthCliDependencies,
-  action: (context: AuthContext) => Promise<void>,
-): Promise<void> {
-  const context = await openAuth(options, dependencies);
-  try {
-    await action(context);
-  } finally {
-    await context.close();
-  }
-}
-
-/** Shape a generated token record for stable CLI JSON output. */
-function tokenJson(token: databricks.AccessToken): Record<string, unknown> {
-  return {
-    access_token: token.accessToken,
-    token_type: token.tokenType,
-    ...(token.expiry ? { expiry: token.expiry } : {}),
-    ...(token.scopes.length ? { scopes: token.scopes } : {}),
-  };
-}
-
-/** Select the serializable identity fields from an authentication client. */
-function clientInfo(auth: databricks.AuthClient): DatabricksAuthClientInfo {
-  return {
-    ...(auth.profile ? { profile: auth.profile } : {}),
-    host: auth.host,
-    ...(auth.accountId ? { accountId: auth.accountId } : {}),
-    ...(auth.workspaceId ? { workspaceId: auth.workspaceId } : {}),
-    target: auth.target,
-    authType: auth.authType,
-    principal: auth.principal,
-  };
-}
 
 /** Build the `dbx auth` Commander program without parsing arguments. */
 export function buildProgram(
@@ -101,15 +47,15 @@ export function buildProgram(
       .showHelpAfterError(),
     AuthCliOptionsSchema,
   );
-  const options = (): AuthCliOptions => parseArgs(program, AuthCliOptionsSchema);
+  const client = () =>
+    dependencies.createAuthClient(databricksAuthOptions(parseArgs(program, AuthCliOptionsSchema)));
 
   program
     .command("login")
     .description("Force browser login and return an access token")
     .action(async () => {
-      await withAuth(options(), dependencies, async ({ auth }) => {
-        dependencies.writeJson(tokenJson(await auth.token({ login: true })));
-      });
+      const auth = await client();
+      dependencies.writeJson(tokenJson(await auth.token({ login: true })));
     });
 
   const tokenCommand = addArgs(
@@ -118,50 +64,45 @@ export function buildProgram(
   );
   tokenCommand.action(async () => {
     const tokenOptions = parseArgs(tokenCommand, TokenCommandOptionsSchema);
-    await withAuth(options(), dependencies, async ({ auth }) => {
-      const token = await auth.token({
-        ...(tokenOptions.login ? {} : { login: false }),
-        ...(tokenOptions.forceRefresh ? { refresh: true } : {}),
-      });
-      if (tokenOptions.format === "text") dependencies.writeText(token.accessToken);
-      else dependencies.writeJson(tokenJson(token));
+    const auth = await client();
+    const token = await auth.token({
+      ...(tokenOptions.login ? {} : { login: false }),
+      ...(tokenOptions.forceRefresh ? { refresh: true } : {}),
     });
+    if (tokenOptions.format === "text") dependencies.writeText(token.accessToken);
+    else dependencies.writeJson(tokenJson(token));
   });
 
   program
     .command("headers")
     .description("Return current Databricks authentication headers")
     .action(async () => {
-      await withAuth(options(), dependencies, async ({ auth }) => {
-        dependencies.writeJson(await auth.headers());
-      });
+      const auth = await client();
+      dependencies.writeJson(await auth.headers());
     });
 
   program
     .command("profile")
     .description("Print the configured or automatically detected profile")
     .action(async () => {
-      await withAuth(options(), dependencies, async ({ auth }) => {
-        dependencies.writeText(auth.profile ?? "ambient");
-      });
+      const auth = await client();
+      dependencies.writeText(auth.profile ?? "ambient");
     });
 
   program
     .command("logout")
     .description("Delete the stored credential for the selected profile")
     .action(async () => {
-      await withAuth(options(), dependencies, async ({ auth }) => {
-        await auth.logout();
-      });
+      const auth = await client();
+      await auth.logout();
     });
 
   program
     .command("status")
     .description("Show the resolved authentication client configuration")
     .action(async () => {
-      await withAuth(options(), dependencies, async ({ auth }) => {
-        dependencies.writeJson(clientInfo(auth));
-      });
+      const auth = await client();
+      dependencies.writeJson(clientInfo(auth));
     });
 
   return program;

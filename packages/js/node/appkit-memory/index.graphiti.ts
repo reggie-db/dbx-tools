@@ -3,5 +3,5 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as runtime from "./src/graphiti/runtime.ts";
-export { remainingTimeoutMs, graphitiHealthCheck, waitForGraphitiHealth, graphitiRequestHeaders, resolveGraphitiPythonCommand, graphitiHttpUrl, createGraphitiChildProcess, runGraphiti } from "./src/graphiti/runtime.ts";
+export { graphitiServiceRuntime, remainingTimeoutMs, graphitiHealthCheck, waitForGraphitiHealth, graphitiRequestHeaders, resolveGraphitiPythonCommand, graphitiHttpUrl, createGraphitiChildProcess, runGraphiti } from "./src/graphiti/runtime.ts";
 export type { GraphitiHealthCheckContext, GraphitiHealthCheck, GraphitiChildProcess, GraphitiRuntimeOptions, GraphitiPythonCommand } from "./src/graphiti/runtime.ts";
