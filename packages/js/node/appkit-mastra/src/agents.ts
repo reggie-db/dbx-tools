@@ -518,19 +518,6 @@ export const FALLBACK_AGENT_ID = "default";
  */
 export const DEFAULT_AGENT_MAX_STEPS = 25;
 
-const DURABLE_CONSTRUCTOR_MODEL = {
-  specificationVersion: "v3",
-  provider: "dbx-tools",
-  modelId: "deferred",
-  supportedUrls: {},
-  async doGenerate() {
-    throw new Error("Deferred durable constructor model must not execute");
-  },
-  async doStream() {
-    throw new Error("Deferred durable constructor model must not execute");
-  },
-} as never;
-
 /** Native replay retention for on-demand Raw Events downloads after a turn settles. */
 const DURABLE_EVENT_REPLAY_MS = 5 * 60_000;
 
@@ -542,35 +529,6 @@ const DURABLE_EVENT_REPLAY_MS = 5 * 60_000;
 export function backgroundTurnsAvailable(agents: Readonly<Record<string, unknown>>): boolean {
   const values = Object.values(agents);
   return values.length > 0 && values.every((agent) => isDurableAgent(agent));
-}
-
-/**
- * `DurableAgent` delegates model resolution to the wrapped agent at execution
- * time, but its constructor also probes an untyped `__model` slot and otherwise
- * calls `getModel()` with an empty request context. Temporarily filling that
- * probe avoids an eager service-principal lookup while preserving the wrapped
- * agent's request-scoped model resolver for real turns. Mastra's `durable` agent
- * option only makes streams resumable, so it cannot replace this wrapper.
- */
-function createBackgroundAgent(agent: Agent): Agent {
-  const modelSlot = "__model";
-  const descriptor = Object.getOwnPropertyDescriptor(agent, modelSlot);
-  Object.defineProperty(agent, modelSlot, {
-    configurable: true,
-    value: DURABLE_CONSTRUCTOR_MODEL,
-  });
-  try {
-    // Durable Mastra requires a numeric ceiling even with stopWhen. The wrapped
-    // agent's request-resolved options own the real budget and continuation checks.
-    return createDurableAgent({
-      agent,
-      maxSteps: Number.MAX_SAFE_INTEGER,
-      cleanupTimeoutMs: DURABLE_EVENT_REPLAY_MS,
-    }) as unknown as Agent;
-  } finally {
-    if (descriptor) Object.defineProperty(agent, modelSlot, descriptor);
-    else delete (agent as Agent & { __model?: unknown }).__model;
-  }
 }
 
 const FALLBACK_AGENT_INSTRUCTIONS = `You are a data analyst. The user will ask questions about
@@ -1170,7 +1128,15 @@ export async function buildAgents(opts: {
       ],
     });
     const backgroundSetting = def.backgroundTurns ?? config.backgroundTurns;
-    agents[id] = backgroundSetting !== false ? createBackgroundAgent(agent) : agent;
+    // Durable execution needs a numeric ceiling even when the agent's stopWhen owns the budget.
+    agents[id] =
+      backgroundSetting === false
+        ? agent
+        : (createDurableAgent({
+            agent,
+            maxSteps: Number.MAX_SAFE_INTEGER,
+            cleanupTimeoutMs: DURABLE_EVENT_REPLAY_MS,
+          }) as unknown as Agent);
     // Surface the effective default model per agent so operators can
     // see at a glance which endpoint each agent points at without
     // having to fire a request and inspect a trace. The value is the
