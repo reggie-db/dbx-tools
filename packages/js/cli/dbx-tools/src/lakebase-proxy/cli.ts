@@ -1,4 +1,4 @@
-/** Commander entry point for the pure Node Lakebase proxy. */
+/** `dbx lakebase-proxy` command. `@dbx-tools/lakebase/proxy` owns the proxy and its options. */
 
 import { addArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
@@ -9,17 +9,16 @@ import {
 } from "@dbx-tools/cli-service";
 import { serviceTrayIcon } from "@dbx-tools/cli-service";
 import { defineDatabricksService } from "@dbx-tools/cli-service/databricks";
-import { waitForParentTerminationSignal } from "@dbx-tools/core";
 import { connectionUrl } from "@dbx-tools/lakebase";
-import { Command } from "commander";
-
 import {
+  runLakebaseProxy,
   LakebaseProxyOptionsSchema,
   LakebaseProxyUrlOptionsSchema,
   resolveLakebaseProxyOptions,
   type LakebaseProxyOptions,
-} from "./options.ts";
-import { LakebaseProxy } from "./proxy.ts";
+} from "@dbx-tools/lakebase/proxy";
+import { Command } from "commander";
+
 import { PACKAGE_VERSION } from "../../index.ts";
 
 /** Injectable service boundary for Lakebase proxy CLI composition and tests. */
@@ -57,10 +56,7 @@ export function buildProgram(
       .enablePositionalOptions(),
     LakebaseProxyOptionsSchema,
   ).action(async () => {
-    const proxy = new LakebaseProxy(parseArgs(program, LakebaseProxyOptionsSchema));
-    await proxy.listen();
-    await waitForParentTerminationSignal();
-    await proxy.close();
+    await runLakebaseProxy(parseArgs(program, LakebaseProxyOptionsSchema));
   });
 
   const urlCommand = addArgs(

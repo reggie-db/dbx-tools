@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { createConnection, isIP, type Socket } from "node:net";
 import { connect as connectTls, type TLSSocket } from "node:tls";
 
-import { cancelRequest, sslRequest, type CancelMessage } from "./protocol.ts";
+import { cancelRequest, sslRequest, type CancelMessage } from "./wire-protocol.ts";
 
 /** Upstream PostgreSQL backend key used to forward a cancellation request. */
 export interface CancellationTarget {

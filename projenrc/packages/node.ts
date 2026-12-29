@@ -280,9 +280,11 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     identifier: "lakebase",
     tag: "node",
     description:
-      "Node-native Lakebase address parsing, resource discovery, and database credentials",
-    workspaceDeps: ["auth", "auth-fetch", "shared-auth", "shared-core"],
+      "Node-native Lakebase address parsing, resource discovery, database credentials, and a local PostgreSQL proxy",
+    workspaceDeps: ["auth", "auth-fetch", "core", "shared-auth", "shared-core"],
     catalogDeps: ["zod"],
+    // Only the ./proxy entrypoint uses postgres.
+    optionalWorkspacePeers: ["postgres"],
   },
   {
     identifier: "databricks",
@@ -380,7 +382,7 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     tag: "node",
     description:
       "Connection-correct PostgreSQL advisory locks and LISTEN/NOTIFY topic bus for Node.js",
-    workspaceDeps: ["lakebase", "shared-core"],
+    workspaceDeps: ["shared-core"],
     catalogDeps: ["pg", "zod"],
     devCatalogDeps: ["@types/pg"],
     optionalCatalogPeers: ["@databricks/appkit"],

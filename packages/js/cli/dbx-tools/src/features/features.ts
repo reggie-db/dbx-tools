@@ -29,7 +29,6 @@ export const FEATURE_PACKAGES = {
     "@dbx-tools/databricks",
     "@dbx-tools/lakebase",
     "@dbx-tools/postgres",
-    "pg",
   ],
   "auth-proxy": [
     "@dbx-tools/auth",

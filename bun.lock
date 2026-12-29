@@ -172,11 +172,9 @@
         "@dbx-tools/tunnel": "workspace:*",
         "@types/bun": "1.4.5",
         "@types/node": "catalog:",
-        "@types/pg": "catalog:",
         "@types/semver": "catalog:",
         "concurrently": "catalog:",
         "get-port": "catalog:",
-        "pg": "catalog:",
         "smol-toml": "catalog:",
         "typescript": "^5.9.3",
       },
@@ -201,7 +199,6 @@
         "@dbx-tools/tunnel": "workspace:*",
         "concurrently": "catalog:",
         "get-port": "catalog:",
-        "pg": "catalog:",
         "smol-toml": "catalog:",
       },
       "optionalPeers": [
@@ -225,7 +222,6 @@
         "@dbx-tools/tunnel",
         "concurrently",
         "get-port",
-        "pg",
         "smol-toml",
       ],
     },
@@ -803,14 +799,22 @@
       "dependencies": {
         "@dbx-tools/auth": "workspace:*",
         "@dbx-tools/auth-fetch": "workspace:*",
+        "@dbx-tools/core": "workspace:*",
         "@dbx-tools/shared-auth": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@dbx-tools/postgres": "workspace:*",
         "@types/node": "catalog:",
         "typescript": "^5.9.3",
       },
+      "peerDependencies": {
+        "@dbx-tools/postgres": "workspace:*",
+      },
+      "optionalPeers": [
+        "@dbx-tools/postgres",
+      ],
     },
     "packages/js/node/lakebox": {
       "name": "@dbx-tools/lakebox",
@@ -978,7 +982,6 @@
       "name": "@dbx-tools/postgres",
       "version": "0.11.102",
       "dependencies": {
-        "@dbx-tools/lakebase": "workspace:*",
         "@dbx-tools/shared-core": "workspace:*",
         "pg": "catalog:",
         "zod": "catalog:",

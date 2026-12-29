@@ -136,8 +136,6 @@
             "--timeout=0",
             "./test/bun.smoke.test.ts",
             "./test/feature-install.smoke.test.ts",
-            "./test/lakebase-proxy-protocol.smoke.test.ts",
-            "./test/lakebase-proxy-proxy.smoke.test.ts",
             "./test/opencode-import.smoke.test.ts",
             "./test/tunnel-cli.smoke.test.ts"
           ]
@@ -171,7 +169,6 @@
             "./test/genie-code-options.test.ts",
             "./test/genie-code-runtime.test.ts",
             "./test/graphiti-cli.test.ts",
-            "./test/lakebase-proxy-cancellation.test.ts",
             "./test/lakebase-proxy-cli.test.ts",
             "./test/model-gateway-cli.test.ts",
             "./test/opencode-cli.test.ts",

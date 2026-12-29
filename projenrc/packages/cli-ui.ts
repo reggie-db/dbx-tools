@@ -61,7 +61,7 @@ export const CLI_UI_PACKAGE_SPECS = [
     ),
     optionalCatalogPeers: FEATURE_PEERS.filter((name) => !name.startsWith(WORKSPACE_PREFIX)),
     devWorkspaceDeps: ["shared-auth", "shared-model"],
-    devCatalogDeps: ["@types/pg", "@types/semver"],
+    devCatalogDeps: ["@types/semver"],
     devDeps: [`@types/bun@${bunWorkflow.BUN_VERSION}`],
     bins: CLI_BINS,
     configure: (project) => {

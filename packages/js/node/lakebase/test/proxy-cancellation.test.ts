@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { CancellationRegistry } from "../src/lakebase-proxy/cancellation.ts";
+import { CancellationRegistry } from "../src/proxy/cancellation.ts";
 
 test("maps synthetic cancellation keys to upstream keys", async () => {
   const forwarded: unknown[] = [];

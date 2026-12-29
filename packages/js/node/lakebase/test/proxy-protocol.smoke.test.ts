@@ -7,7 +7,7 @@ import {
   SSL_REQUEST,
   startupComplete,
   upstreamStartupParameters,
-} from "../src/lakebase-proxy/protocol.ts";
+} from "../src/proxy/wire-protocol.ts";
 
 test("serializes a passwordless local startup completion", () => {
   const packet = startupComplete(new Map([["server_version", "17"]]), 42, 7);

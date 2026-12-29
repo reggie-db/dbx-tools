@@ -2,17 +2,18 @@
 
 import { createServer, type Server, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
-import { LakebaseClient, requireAddress } from "@dbx-tools/lakebase";
-import { postgresConnectionOptions } from "@dbx-tools/postgres";
+import { waitForParentTerminationSignal } from "@dbx-tools/core";
+import { connectPostgresStream, postgresConnectionOptions } from "@dbx-tools/postgres";
 import { log, toError, trimToUndefined } from "@dbx-tools/shared-core";
-import { Client } from "pg";
 
+import { requireAddress } from "../address.ts";
+import { LakebaseClient } from "../client.ts";
 import { CancellationRegistry } from "./cancellation.ts";
 import {
   resolveLakebaseProxyOptions,
   type LakebaseProxyOptions,
   type ResolvedLakebaseProxyOptions,
-} from "./options.ts";
+} from "./proxy-options.ts";
 import {
   fatalError,
   PostgresProtocolError,
@@ -20,27 +21,9 @@ import {
   startupComplete,
   upstreamStartupParameters,
   type CancelMessage,
-} from "./protocol.ts";
+} from "./wire-protocol.ts";
 
 const logger = log.logger("lakebase-proxy");
-
-interface PgConnectionInternals {
-  stream: Duplex;
-  on(event: "parameterStatus", listener: (message: ParameterStatus) => void): void;
-}
-
-type PgClientInternals = Client & {
-  connection: Client["connection"] & PgConnectionInternals;
-  processID: number;
-  secretKey: number;
-  _txStatus?: string;
-  getStartupConf(): Record<string, string>;
-};
-
-interface ParameterStatus {
-  parameterName: string;
-  parameterValue: string;
-}
 
 /** Loopback PostgreSQL wire proxy backed by Databricks Lakebase credentials. */
 export class LakebaseProxy {
@@ -212,42 +195,32 @@ async function connectUpstream(
   resolved: Awaited<ReturnType<LakebaseClient["resolve"]>>,
   password: string,
   startup: Record<string, string>,
-): Promise<{
-  socket: Duplex;
-  parameters: Map<string, string>;
-  processId: number;
-  secretKey: number;
-  transactionStatus: string;
-}> {
-  const client = new Client({
-    host: resolved.host,
-    port: resolved.port,
-    database: resolved.database,
-    user: resolved.user,
-    password,
-    ssl: { rejectUnauthorized: true, servername: resolved.host },
-    application_name: startup.application_name,
-    connectionTimeoutMillis: 30_000,
-  }) as unknown as PgClientInternals;
-  const parameters = new Map<string, string>();
-  client.getStartupConf = () =>
-    upstreamStartupParameters(startup, resolved.user, resolved.database);
-  client.on("error", (error) => {
-    logger.debug("Lakebase upstream client closed", { error });
-  });
-  client.connection.on("parameterStatus", (message) => {
-    parameters.set(message.parameterName, message.parameterValue);
-  });
-  await client.connect();
-  const socket = client.connection.stream;
-  socket.removeAllListeners("data");
-  return {
-    socket,
-    parameters,
-    processId: client.processID,
-    secretKey: client.secretKey,
-    transactionStatus: client._txStatus ?? "I",
-  };
+) {
+  return connectPostgresStream(
+    {
+      host: resolved.host,
+      port: resolved.port,
+      database: resolved.database,
+      user: resolved.user,
+      password,
+      ssl: { rejectUnauthorized: true, servername: resolved.host },
+      application_name: startup.application_name,
+      connectionTimeoutMillis: 30_000,
+    },
+    upstreamStartupParameters(startup, resolved.user, resolved.database),
+    (error) => logger.debug("Lakebase upstream client closed", { error }),
+  );
+}
+
+/** Listen until the foreground process receives a termination signal. */
+export async function runLakebaseProxy(options: LakebaseProxyOptions): Promise<void> {
+  const proxy = new LakebaseProxy(options);
+  await proxy.listen();
+  try {
+    await waitForParentTerminationSignal();
+  } finally {
+    await proxy.close();
+  }
 }
 
 function closed(socket: Duplex): Promise<void> {

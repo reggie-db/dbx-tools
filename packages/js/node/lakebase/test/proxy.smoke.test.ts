@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { once } from "node:events";
 import { connect, createServer } from "node:net";
-import { LakebaseProxy } from "../src/lakebase-proxy/proxy.ts";
+import { LakebaseProxy } from "../src/proxy/lakebase-proxy.ts";
 
 test("binds to loopback and closes", async () => {
   const proxy = new LakebaseProxy({ listen: "127.0.0.1:0" });

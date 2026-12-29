@@ -125,7 +125,20 @@
       "description": "Run package smoke tests",
       "env": {
         "NODE_ENV": "test"
-      }
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bun",
+            "test",
+            "--no-orphans",
+            "--isolate",
+            "--timeout=0",
+            "./test/proxy-protocol.smoke.test.ts",
+            "./test/proxy.smoke.test.ts"
+          ]
+        }
+      ]
     },
     "test:unit": {
       "name": "test:unit",
@@ -142,7 +155,8 @@
             "--isolate",
             "--timeout=0",
             "./test/address.test.ts",
-            "./test/client.test.ts"
+            "./test/client.test.ts",
+            "./test/proxy-cancellation.test.ts"
           ]
         }
       ]

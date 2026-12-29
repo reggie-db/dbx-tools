@@ -73,10 +73,25 @@ user supplied to `resolve()` or `generateDatabaseCredential()` is treated as a
 profile only when it exactly matches a configured local profile. An explicit
 client profile always wins.
 
+## Run the local proxy in-process
+
+`@dbx-tools/lakebase/proxy` is the loopback PostgreSQL proxy behind
+`dbx lakebase-proxy`. Install the optional peer
+[@dbx-tools/postgres](../postgres) to use this entrypoint.
+
+```ts
+import { LakebaseProxy } from "@dbx-tools/lakebase/proxy";
+
+const proxy = new LakebaseProxy({ listen: "127.0.0.1:5433", profile: "PROFILE" });
+await proxy.listen();
+// Connect any PostgreSQL client, then stop the listener.
+await proxy.close();
+```
+
 ## Build a proxy URL
 
 `connectionUrl()` formats the local URL expected by
-[@dbx-tools/cli/lakebase-proxy](../../cli/dbx-tools):
+[dbx lakebase-proxy](../../cli/dbx-tools):
 
 ```ts
 import { connectionUrl } from "@dbx-tools/lakebase";

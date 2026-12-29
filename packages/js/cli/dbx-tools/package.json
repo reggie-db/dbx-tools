@@ -53,11 +53,9 @@
     "@dbx-tools/tunnel": "workspace:*",
     "@types/bun": "1.4.5",
     "@types/node": "catalog:",
-    "@types/pg": "catalog:",
     "@types/semver": "catalog:",
     "concurrently": "catalog:",
     "get-port": "catalog:",
-    "pg": "catalog:",
     "smol-toml": "catalog:",
     "typescript": "^5.9.3"
   },
@@ -82,7 +80,6 @@
     "@dbx-tools/tunnel": "workspace:*",
     "concurrently": "catalog:",
     "get-port": "catalog:",
-    "pg": "catalog:",
     "smol-toml": "catalog:"
   },
   "peerDependenciesMeta": {
@@ -144,9 +141,6 @@
       "optional": true
     },
     "get-port": {
-      "optional": true
-    },
-    "pg": {
       "optional": true
     },
     "smol-toml": {

@@ -111,11 +111,6 @@
       "type": "build"
     },
     {
-      "name": "@types/pg",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
       "name": "@types/semver",
       "version": "catalog:",
       "type": "build"
@@ -127,11 +122,6 @@
     },
     {
       "name": "get-port",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
-      "name": "pg",
       "version": "catalog:",
       "type": "build"
     },
@@ -242,11 +232,6 @@
     },
     {
       "name": "get-port",
-      "version": "catalog:",
-      "type": "peer"
-    },
-    {
-      "name": "pg",
       "version": "catalog:",
       "type": "peer"
     },
