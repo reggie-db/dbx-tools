@@ -9,6 +9,7 @@ import { BrandPackageSchema } from "@dbx-tools/shared-generator";
 
 import { brand } from "./fixtures.ts";
 import {
+  discoverFontFaces,
   fontEmbeddingEvidence,
   parseFontFaceRules,
   resolveFontFaces,
@@ -63,7 +64,10 @@ function controlledClient(requests: string[]): BrandResearchClient {
     async search() {
       throw new Error("Unexpected search");
     },
-    async fetch(request) {
+    async fetch() {
+      throw new Error("Unexpected page fetch");
+    },
+    async fetchAssetPage(request) {
       requests.push(request.url);
       if (request.url !== "https://acme.example/assets/css/brand.css") {
         throw new Error("Unexpected stylesheet");
@@ -76,9 +80,6 @@ function controlledClient(requests: string[]): BrandResearchClient {
         content: stylesheet,
         truncated: false,
       };
-    },
-    async fetchAssetPage() {
-      throw new Error("Unexpected asset fetch");
     },
     async fetchImage() {
       throw new Error("Unexpected image fetch");
@@ -115,35 +116,30 @@ describe("verified brand font faces", () => {
     );
   });
 
-  it("decodes genuine faces and rejects mismatched or corrupt bytes", () => {
-    const font = verifyFontFace(
-      { family: "DM Sans", weight: 700, style: "italic", format: "woff2" },
-      boldItalic,
+  it("keeps the Latin part of a face split by script", () => {
+    const face = (file: string, range: string) =>
+      `@font-face{font-family:V;src:url(${file}.woff2);unicode-range:${range}}`;
+    const css = [
+      face("cyrillic", "U+0301,U+0400-045F"),
+      face("latin", "U+0000-00FF,U+0131"),
+      face("wildcard", "U+4??"),
+    ].join("");
+    assert.deepEqual(
+      parseFontFaceRules(css, "https://acme.example/").map(({ url }) => url),
+      ["https://acme.example/latin.woff2"],
     );
+  });
+
+  it("decodes genuine faces and rejects mismatched or corrupt bytes", () => {
+    const font = verifyFontFace({ family: "DM Sans", format: "woff2" }, boldItalic);
     assert.deepEqual(fontEmbeddingEvidence(font), {
       permission: "permitted",
       evidence: "https://scripts.sil.org/OFL",
     });
     assert.match(license, /SIL OPEN FONT LICENSE/i);
+    assert.throws(() => verifyFontFace({ family: "Inter", format: "woff2" }, regular), /family/);
     assert.throws(
-      () =>
-        verifyFontFace(
-          { family: "DM Sans", weight: 700, style: "italic", format: "woff2" },
-          regular,
-        ),
-      /weight/,
-    );
-    assert.throws(
-      () =>
-        verifyFontFace({ family: "Inter", weight: 400, style: "normal", format: "woff2" }, regular),
-      /family/,
-    );
-    assert.throws(
-      () =>
-        verifyFontFace(
-          { family: "DM Sans", weight: 400, style: "normal", format: "woff" },
-          regular,
-        ),
+      () => verifyFontFace({ family: "DM Sans", format: "woff" }, regular),
       /Expected woff/,
     );
     const restricted = {
@@ -157,9 +153,9 @@ describe("verified brand font faces", () => {
 
   it("keeps verified faces remote by default and only fetches stylesheet evidence", async () => {
     const requests: string[] = [];
-    const { faces, notes } = await resolveFontFaces(typography, research, {
-      client: controlledClient(requests),
-    });
+    const client = controlledClient(requests);
+    const declared = await discoverFontFaces(research, client);
+    const { faces, notes } = await resolveFontFaces(typography, declared, { client });
     assert.deepEqual(faces, [
       {
         family: "DM Sans",
@@ -179,13 +175,22 @@ describe("verified brand font faces", () => {
         sha256: sha256(boldItalic),
         embedding: { permission: "permitted", evidence: "https://scripts.sil.org/OFL" },
       },
+      // The stylesheet decides the weight; licensed files often carry other numbers.
+      {
+        family: "DM Sans",
+        format: "woff2",
+        weight: 900,
+        style: "normal",
+        url: "https://acme.example/fonts/mislabeled.woff2",
+        sha256: sha256(regular),
+        embedding: { permission: "permitted", evidence: "https://scripts.sil.org/OFL" },
+      },
     ]);
-    assert.equal(notes.length, 3);
-    assert.equal(notes[0], "DM Sans 900 normal: Font weight does not match");
+    assert.equal(notes.length, 2);
     // Signature-valid but undecodable bytes are rejected by the decoder.
-    assert.match(notes[1]!, /^DM Sans 300 normal: /);
-    assert.equal(notes[2], "DM Sans 500 normal: source unavailable");
-    assert.ok(!requests.some((url) => url.includes("thirdparty") || url.includes("other.woff2")));
+    assert.match(notes[0]!, /^DM Sans 300 normal: /);
+    assert.equal(notes[1], "DM Sans 500 normal: source unavailable");
+    assert.ok(!requests.some((url) => url.includes("other.woff2")));
   });
 
   it("embeds permitted faces only on opt-in and round-trips the package", async () => {
@@ -201,30 +206,33 @@ describe("verified brand font faces", () => {
       {
         client: controlledClient([]),
         embedFonts: true,
-        synthesize: async () => ({
-          name: brand.brand.name,
-          shortName: brand.brand.shortName,
-          tagline: "Acme",
-          description: brand.brand.description,
-          colors: {
-            primary: "#102A43",
-            primaryHover: "#0B5CAD",
-            accent: "#00A972",
-            foreground: "#102A43",
-            background: "#FFFFFF",
-            surface: "#F5F7FA",
-            muted: "#52667A",
-            border: "#D8E0E8",
-          },
-          typography,
-          voice: {
-            audience: ["builders"],
-            tone: ["direct"],
-            principles: ["Be clear."],
-            avoid: ["hype"],
-          },
-          links: { website: "https://acme.example/" },
-        }),
+        synthesize: async ({ siteFonts }) => {
+          assert.deepEqual(siteFonts, ["DM Sans", "Other Sans"]);
+          return {
+            name: brand.brand.name,
+            shortName: brand.brand.shortName,
+            tagline: "Acme",
+            description: brand.brand.description,
+            colors: {
+              primary: "#102A43",
+              primaryHover: "#0B5CAD",
+              accent: "#00A972",
+              foreground: "#102A43",
+              background: "#FFFFFF",
+              surface: "#F5F7FA",
+              muted: "#52667A",
+              border: "#D8E0E8",
+            },
+            typography,
+            voice: {
+              audience: ["builders"],
+              tone: ["direct"],
+              principles: ["Be clear."],
+              avoid: ["hype"],
+            },
+            links: { website: "https://acme.example/" },
+          };
+        },
         generateArtwork: async () => undefined,
       },
     );
@@ -235,6 +243,7 @@ describe("verified brand font faces", () => {
       [
         [400, "normal", "https://acme.example/assets/css/fonts/regular.woff2"],
         [700, "italic", "https://acme.example/fonts/bold-italic.woff2"],
+        [900, "normal", "https://acme.example/fonts/mislabeled.woff2"],
       ],
     );
     for (const [face, bytes] of [
@@ -255,16 +264,12 @@ describe("verified brand font faces", () => {
     controller.abort();
     const client = controlledClient([]);
     await assert.rejects(
-      resolveFontFaces(
-        typography,
+      discoverFontFaces(
         research,
         {
-          client: {
-            ...client,
-            async fetch(request, signal) {
-              signal?.throwIfAborted();
-              return client.fetch(request, signal);
-            },
+          async fetchAssetPage(request, signal) {
+            signal?.throwIfAborted();
+            return client.fetchAssetPage(request, signal);
           },
         },
         controller.signal,

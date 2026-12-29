@@ -140,9 +140,15 @@ const STORAGE_TOOLS: ReadonlySet<string> = new Set([
 
 const BRAND_FILE_REF_PREFIX = `${MASTRA_FILE_REFERENCE_PREFIX}brand/`;
 
-/** Whether a saved value is an embedded image, the only content a `fileRef` may name. */
-function isImageData(value: unknown): value is string {
-  return typeof value === "string" && value.startsWith("data:image/");
+/** Where a saved brand keeps the font files it draws with. */
+const BRAND_FONT_PATH = /^package\/brand\/typography\/(?:webFont|faces\/\d+)\/url$/;
+
+/** Whether a saved value is an image or a brand font, the only content a `fileRef` may name. */
+function isBrandFile(value: unknown, path: readonly string[]): value is string {
+  return (
+    typeof value === "string" &&
+    (value.startsWith("data:image/") || BRAND_FONT_PATH.test(path.join("/")))
+  );
 }
 
 /** Saved-brand owner for the active caller, with the page's local owner for anonymous development. */
@@ -157,18 +163,21 @@ function compactEmbeddedData(
   brandId?: string,
   path: readonly string[] = [],
 ): unknown {
+  // The reference is this value's path in the saved entry; only its owner can resolve it.
+  const reference =
+    brandId && isBrandFile(value, path)
+      ? { fileRef: `${BRAND_FILE_REF_PREFIX}${[brandId, ...path].join("/")}` }
+      : undefined;
   if (typeof value === "string" && value.startsWith("data:")) {
     const mediaType = /^data:([^;,]+)/u.exec(value)?.[1] ?? "application/octet-stream";
     return {
       embeddedData: true,
       mediaType,
       characters: value.length,
-      // The reference is this value's path in the saved entry; only its owner can resolve it.
-      ...(brandId && isImageData(value)
-        ? { fileRef: `${BRAND_FILE_REF_PREFIX}${[brandId, ...path].join("/")}` }
-        : {}),
+      ...reference,
     } satisfies EmbeddedDataMetadata;
   }
+  if (reference) return { url: value, ...reference };
   if (Array.isArray(value)) {
     return value.map((entry, index) =>
       compactEmbeddedData(entry, brandId, [...path, String(index)]),
@@ -298,7 +307,8 @@ export class GeneratorPlugin
         defineTool({
           description:
             "Read a saved brand's complete portable context, artwork, typography, research sources, and generation events. " +
-            "Pass an image's `fileRef` to a tool that takes a file, such as adding a slide asset, to use its bytes.",
+            "Pass an image's `fileRef` to a tool that takes a file, such as adding a slide asset, to use its bytes. " +
+            "Font files under `typography` have one too.",
           schema: ReadBrandRequestSchema,
           annotations: read,
           autoInheritable: false,
@@ -897,7 +907,10 @@ export class GeneratorPlugin
     return BrandGenerationRunSchema.parse({ id: runId, request: state.payload, status, events });
   }
 
-  /** Resolve a saved brand image `fileRef` back to its `data:` URL for the same caller. */
+  /**
+   * Resolve a saved brand `fileRef` to a `data:` URL for the same caller. A font the brand
+   * only links to is downloaded here, because its site may not serve it to other pages.
+   */
   async resolveFileReference(
     reference: string,
     applicationUserId: string | null,
@@ -914,7 +927,10 @@ export class GeneratorPlugin
           : undefined,
       entry,
     );
-    return isImageData(value) ? value : undefined;
+    if (!isBrandFile(value, path)) return undefined;
+    if (value.startsWith("data:")) return value;
+    const font = await this.researchClient().fetchFont?.({ url: value });
+    return font && `data:font/file;base64,${Buffer.from(font.data).toString("base64")}`;
   }
 
   /** Programmatic operations and workflow for trusted application code. */

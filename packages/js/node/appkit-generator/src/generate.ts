@@ -17,7 +17,12 @@ import sharp from "sharp";
 import { z } from "zod";
 import { generateBrandArtwork, type BrandArtworkGenerator } from "./artwork.ts";
 import type { DiscoveredBrandAssets } from "./assets.ts";
-import { fontEmbeddingEvidence, resolveFontFaces, verifyFontFace } from "./fonts.ts";
+import {
+  discoverFontFaces,
+  fontEmbeddingEvidence,
+  resolveFontFaces,
+  verifyFontFace,
+} from "./fonts.ts";
 import { normalizeBrandImage } from "./images.ts";
 import { normalizeBrandPalette, unreadableAppearancePairs } from "./palette.ts";
 import {
@@ -301,6 +306,8 @@ export interface BrandSynthesisInput {
   request: BrandGenerationRequest;
   /** Search summary and fetched page evidence. */
   research: BrandResearch;
+  /** Font families the official site's stylesheets load, in declaration order. */
+  siteFonts?: readonly string[];
   /** Optional synthesis-model preference. */
   model?: string;
   /** Explicit workspace client for standalone callers. */
@@ -350,6 +357,7 @@ export const BRAND_SYNTHESIS_INSTRUCTIONS = [
   "and repository links. Do not invent URLs, claims, taglines, or fonts.",
   "Use valid CSS font-family stacks and hex colors. Keep list entries concise.",
   "Only include typography.webFont when sources verify a public HTTPS font-file URL and its family and format; otherwise omit it.",
+  "When siteFonts lists the brand's own text typeface, name it first in typography.sans exactly as written, and a distinct heading typeface first in typography.display. Skip icon, player, and other utility fonts.",
   "Include colors.appearances.light or colors.appearances.dark only as complete groups whose text, label, and focus pairs are readable; never derive dark values by copying light ones.",
   "Include typography.display only when evidence supports a distinct heading font, and voice.lexicon for evidenced brand or product terms that must not be renamed or translated.",
   "Choose a short name and accessible colors that can also support a restrained",
@@ -364,6 +372,7 @@ export function brandSynthesisPrompt(input: BrandSynthesisInput): string {
       requestedBrand: input.request,
       searchSummary: input.research.answer,
       searchModel: input.research.model,
+      ...(input.siteFonts?.length ? { siteFonts: input.siteFonts } : {}),
       sources: input.research.sources.map(({ content, ...source }) => ({
         ...source,
         ...(content ? { excerpt: content } : {}),
@@ -738,10 +747,12 @@ export async function synthesizeBrandPackage(
     message: "Building the portable brand context",
   });
   const synthesize = options.synthesize ?? synthesizeBrandProfile;
+  const siteFaces = await discoverFontFaces(research, options.client, signal);
   const synthesized = await synthesize(
     {
       request,
       research,
+      siteFonts: [...new Set(siteFaces.map(({ family }) => family))],
       ...(options.model ? { model: options.model } : {}),
       ...(options.workspaceClient ? { workspaceClient: options.workspaceClient } : {}),
     },
@@ -800,7 +811,7 @@ export async function synthesizeBrandPackage(
   const { webFont, ...typography } = profile.typography;
   // Verified stylesheet faces are authoritative; the legacy single web font is
   // resolved only when no face could be verified.
-  const resolvedFaces = await resolveFontFaces(typography, research, options, signal);
+  const resolvedFaces = await resolveFontFaces(typography, siteFaces, options, signal);
   if (resolvedFaces.notes.length > 0) {
     await options.onProgress?.({
       type: "progress",

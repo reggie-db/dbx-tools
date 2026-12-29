@@ -158,8 +158,9 @@ function toolErrorText(
 ): string | undefined {
   for (const message of args.messageList.get.all.db()) {
     for (const part of message.content.parts) {
-      if (part.type !== "tool-invocation" || part.toolInvocation.toolCallId !== toolCallId)
+      if (part.type !== "tool-invocation" || part.toolInvocation.toolCallId !== toolCallId) {
         continue;
+      }
       const { errorText } = part.toolInvocation as { errorText?: unknown };
       if (typeof errorText === "string") return errorText;
     }

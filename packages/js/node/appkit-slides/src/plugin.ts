@@ -24,7 +24,7 @@ import {
   resolveFileReference,
   type MastraMcpProvider,
 } from "@dbx-tools/appkit-mastra";
-import { ACCESS_TOKEN_HEADER, log, toError } from "@dbx-tools/shared-core";
+import { ACCESS_TOKEN_HEADER, isRecord, log, toError } from "@dbx-tools/shared-core";
 import {
   SLIDES_BASE_PATH,
   SLIDES_PLUGIN_NAME,
@@ -90,41 +90,50 @@ const REVERSIBLE_DECK_TOOLS: ReadonlySet<string> = new Set([
   "deck_set_sections",
 ]);
 
-// Only the native asset intake accepts saved files. Other fields can contain literal references.
-const AssetFileCallSchema = z
+// Only these fields accept saved files. Other fields can contain literal references.
+const FileCallSchema = z
   .looseObject({
     method: z.literal("tools/call").describe("MCP tool invocation."),
     params: z
       .looseObject({
-        name: z.literal("deck_asset_add").describe("Native deck asset intake."),
-        arguments: z
-          .looseObject({
-            file: z
-              .string()
-              .startsWith(MASTRA_FILE_REFERENCE_PREFIX)
-              .describe("Saved image reference."),
-          })
-          .describe("Asset arguments with a reference in the file field."),
+        name: z.enum(["deck_asset_add", "deck_brand_set"]).describe("Tools that take files."),
+        arguments: z.record(z.string(), z.unknown()).describe("Original tool arguments."),
       })
       .describe("Target tool and its original arguments."),
   })
-  .describe("MCP calls eligible for saved image expansion.");
+  .describe("MCP calls eligible for saved file expansion.");
 
-/** Supply the saved image only on the outgoing asset request. */
+/** Supply saved images and font files only on the outgoing request. */
 async function expandFileReferences(
   body: string,
   context: Plugin["context"],
   applicationUserId: string | null,
 ): Promise<string> {
   if (!body.includes(MASTRA_FILE_REFERENCE_PREFIX)) return body;
-  const call = AssetFileCallSchema.safeParse(JSON.parse(body));
+  const call = FileCallSchema.safeParse(JSON.parse(body));
   if (!call.success) return body;
-  const args = call.data.params.arguments;
-  const file = await resolveFileReference(context, args.file, applicationUserId);
-  if (!file) {
-    throw new Error("Saved image unavailable. Read the brand again for its current files.");
-  }
-  args.file = file;
+  const { name, arguments: args } = call.data.params;
+  const expand = async (owner: Record<string, unknown>, field: string): Promise<void> => {
+    const reference = owner[field];
+    if (typeof reference !== "string" || !reference.startsWith(MASTRA_FILE_REFERENCE_PREFIX)) {
+      return;
+    }
+    const file = await resolveFileReference(context, reference, applicationUserId);
+    if (!file) {
+      throw new Error("Saved file unavailable. Read the brand again for its current files.");
+    }
+    owner[field] = file;
+  };
+  const expandSources = async (value: unknown): Promise<void> => {
+    if (Array.isArray(value)) {
+      await Promise.all(value.map(expandSources));
+    } else if (isRecord(value)) {
+      await expand(value, "src");
+      await Promise.all(Object.values(value).map(expandSources));
+    }
+  };
+  if (name === "deck_asset_add") await expand(args, "file");
+  else if (String(args.path).startsWith("/typefaces")) await expandSources(args.value);
   return JSON.stringify(call.data);
 }
 

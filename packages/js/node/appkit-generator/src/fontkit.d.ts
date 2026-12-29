@@ -6,24 +6,14 @@
 declare module "fontkit" {
   /** Decoded OS/2 table fields read during verification. */
   interface FontkitOs2Table {
-    usWeightClass: number;
-    fsSelection: { italic: boolean; oblique: boolean };
     fsType: { noEmbedding: boolean; viewOnly: boolean; editable: boolean };
-  }
-
-  /** One variation axis exposed by a variable font. */
-  interface FontkitVariationAxis {
-    name: string;
-    min: number;
-    default: number;
-    max: number;
   }
 
   /** Decoded single font returned by {@link create}. */
   interface FontkitFont {
     readonly familyName: string | null;
     readonly subfamilyName: string | null;
-    readonly variationAxes: Record<string, FontkitVariationAxis>;
+    readonly numGlyphs: number;
     readonly "OS/2"?: FontkitOs2Table;
     readonly "CFF "?: unknown;
     readonly CFF2?: unknown;

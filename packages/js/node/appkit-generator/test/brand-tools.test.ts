@@ -210,7 +210,7 @@ describe("generator brand tools", () => {
     }
   });
 
-  it("exposes caller-scoped fileRef tokens for saved brand images only", async () => {
+  it("exposes caller-scoped fileRef tokens for saved brand images and fonts only", async () => {
     const { plugin, mastra, histories } = fixture(operations);
     const logoDataUrl = "data:image/png;base64,iVBORw0KGgo=";
     const visualDataUrl = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
@@ -270,8 +270,11 @@ describe("generator brand tools", () => {
         visualRef,
         `file-ref:brand/${entry.id}/package/visualReferences/0/images/0/dataUrl`,
       );
-      // Embedded fonts and tool outputs without a saved id get no reference.
-      assert.equal(parsed.package.brand.typography.webFont.url.fileRef, undefined);
+      const fontRef = parsed.package.brand.typography.webFont.url.fileRef;
+      assert.equal(fontRef, `file-ref:brand/${entry.id}/package/brand/typography/webFont/url`);
+      assert.equal(await plugin.resolveFileReference(fontRef!, "alice"), fontDataUrl);
+      assert.equal(await plugin.resolveFileReference(fontRef!, "bob"), undefined);
+      // Tool outputs without a saved id get no reference.
       const unsavedOutput = plugin.getAgentTools().find((tool) => tool.name === "generate_brand")!
         .toModelOutput!(brandWithArtwork) as { value: Array<{ type: string; text: string }> };
       assert.doesNotMatch(unsavedOutput.value[0]!.text, /"fileRef"/);
@@ -281,9 +284,10 @@ describe("generator brand tools", () => {
       // Another caller cannot resolve Alice's saved brand artwork.
       assert.equal(await plugin.resolveFileReference(logoRef!, "bob"), undefined);
       assert.equal(await plugin.resolveFileReference("file-ref:other/foo", "alice"), undefined);
-      // Fonts, other fields, prototype properties and missing paths never resolve.
+      // Other fields, prototype properties and missing paths never resolve.
       for (const path of [
-        "/package/brand/typography/webFont/url",
+        "/package/brand/typography/webFont/family",
+        "/package/brand/links/website",
         "/package/brand/name",
         "/package/brand/assets",
         "/package/visualReferences/length",

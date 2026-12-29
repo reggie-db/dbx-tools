@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../../../AGENTS.md) also apply. Update this file first when these behaviors change.
+The repository-wide rules in the root [AGENTS.md](../../../../AGENTS.md) also apply. Update this file first when these behaviors change.
 
 ## Adding MCP services
 

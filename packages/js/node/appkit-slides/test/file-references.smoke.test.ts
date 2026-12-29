@@ -34,6 +34,15 @@ it("sends the caller's saved file in place of its reference over native MCP", as
           return { added: true };
         },
       }),
+      deck_brand_set: createTool({
+        id: "deck_brand_set",
+        description: "Set a brand field.",
+        inputSchema: z.object({ path: z.string(), value: z.any() }),
+        execute: async ({ value }) => {
+          received.push({ user, file: value.faces[0].src });
+          return { set: true };
+        },
+      }),
     },
   });
   let url: URL;
@@ -82,6 +91,17 @@ it("sends the caller's saved file in place of its reference over native MCP", as
     );
     await addAsset("alice");
     assert.deepEqual(received, [{ user: "alice", file: FILE }]);
+    const requestContext = new RequestContext();
+    requestContext.set(MASTRA_APPLICATION_USER_KEY, "alice");
+    const brandSet = (await registration.resolve(requestContext)).slides_deck_brand_set as Tool;
+    await brandSet.execute!(
+      {
+        path: "/typefaces/text",
+        value: { family: "Acme Sans", faces: [{ src: REFERENCE, weight: 400, style: "normal" }] },
+      },
+      { requestContext },
+    );
+    assert.deepEqual(received.pop(), { user: "alice", file: FILE });
     // Another caller's reference never reaches the service.
     await addAsset("bob").catch(() => undefined);
     assert.equal(received.length, 1);

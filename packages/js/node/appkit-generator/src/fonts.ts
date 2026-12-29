@@ -3,9 +3,10 @@
  * Verified font-face discovery for generated brand packages.
  *
  * Faces come only from `@font-face` rules in the official page's inline styles
- * and its first-party linked stylesheets. Each face's bytes are fetched through
- * the web-search font fetch, hashed, decoded with fontkit, and checked against
- * the declared family, weight, and style. Embedding needs both the explicit
+ * and the stylesheets it links. Each face's bytes are fetched through the
+ * web-search font fetch, hashed, and decoded with fontkit. The stylesheet decides
+ * the family, weight, and style, because licensed web fonts often hide their own
+ * names and use other weight numbers. Embedding needs both the explicit
  * `embedFonts` opt-in and positive license evidence; fetchability alone is not
  * permission.
  *
@@ -28,9 +29,9 @@ const logger = log.logger("brand/fonts");
 /** Bounds applied while resolving verified font faces. */
 export const BRAND_FONT_LIMITS = {
   /** Linked stylesheets fetched from the official page. */
-  maxStylesheets: 4,
-  /** Characters read from one stylesheet. */
-  maxStylesheetLength: 200_000,
+  maxStylesheets: 8,
+  /** Characters read from one stylesheet; bundled sites often declare fonts last. */
+  maxStylesheetLength: 1_500_000,
   /** Faces fetched and verified per package. */
   maxFaces: MAX_BRAND_FONT_FACES,
   /** Bytes accepted for one font file. */
@@ -105,6 +106,18 @@ const parseStyle = (value: string | undefined): FontStyle | undefined => {
   return style === "normal" || style === "italic" || style === "oblique" ? style : undefined;
 };
 
+/** Font services split one weight by script; only the part with basic Latin letters is useful. */
+const coversLatin = (range: string | undefined): boolean =>
+  !range ||
+  [...range.matchAll(/U\+([\da-f?]+)(?:-([\da-f]+))?/gi)].some(([, from, to]) => {
+    const start = Number.parseInt(from!.replaceAll("?", "0"), 16);
+    const end = Number.parseInt(to ?? from!.replaceAll("?", "F"), 16);
+    return start <= 0x41 && end >= 0x41;
+  });
+
+/** Family names a brand package can carry. */
+const FAMILY_NAME = /^[\p{L}\p{N} ._-]+$/u;
+
 /** Extract `@font-face` rules from one stylesheet, resolving sources against `baseUrl`. */
 export function parseFontFaceRules(css: string, baseUrl: string): DeclaredFontFace[] {
   const faces: DeclaredFontFace[] = [];
@@ -124,6 +137,7 @@ export function parseFontFaceRules(css: string, baseUrl: string): DeclaredFontFa
     const style = parseStyle(descriptors.get("font-style"));
     const src = descriptors.get("src");
     if (!family || weight === undefined || !style || !src) continue;
+    if (!coversLatin(descriptors.get("unicode-range"))) continue;
     const sources: Array<{ url: string; format: FontFormat }> = [];
     for (const source of src.matchAll(
       /url\(\s*(['"]?)([^'")]+)\1\s*\)(?:\s*format\(\s*([^)]+)\))?/gi,
@@ -141,22 +155,14 @@ export function parseFontFaceRules(css: string, baseUrl: string): DeclaredFontFa
         FORMAT_PREFERENCE.indexOf(left.format) - FORMAT_PREFERENCE.indexOf(right.format),
     );
     const preferred = sources[0];
-    if (preferred) {
+    if (preferred && FAMILY_NAME.test(unquote(family))) {
       faces.push({ family: unquote(family), weight, style, ...preferred, declaredBy: baseUrl });
     }
   }
   return faces;
 }
 
-const hostOf = (value: string) => new URL(value).hostname.toLowerCase().replace(/^www\./, "");
-
-const isFirstParty = (url: string, websiteUrl: string): boolean => {
-  const site = hostOf(websiteUrl);
-  const host = hostOf(url);
-  return host === site || host.endsWith(`.${site}`) || site.endsWith(`.${host}`);
-};
-
-/** First-party stylesheet links and inline styles from the official page markup. */
+/** Linked stylesheets and inline styles from the official page markup. */
 function pageStyles(html: string, pageUrl: string): { inline: string[]; links: string[] } {
   const inline = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(
     (match) => match[1]!,
@@ -169,9 +175,7 @@ function pageStyles(html: string, pageUrl: string): { inline: string[]; links: s
     if (!href) continue;
     try {
       const url = new URL(href, pageUrl);
-      if (url.protocol === "https:" && isFirstParty(url.toString(), pageUrl)) {
-        if (!links.includes(url.toString())) links.push(url.toString());
-      }
+      if (url.protocol === "https:" && !links.includes(url.toString())) links.push(url.toString());
     } catch {
       continue;
     }
@@ -214,18 +218,6 @@ const familyMatches = (font: FontkitFont, family: string): boolean => {
   );
 };
 
-const weightMatches = (font: FontkitFont, weight: FontWeight): boolean => {
-  if (typeof weight === "number") return font["OS/2"]?.usWeightClass === weight;
-  const axis = font.variationAxes.wght;
-  return axis !== undefined && axis.min <= weight.min && axis.max >= weight.max;
-};
-
-const styleMatches = (font: FontkitFont, style: FontStyle): boolean => {
-  const selection = font["OS/2"]?.fsSelection;
-  const slanted = Boolean(selection?.italic || selection?.oblique);
-  return style === "normal" ? !slanted : slanted;
-};
-
 /** Licenses whose terms permit web embedding and redistribution with the font. */
 const PERMISSIVE_LICENSE =
   /\b(?:scripts\.sil\.org\/OFL|openfontlicense\.org|SIL Open Font License|apache\.org\/licenses|Apache License)\b/i;
@@ -245,28 +237,26 @@ export function fontEmbeddingEvidence(font: FontkitFont): BrandFontFace["embeddi
   return { permission: "unknown" };
 }
 
-/**
- * Decode fetched bytes and confirm they are the declared font. Weight and style
- * are checked when declared; a legacy single web font declares neither.
- */
-export function verifyFontFace(
-  declared: Pick<DeclaredFontFace, "family" | "format"> &
-    Partial<Pick<DeclaredFontFace, "weight" | "style">>,
-  data: Uint8Array,
-): FontkitFont {
+/** Decode fetched bytes in the declared format. */
+function decodeFontFile(format: FontFormat, data: Uint8Array): FontkitFont {
   const signature = signatureFormat(data);
-  if (signature !== declared.format) {
-    throw new TypeError(`Expected ${declared.format} bytes but found ${signature ?? "unknown"}`);
+  if (signature !== format) {
+    throw new TypeError(`Expected ${format} bytes but found ${signature ?? "unknown"}`);
   }
   const font = decodeFont(data);
+  // Tables decode on first use, so read one to reject corrupt bytes here.
+  if (!font.numGlyphs) throw new TypeError("The font has no glyphs");
+  return font;
+}
+
+/** Decode a font found without a stylesheet and confirm its own family name. */
+export function verifyFontFace(
+  declared: Pick<DeclaredFontFace, "family" | "format">,
+  data: Uint8Array,
+): FontkitFont {
+  const font = decodeFontFile(declared.format, data);
   if (!familyMatches(font, declared.family)) {
     throw new TypeError(`Font family ${font.familyName ?? "unknown"} is not ${declared.family}`);
-  }
-  if (declared.weight !== undefined && !weightMatches(font, declared.weight)) {
-    throw new TypeError("Font weight does not match");
-  }
-  if (declared.style !== undefined && !styleMatches(font, declared.style)) {
-    throw new TypeError("Font style does not match");
   }
   return font;
 }
@@ -280,36 +270,49 @@ const MIME: Record<FontFormat, string> = {
 
 const cssSafe = (url: string) => !/[\s'"()<>\\]/.test(url);
 
+/** Read every font face the official page and its linked stylesheets declare. */
+export async function discoverFontFaces(
+  research: Pick<BrandResearch, "officialPageHtml" | "officialPageUrl">,
+  client: Pick<BrandResearchClient, "fetchAssetPage">,
+  signal?: AbortSignal,
+): Promise<DeclaredFontFace[]> {
+  if (!research.officialPageHtml) return [];
+  const { inline, links } = pageStyles(research.officialPageHtml, research.officialPageUrl);
+  const linked = await Promise.all(
+    links.map(async (url) => {
+      try {
+        const sheet = await client.fetchAssetPage(
+          { url, maxLength: BRAND_FONT_LIMITS.maxStylesheetLength },
+          signal,
+        );
+        return parseFontFaceRules(sheet.content, sheet.url);
+      } catch (error) {
+        signal?.throwIfAborted();
+        logger.debug("stylesheet-unavailable", { url, error: toError(error) });
+        return [];
+      }
+    }),
+  );
+  return [
+    ...inline.flatMap((css) => parseFontFaceRules(css, research.officialPageUrl)),
+    ...linked.flat(),
+  ];
+}
+
 /**
- * Discover, fetch, verify, and package the brand's declared font faces. Faces
- * are fetched only from stylesheet evidence; a model-suggested URL is never
- * fetched by this resolver.
+ * Fetch, verify, and package the declared faces the brand's font stacks name.
+ * A model-suggested URL is never fetched by this resolver.
  */
 export async function resolveFontFaces(
   typography: Pick<BrandContext["typography"], "sans" | "mono" | "display">,
-  research: Pick<BrandResearch, "officialPageHtml" | "officialPageUrl">,
-  options: { client: BrandResearchClient; embedFonts?: boolean },
+  declared: readonly DeclaredFontFace[],
+  options: { client: Pick<BrandResearchClient, "fetchFont">; embedFonts?: boolean },
   signal?: AbortSignal,
 ): Promise<ResolvedFontFaces> {
   const notes: string[] = [];
   const fetchFont = options.client.fetchFont;
   const families = new Set(brandFamilies(typography).map((family) => family.toLowerCase()));
-  if (!fetchFont || !research.officialPageHtml || families.size === 0) return { faces: [], notes };
-
-  const { inline, links } = pageStyles(research.officialPageHtml, research.officialPageUrl);
-  const declared = inline.flatMap((css) => parseFontFaceRules(css, research.officialPageUrl));
-  for (const link of links) {
-    try {
-      const sheet = await options.client.fetch(
-        { url: link, format: "text", maxLength: BRAND_FONT_LIMITS.maxStylesheetLength },
-        signal,
-      );
-      declared.push(...parseFontFaceRules(sheet.content, sheet.url));
-    } catch (error) {
-      signal?.throwIfAborted();
-      logger.debug("stylesheet-unavailable", { url: link, error: toError(error) });
-    }
-  }
+  if (!fetchFont || declared.length === 0 || families.size === 0) return { faces: [], notes };
 
   const seen = new Set<string>();
   const candidates = declared.filter((face) => {
@@ -345,7 +348,7 @@ export async function resolveFontFaces(
     }
     let font: FontkitFont;
     try {
-      font = verifyFontFace(face, fetched.data);
+      font = decodeFontFile(face.format, fetched.data);
     } catch (error) {
       notes.push(`${label}: ${toError(error).message}`);
       continue;

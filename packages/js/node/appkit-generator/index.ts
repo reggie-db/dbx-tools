@@ -38,7 +38,7 @@ export type { CreateGeneratorDashboardInput } from "./src/dashboard.ts";
 export { compileGeneratorTableSql, compileMetricValidationSql, executeGeneratorStatement, materializeGeneratorData } from "./src/data.ts";
 export { BRAND_CACHE_TTL_SECONDS, BRAND_CACHE_VERSION, BRAND_HISTORY_LIMIT, BRAND_HISTORY_TTL_SECONDS, BRAND_HISTORY_VERSION, BRAND_GENERATION_ATTEMPTS, brandGenerationSettings } from "./src/defaults.ts";
 export type { BrandExecuteConfig, BrandExecutionSettings } from "./src/defaults.ts";
-export { BRAND_FONT_LIMITS, parseFontFaceRules, brandFamilies, fontEmbeddingEvidence, verifyFontFace, resolveFontFaces } from "./src/fonts.ts";
+export { BRAND_FONT_LIMITS, parseFontFaceRules, brandFamilies, fontEmbeddingEvidence, verifyFontFace, discoverFontFaces, resolveFontFaces } from "./src/fonts.ts";
 export type { DeclaredFontFace, ResolvedFontFaces } from "./src/fonts.ts";
 export { BRAND_SYNTHESIS_INSTRUCTIONS, brandSynthesisPrompt, synthesizeBrandProfile, generateBrandPackage, synthesizeBrandPackage } from "./src/generate.ts";
 export type { BrandIconCandidate, BrandIconSelectionInput, BrandIconSelector, BrandSynthesisInput, BrandSynthesizer, GenerateBrandPackageOptions } from "./src/generate.ts";

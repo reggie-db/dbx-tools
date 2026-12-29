@@ -190,11 +190,12 @@ used as logos or icons. Image generation runs only when sources supplied no usab
 artwork, and repair keeps untouched variants and their evidence.
 
 Fonts come only from `@font-face` rules in the official page's inline styles and
-up to four first-party linked stylesheets, resolved against each stylesheet's
+up to eight linked stylesheets, resolved against each stylesheet's
 final URL. Up to 12 faces matching the brand's font stacks are fetched through
-the web-search font fetch (2 MiB per file), hashed with SHA-256, decoded, and
-checked against the declared family, weight, and style. Faces that fail are
-reported as warnings and omitted.
+the web-search font fetch (2 MiB per file), hashed with SHA-256, and decoded.
+The stylesheet decides each face's family, weight, and style. Faces that fail
+are reported as warnings and omitted. The declared families are also given to the
+model that writes the brand, so its font stacks name the site's own typeface.
 
 A face is embedded only when `embedFonts` is
 enabled and the font's own license records cite a permissive font license such

@@ -54,10 +54,13 @@ describe("following a background run", () => {
     const controller = new AbortController();
     const waiting = followWithReconnect(async () => Promise.reject(lost()), {
       signal: controller.signal,
-      isDisconnect: () => true,
+      isDisconnect: () => {
+        // Runs once the wait before the next attempt has started.
+        queueMicrotask(() => controller.abort(new Error("stopped")));
+        return true;
+      },
       delaysMs: [0, 60_000],
     });
-    setTimeout(() => controller.abort(new Error("stopped")), 5);
     await assert.rejects(waiting, /stopped/);
   });
 });
