@@ -17,7 +17,7 @@ import { Model, Provider } from "@opencode/plugin";
 import type { Plugin } from "@opencode/plugin";
 import { Host } from "@opencode/plugin/host";
 
-import { CODE_SELECTION_METADATA_KEY } from "../src/routing.ts";
+import { CodeAffinitySchema, CODE_SELECTION_METADATA_KEY } from "../src/routing.ts";
 
 const actualSelectWithAiDecide = modelModule.selectWithAiDecide;
 const createAuthClient = mock<typeof authModule.createAuthClient>();
@@ -869,7 +869,7 @@ describe("OpenCode AI Decide plugin", () => {
       const models = [realModel("databricks", "primary/a"), realModel("databricks", "secondary/b")];
       const { hooks, cleanup } = await setupPlugin(models, () => [user("u1", "Test.")]);
       try {
-        const primary = resolveEvent();
+        const primary = { ...resolveEvent(), agent: "build" };
         await hooks.get("experimental.model.resolve")!(primary as never);
         if (phase === "after") await hooks.get("model.request")!(primary as never);
         // OpenCode compacts on the resolved model without another resolve hook.
@@ -908,7 +908,7 @@ describe("OpenCode AI Decide plugin", () => {
         } as never);
         // The primary request still fails over, with its retry budget untouched.
         assert.deepEqual(await fail(primary, 2), { retry: true, delay: 0 });
-        const failover = resolveEvent();
+        const failover = { ...resolveEvent(), agent: primary.agent };
         await hooks.get("experimental.model.resolve")!(failover as never);
         assert.equal(failover.model.id, "secondary/b");
       } finally {
@@ -2118,6 +2118,179 @@ describe("OpenCode AI Decide plugin", () => {
       await cleanup?.();
     }
   });
+  for (const [name, ids, ranks, expected] of [
+    ["skips a ranked smaller-context model", ["opus", "astra", "large"], [3], ["opus", "large"]],
+    [
+      "does not offer a smaller-context model to a fresh decision",
+      ["opus", "astra", "large"],
+      [1, 3],
+      ["opus", "large"],
+    ],
+    [
+      "still uses a smaller model when no larger one remains",
+      ["opus", "astra"],
+      [2],
+      ["opus", "astra"],
+    ],
+    [
+      "reaches a model never offered to the router after every larger one fails",
+      ["opus", "astra", "large"],
+      [1, 1],
+      ["opus", "large", "astra"],
+    ],
+    [
+      "reaches the smaller ranked model after every larger one fails",
+      ["opus", "astra", "large"],
+      [3],
+      ["opus", "large", "astra"],
+    ],
+  ] as const) {
+    it(`${name} when failing over a large session`, async () => {
+      createAuthClient.mockResolvedValue({} as never);
+      const limit = { context: 1_000_000, output: 16_000 };
+      selectWithAiDecide.mockImplementation(async (input) => {
+        // Rank in the listed order, so the smaller model outranks every later one.
+        const [first, ...rest] = ids.flatMap((id) =>
+          input.candidates.filter(({ endpoint }) => endpoint.name === `system.ai.${id}`),
+        );
+        const count = ranks[selectWithAiDecide.mock.calls.length - 1]!;
+        return {
+          endpoint: first!.endpoint,
+          route: first!.route,
+          ...(count > 1
+            ? {
+                alternatives: rest
+                  .slice(0, count - 1)
+                  .map((candidate) => ({ ...candidate, probability: 0.1 })),
+              }
+            : {}),
+          observation: {
+            selectedModel: first!.endpoint.name,
+            objective: "automatic",
+            route: first!.route.id,
+            preparationMs: 0,
+            routerMs: 0,
+          },
+        };
+      });
+      const messages = [
+        user("u1", "Keep going."),
+        {
+          id: "a1",
+          type: "assistant",
+          time: { created: 2 },
+          agent: "build",
+          model: { providerID: "databricks", id: "opus" },
+          content: [],
+          finish: "stop",
+          tokens: { input: 6_000, output: 0, reasoning: 0, cache: { read: 780_000, write: 0 } },
+        },
+        user("u2", "Recover."),
+      ];
+      const { hooks, cleanup } = await setupPlugin(
+        ids.map((id) => ({
+          ...realModel("databricks", id),
+          limit: id === "astra" ? { ...limit, context: 1_050_000, input: 922_000 } : limit,
+        })),
+        () => messages,
+        { routingMode: "session" },
+      );
+      try {
+        for (const [index, id] of expected.entries()) {
+          const event = resolveEvent();
+          await hooks.get("experimental.model.resolve")!(event as never);
+          assert.equal(event.model.id, id);
+          if (index === expected.length - 1) break;
+          await hooks.get("retry")!({
+            sessionID: event.sessionID,
+            model: event.model,
+            error: { type: "provider.rate-limit", status: 429, message: "Rate limited." },
+            decision: { retry: false },
+          } as never);
+        }
+        assert.equal(selectWithAiDecide.mock.calls.length, ranks.length);
+      } finally {
+        await cleanup?.();
+      }
+    });
+  }
+
+  it("makes a fresh decision for a checkpoint-only context with no affinity", async () => {
+    createAuthClient.mockResolvedValue({} as never);
+    selectWithAiDecide.mockImplementation((input) =>
+      actualSelectWithAiDecide(input, {
+        invoke: async (_client, request) => {
+          const state = request.state[0];
+          assert.ok(state?.type === "json" && !Array.isArray(state.data));
+          assert.match(
+            String(state.data.current_request),
+            /not a new instruction[\s\S]*Finish the migration\./,
+          );
+          return { response: { answers: { selection: { type: "choice", choice: "choice_1" } } } };
+        },
+      }),
+    );
+    const { hooks, cleanup, storage } = await setupPlugin(
+      [realModel("databricks", "a")],
+      () => [
+        {
+          id: "c1",
+          type: "compaction",
+          time: { created: 1 },
+          status: "completed",
+          reason: "auto",
+          summary: "Finish the migration.",
+        },
+      ],
+      { routingMode: "session" },
+    );
+    try {
+      await hooks.get("experimental.model.resolve")!(resolveEvent() as never);
+      assert.equal(selectWithAiDecide.mock.calls.length, 1);
+      const context = selectWithAiDecide.mock.calls[0]![0].context;
+      assert.equal(context.routingMessages?.[0]?.role, "user");
+      assert.match(context.routingMessages![0]!.content, /Finish the migration\./);
+      assert.equal(context.currentModel, undefined);
+      assert.equal(CodeAffinitySchema.parse(storage.get("affinity/session")).turn, "c1");
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("surfaces a missing ai-functions scope without retrying or rotating identity", async () => {
+    createAuthClient.mockResolvedValue({
+      getHost: () => "https://workspace.invalid",
+      authenticate: () => {},
+    } as never);
+    selectWithAiDecide.mockImplementation(actualSelectWithAiDecide);
+    const fetched = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json(
+        { message: "Token does not have required scopes: ai-functions [ReqId: request-1]" },
+        { status: 403 },
+      ),
+    );
+    const { hooks, updates, storage, cleanup } = await setupPlugin(
+      [realModel("databricks", "a")],
+      () => [user("u1", "Test")],
+      { profiles: ["FIRST", "SECOND"] },
+    );
+    try {
+      const event = resolveEvent();
+      await assert.rejects(
+        hooks.get("experimental.model.resolve")!(event as never),
+        /HTTP 403: the access token is missing the required ai-functions scope.*ReqId: request-1/,
+      );
+      assert.equal(event.model.id, "auto");
+      assert.equal(fetched.mock.calls.length, 1);
+      assert.equal(createAuthClient.mock.calls.length, 1);
+      assert.equal(updates.length, 0);
+      assert.equal(storage.size, 0);
+    } finally {
+      fetched.mockRestore();
+      await cleanup?.();
+    }
+  });
+
   it("keeps a sticky turn on the same canonical model after profile loss and isolates title retries", async () => {
     createAuthClient.mockResolvedValue({} as never);
     selectFirstCandidate();

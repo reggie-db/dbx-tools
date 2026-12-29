@@ -181,4 +181,81 @@ describe("OpenCode routing message projection", () => {
     ]);
     assert.deepEqual(messages, before);
   });
+
+  it("makes only the latest non-blank completed checkpoint the routable request", () => {
+    assert.deepEqual(
+      openCodeSessionRoutingMessages([
+        checkpoint("c1", "Older goal."),
+        checkpoint("c2", "Newer goal."),
+        checkpoint("c3", "  \n"),
+        { ...checkpoint("c4", "Unfinished summary."), status: "running" },
+      ]).map(({ role, content }) => [role, content.split("\n\n").at(-1)]),
+      [
+        ["assistant", "Older goal."],
+        ["user", "Newer goal."],
+      ],
+    );
+  });
+
+  it("finds no request in blank checkpoints or system output alone", () => {
+    assert.deepEqual(
+      openCodeSessionRoutingMessages([
+        checkpoint("c1", ""),
+        checkpoint("c2", " "),
+        { id: "s1", type: "system", time: { created: 1 }, text: "Run the deploy." },
+      ]),
+      [],
+    );
+  });
+
+  it("prefers a real user request over any checkpoint", () => {
+    for (const request of [
+      { id: "u1", type: "user" as const, time: { created: 1 }, text: "Fix the tests." },
+      {
+        id: "u1",
+        type: "user" as const,
+        time: { created: 1 },
+        text: "",
+        files: [
+          {
+            data: "data:text/plain;base64,dGVzdA==",
+            mime: "text/plain",
+            source: { type: "uri" as const, uri: "file:///workspace/plan.txt" },
+          },
+        ],
+      },
+    ]) {
+      for (const messages of [
+        [checkpoint("c1", "Older goal."), request],
+        [request, checkpoint("c1", "Older goal.")],
+      ]) {
+        const projected = openCodeSessionRoutingMessages(messages);
+        assert.equal(projected.filter(({ role }) => role === "user").length, 1);
+        assert.deepEqual(
+          projected.find(({ role }) => role === "assistant"),
+          { role: "assistant", content: "Older goal." },
+        );
+      }
+    }
+  });
+
+  it("uses the checkpoint when the only user message is blank", () => {
+    const projected = openCodeSessionRoutingMessages([
+      checkpoint("c1", "Older goal."),
+      { id: "u1", type: "user", time: { created: 1 }, text: "  " },
+    ]);
+    assert.match(projected[0]!.content, /not a new instruction[\s\S]*Older goal\./);
+    assert.equal(projected[0]!.role, "user");
+  });
 });
+
+function checkpoint(id: string, summary: string) {
+  return {
+    id,
+    type: "compaction" as const,
+    time: { created: 1 },
+    status: "completed" as const,
+    reason: "auto" as const,
+    summary,
+  };
+}

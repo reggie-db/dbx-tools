@@ -90,6 +90,16 @@ tool calls and their results stay in the session. Each profile gets at
 most one attempt. Later decisions start with the last working profile. An
 invalid success response is not a reason to try another profile.
 
+A `403` for a missing `ai-functions` scope is not retried and does not move to
+another profile. The error names the scope and keeps the status and request ID,
+without repeating the upstream body. Add `ai-functions` to the configured
+credential's scopes and sign in again.
+
+After native compaction removes every user message, the latest non-blank summary
+stands in as the routing request, marked as context rather than a new
+instruction. Any real user message takes precedence. System and tool output never
+count as a request.
+
 For inference, the default recovery budget is three retries (`maxRetries`) and
 30 seconds from the first failure (`retryBudgetMs`) per primary step. Both
 immediate switches and waits count. Set either to zero to stop automatic
@@ -101,6 +111,17 @@ waits. Otherwise the plugin tries compatible copies of that model on other
 profiles, then ranked alternatives. It can request one fresh decision if the
 ranking runs out. Each retry checks the current registry, attachment support,
 selector and any applied upgrade floor before sending.
+
+During failover, a model that would have to compact the session immediately ranks
+behind every healthy model that fits. A fresh decision is offered only the models
+that fit, and the others stay as last-resort choices within the same retry and
+decision budgets. The plugin uses the
+latest successful Databricks step's input, cache reads and writes, output and
+reasoning, plus an estimate of subsequent content. A completed checkpoint resets
+the estimate. OpenCode 2.4.5 reserves 15% of the smaller input or context limit,
+rounded down, with a minimum reserve of 16,000 tokens for windows of at least
+32,000. The plugin uses those defaults because the host doesn't expose its full
+prompt estimate or `compaction.auto` and `compaction.buffer` overrides.
 
 An unavailable route cools down for other automatic requests in the process. Longer
 upstream hints extend the cooldown. An explicit successful request clears it.

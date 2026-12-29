@@ -29,6 +29,7 @@ import type { AiDecideUncertaintyPolicy, ServingEndpointSummary } from "@dbx-too
 import { Model, Plugin, Provider } from "@opencode/plugin";
 import { z } from "zod";
 
+import { compactionThreshold, sessionTokens } from "./_compaction.ts";
 import { resolveOpenCodeAiDecideConfig } from "./config.ts";
 import { openCodeSessionRoutingMessages } from "./messages.ts";
 import { openCodeReferencedTaskData } from "./references.ts";
@@ -445,10 +446,27 @@ const openCodeAiDecidePlugin = Plugin.define({
             }
           }
         }
-        const real = eligible.filter(
+        const available = eligible.filter(
           (model) =>
             !attempt.failed.has(modelKey(model)) && activity.retryAfterMs(modelKey(model)) === 0,
         );
+        // When the session has to leave its current model, rank replacements that would compact
+        // it immediately behind every model that fits.
+        const current =
+          attempt.model ?? (affinity?.selector === selector.id ? affinity.model : undefined);
+        const size =
+          current &&
+          upgrade?.status !== "pending" &&
+          !available.some((model) => modelKey(model) === current)
+            ? sessionTokens(messages, PROVIDER_ID)
+            : 0;
+        const preferFitting = (models: RegisteredModel[]) => {
+          if (!size) return models;
+          const fitting = models.filter((model) => compactionThreshold(model.limit) > size);
+          return fitting.length ? fitting : models;
+        };
+        const real = preferFitting(available);
+        const deferred = available.filter((model) => !real.includes(model));
         if (real.length === 0) {
           if (eligible.length === 0) {
             clearAttempt(event.sessionID);
@@ -458,7 +476,8 @@ const openCodeAiDecidePlugin = Plugin.define({
           }
           const httpModels = eligible.filter((model) => model.settings?.transport !== "websocket");
           const recovering =
-            httpModels.find((model) => modelKey(model) === affinity?.model) ?? httpModels[0];
+            httpModels.find((model) => modelKey(model) === affinity?.model) ??
+            preferFitting(httpModels)[0];
           if (!recovering) {
             const retrySeconds = Math.ceil(
               Math.min(...eligible.map((model) => activity.retryAfterMs(modelKey(model)))) / 1000,
@@ -568,17 +587,22 @@ const openCodeAiDecidePlugin = Plugin.define({
               );
               attempt.pending = task;
             }
-            attempt.decision = await task;
+            attempt.decision = rankLast(
+              await task,
+              routingCandidates(deferred, live?.models, activity, providerPackage),
+            );
             signal.throwIfAborted();
             // Discovery and cooldowns can change while the router is running.
             const freshLive = liveDatabricksRoutingCatalog(ctx.location);
             const freshRegistry = (await ctx.model.list()).data;
             const freshEligible = attemptModels(freshLive, freshRegistry, attempt, providerPackage);
-            const fresh = freshEligible.filter(
-              (model) =>
-                compatible(model) &&
-                !attempt.failed.has(modelKey(model)) &&
-                activity.retryAfterMs(modelKey(model)) === 0,
+            const fresh = preferFitting(
+              freshEligible.filter(
+                (model) =>
+                  compatible(model) &&
+                  !attempt.failed.has(modelKey(model)) &&
+                  activity.retryAfterMs(modelKey(model)) === 0,
+              ),
             );
             resolvedPool = fresh;
             resolvedLive = freshLive;
@@ -1079,6 +1103,24 @@ async function selectDecision(
       ),
   });
   return { selection, candidates };
+}
+
+/** Keep models deferred for their size reachable without spending another decision. */
+function rankLast(
+  decision: RoutingDecision,
+  deferred: readonly RoutingCandidate[],
+): RoutingDecision {
+  if (!deferred.length) return decision;
+  return {
+    candidates: [...decision.candidates, ...deferred],
+    selection: {
+      ...decision.selection,
+      alternatives: [
+        ...(decision.selection.alternatives ?? []),
+        ...deferred.map(({ endpoint, route }) => ({ endpoint, route, probability: 0 })),
+      ],
+    },
+  };
 }
 
 /** Collapse equivalent profile copies before the shared shortlist consumes its model budget. */

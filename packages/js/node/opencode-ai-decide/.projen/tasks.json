@@ -153,6 +153,7 @@
             "--no-orphans",
             "--isolate",
             "--timeout=0",
+            "./test/compaction.test.ts",
             "./test/config.test.ts",
             "./test/messages.test.ts",
             "./test/plugin-import.test.ts",

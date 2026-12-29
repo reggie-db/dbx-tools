@@ -87,7 +87,9 @@ overrides still take precedence.
 
 Before a Unified Responses request leaves the process, the plugin validates the
 resolved service alias and normalizes tool schemas that use top-level `oneOf`,
-`allOf`, or `anyOf` into equivalent object-root shapes Claude accepts. When a
+`allOf`, or `anyOf` into equivalent object-root shapes Claude accepts. This
+covers the flat `tools[].parameters` of Responses function tools as well as
+nested `function.parameters` and `input_schema`. When a
 schema cannot be normalized, the request stays unchanged so AI Decide can still
 see the upstream model-specific `400` and fail over if its retry policy allows
 another candidate.

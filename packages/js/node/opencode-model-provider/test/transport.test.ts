@@ -234,6 +234,56 @@ describe("Unified Responses request boundary", () => {
     assert.deepEqual(JSON.parse(await result.request.text()), result.body);
   });
 
+  it("normalizes the parameters of flat Responses function tools", async () => {
+    const model = "system.ai.claude-test";
+    const body = {
+      model,
+      input: [],
+      tools: [
+        {
+          type: "function",
+          name: "mailbox_manage",
+          parameters: {
+            anyOf: [
+              {
+                type: "object",
+                properties: { action: { type: "string" }, folder: { type: "string" } },
+                required: ["action", "folder"],
+              },
+              {
+                type: "object",
+                properties: { action: { type: "string" }, alias: { type: "string" } },
+                required: ["action"],
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const result = await validateResponsesRequest(
+      new Request(`${baseUrl}/responses`, { method: "POST", body: JSON.stringify(body) }),
+      baseUrl,
+      model,
+    );
+
+    assert.deepEqual(result.body.tools, [
+      {
+        type: "function",
+        name: "mailbox_manage",
+        parameters: {
+          type: "object",
+          properties: {
+            action: { type: "string" },
+            folder: { type: "string" },
+            alias: { type: "string" },
+          },
+          required: ["action"],
+        },
+      },
+    ]);
+    assert.deepEqual(await result.request.json(), result.body);
+  });
+
   it("rejects another destination, method, or model service", async () => {
     await assert.rejects(
       validateResponsesRequest(
