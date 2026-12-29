@@ -547,7 +547,8 @@ The UI understands the extra events produced by
   route with Mastra's native `{ approved, reason? }` resume data. Cards prefer
   supplied approval copy and formatted email previews. Other requests get a
   short explanation through the plugin's configured fast-model resolver, with
-  unchanged arguments collapsed under Request details. Controlled `ChatView`
+  unchanged arguments collapsed under Request details. When no explanation is
+  available, the card opens those arguments beside the tool name. Controlled `ChatView`
   hosts can provide `summarizeApproval` to use the same flow.
 - A tool paused for a fresh user credential becomes a card with only Continue.
   Continuing sends a new authenticated request for the same run and tool call; it

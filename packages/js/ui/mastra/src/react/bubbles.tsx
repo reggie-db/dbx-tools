@@ -135,8 +135,8 @@ export const approvalDisplayText = (input: unknown): string | undefined => {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, 600) : undefined;
 };
 
-const ApprovalDetails = ({ input }: { input: unknown }) => {
-  const [open, setOpen] = useState(false);
+const ApprovalDetails = ({ input, defaultOpen }: { input: unknown; defaultOpen: boolean }) => {
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="mt-2 flex min-h-8 items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -285,7 +285,8 @@ const ToolApprovalCard = ({
             <EmailApprovalPreview email={asEmailInput(input)!} />
           </div>
         ) : (
-          <ApprovalDetails input={input} />
+          // Without an explanation the arguments are all there is to decide on.
+          <ApprovalDetails input={input} defaultOpen={!summary} />
         ))}
       {expired ? (
         <div className="mt-3 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">

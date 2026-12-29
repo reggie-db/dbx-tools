@@ -110,7 +110,7 @@ describe("approval explanation", () => {
     assert.doesNotMatch(markup, /Preparing|Request details|>Approve<|>Deny</);
   });
 
-  it("offers raw request details when no description generator is available", () => {
+  it("shows the tool name and arguments when no description is available", () => {
     const message = {
       id: "answer",
       role: "assistant",
@@ -120,7 +120,7 @@ describe("approval explanation", () => {
           data: {
             toolCallId: "call",
             toolName: "deck_publish",
-            args: { id: "q4" },
+            args: { id: "quarterly-results" },
           },
         },
       ],
@@ -128,6 +128,8 @@ describe("approval explanation", () => {
     const markup = renderToStaticMarkup(
       createElement(AssistantBubble, { message, isLast: true, status: "ready" }),
     );
+    assert.match(markup, /Deck Publish/);
+    assert.match(markup, /quarterly-results/);
     assert.match(markup, /aria-busy="false"/);
     assert.match(markup, /Request details/);
     assert.match(markup, />Approve</);
