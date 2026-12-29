@@ -5,6 +5,30 @@ import type { TextStreamPart, ToolSet } from "ai";
 import { encodeGatewayStream } from "../src/gateway-encode.ts";
 
 describe("gateway protocol streams", () => {
+  it("limits upstream reads and closes the source when the reader cancels", async () => {
+    let reads = 0;
+    const closed = Promise.withResolvers<void>();
+    async function* source(): AsyncGenerator<TextStreamPart<ToolSet>> {
+      try {
+        while (reads < 100) {
+          reads += 1;
+          yield { type: "text-delta", id: "text-1", text: "hello" };
+        }
+      } finally {
+        closed.resolve();
+      }
+    }
+    const reader = encodeGatewayStream("openai-chat", "test", source()).getReader();
+    await reader.read(); // Role preamble.
+    const delta = await reader.read();
+    assert.match(new TextDecoder().decode(delta.value), /hello/);
+    // An eager encoder drains the whole source here, before the reader asks for more.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.ok(reads < 100);
+    await reader.cancel();
+    await closed.promise;
+  });
+
   it("emits a complete Responses SSE lifecycle", async () => {
     const body = encodeGatewayStream(
       "openai-responses",

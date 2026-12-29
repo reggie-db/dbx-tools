@@ -457,6 +457,18 @@ describe("serving response sanitize", () => {
       .split("\n")
       .filter((line) => line.startsWith("data: "))
       .map((line) => JSON.parse(line.slice(6)) as Frame);
+  it("separates a synthesized completion from an unterminated final SSE frame", async () => {
+    const frames = [created("resp-1"), ...itemFrames(0, finalMessage("msg-1", "done"))];
+    const body = frames.map((frame) => `data: ${JSON.stringify(frame)}`).join("\n\n");
+    for (const suffix of ["", "\n", "\r\n", "\n\n"]) {
+      const source = new Response(body + suffix).body!;
+      const repaired = await new Response(repairResponsesResponseStream(source)).text();
+      const events = repaired.trimEnd().split(/\r?\n\r?\n/);
+      assert.equal(events.length, frames.length + 1);
+      assert.equal(dataEvents(events.at(-1)!)[0]?.type, "response.completed");
+    }
+  });
+
   /** Upstream that sends batches separated by silent pauses, then optionally closes. */
   const pausedUpstream = (batches: Frame[][], pauseMs: number, close = true) =>
     new ReadableStream<Uint8Array>({

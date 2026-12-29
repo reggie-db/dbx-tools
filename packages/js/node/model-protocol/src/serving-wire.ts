@@ -407,7 +407,7 @@ export function repairResponsesResponseStream(
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let awaitingTerminalReported = false;
   let sequenceNumber = -1;
-  let endsWithNewline = true;
+  let frameSeparator = "";
 
   const lastOutputItem = (): Record<string, unknown> | undefined => {
     let lastIndex = -1;
@@ -445,8 +445,7 @@ export function repairResponsesResponseStream(
     const event = completionEvent();
     if (!event) return;
     terminal = true;
-    const prefix = endsWithNewline ? "" : "\n";
-    controller.enqueue(encoder.encode(`${prefix}data: ${JSON.stringify(event)}\n\n`));
+    controller.enqueue(encoder.encode(`${frameSeparator}data: ${JSON.stringify(event)}\n\n`));
   };
 
   const clearIdleTimer = (): void => {
@@ -541,7 +540,7 @@ export function repairResponsesResponseStream(
   ): boolean => {
     const wasTerminal = terminal;
     observe(line);
-    endsWithNewline = line.endsWith("\n");
+    frameSeparator = line === "\n" || line === "\r\n" ? "" : line.endsWith("\n") ? "\n" : "\n\n";
     controller.enqueue(encoder.encode(line));
     if (!wasTerminal && terminal && /^data:/u.test(line)) {
       controller.enqueue(encoder.encode(line.endsWith("\n") ? "\n" : "\n\n"));

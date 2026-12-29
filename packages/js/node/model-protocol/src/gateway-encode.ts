@@ -4,6 +4,7 @@
  * @module
  */
 
+import { ReadableStream as WebReadableStream, TextEncoderStream } from "node:stream/web";
 import type { ClientProtocol } from "@dbx-tools/shared-model";
 import type { FinishReason, LanguageModelUsage, TextStreamPart, ToolSet, TypedToolCall } from "ai";
 
@@ -21,23 +22,13 @@ export function encodeGatewayStream(
   model: string,
   source: AsyncIterable<TextStreamPart<ToolSet>>,
 ): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
-  return new ReadableStream<Uint8Array>({
-    async start(controller) {
-      try {
-        const events =
-          protocol === "openai-responses"
-            ? responsesEvents(model, source)
-            : protocol === "anthropic-messages"
-              ? anthropicEvents(model, source)
-              : chatEvents(model, source);
-        for await (const event of events) controller.enqueue(encoder.encode(event));
-        controller.close();
-      } catch (error) {
-        controller.error(error);
-      }
-    },
-  });
+  const events =
+    protocol === "openai-responses"
+      ? responsesEvents(model, source)
+      : protocol === "anthropic-messages"
+        ? anthropicEvents(model, source)
+        : chatEvents(model, source);
+  return WebReadableStream.from(events).pipeThrough(new TextEncoderStream());
 }
 
 /** Encode a completed AI SDK generation as one protocol-native JSON response. */
