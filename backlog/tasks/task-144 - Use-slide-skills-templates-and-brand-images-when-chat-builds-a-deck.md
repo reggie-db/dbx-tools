@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@opencode'
 created_date: '2026-12-29T06:03:14Z'
-updated_date: '2026-12-29T06:44:07Z'
+updated_date: '2026-12-29T08:04:03Z'
 labels: []
 dependencies: []
 priority: high
@@ -47,4 +47,6 @@ Verify deployed trace and the native slides runtime, connect reusable templates 
 Causes from trace 9b0a1c84 (reported Sheetz run) and the earlier turns of the same thread: (1) the embedded slides server registers no asset.* or brand.* actions, so no tool could add a logo or picture or apply the brand kit. (2) slides_deck_list_templates returned an empty list; the packaged runtime ships only decks/dbx-tools and no decks/templates. (3) The agent read the authoring, presentation-design and layouts resources but never opened the business-value catalog with its 30 native components and 5 recipes; the Sheetz deck reused that earlier context and read no skills. (4) "Fictional" was the model wording; no prompt or skill asks for it. (5) The full-deck contact sheet timed out, so nobody looked at the finished slides.
 
 dbx-tools side: saved brand images carry a fileRef that the slides plugin replaces with the caller's file on the MCP request; MCP timeout raised to 120s. dbx-slides main (91f02b43..5e83e8f3) registers asset, brand and font actions, ships blank, executive-brief, project-proposal and business-review templates, and updates the authoring skills. Not released, so the deployed demo does not have the dbx-slides changes yet.
+
+Two more causes found by running the original prompt locally with databricks-gpt-6-astra against the unreleased slides build. (6) deck_create.from and 148 other tool properties reached GPT models as empty objects: dbx-slides described referenced inputs with allOf, which Mastra's OpenAI schema layer drops. Fixed in dbx-slides a52e951d (not released). (7) Render and contact-sheet images never reached the model: Mastra keeps only the text of a structured MCP result. Fixed in dbx-tools 2b161ec54. With both fixes the run created the deck from executive-brief, added the saved Sheetz mark, and added no fictional label. Open: no photos or app imagery are used, and the cover mark is a low-resolution app icon. The deployed demo has none of the dbx-slides changes until that package is released.
 <!-- SECTION:NOTES:END -->
