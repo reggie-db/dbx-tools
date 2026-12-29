@@ -330,7 +330,7 @@ describe("npm release recovery", () => {
     );
   });
 
-  it("waits for a previously staged version instead of publishing again", async () => {
+  it("finishes without waiting when npm already accepted the version", async () => {
     const bin = join(outdir, "staged-bin");
     mkdirSync(bin);
     writeFileSync(
@@ -346,24 +346,11 @@ describe("npm release recovery", () => {
     );
     chmodSync(join(bin, "npm"), 0o755);
     let lookups = 0;
-    let tarballLookups = 0;
     const originalFetch = globalThis.fetch;
     globalThis.fetch = Object.assign(
-      async (input: Parameters<typeof globalThis.fetch>[0]) => {
-        const url = String(input);
-        if (url.includes("tarballs.invalid")) {
-          tarballLookups += 1;
-          if (tarballLookups < 3) return new Response(null, { status: 404 });
-          return new Response(readFileSync(archive));
-        }
+      async () => {
         lookups += 1;
-        if (lookups < 3) return new Response(null, { status: 404 });
-        return Response.json({
-          name: identity.name,
-          version: identity.version,
-          repository: identity.repository,
-          dist: { integrity: identity.integrity, tarball: "https://tarballs.invalid/package.tgz" },
-        });
+        return new Response(null, { status: 404 });
       },
       { preconnect: originalFetch.preconnect },
     );
@@ -372,10 +359,9 @@ describe("npm release recovery", () => {
         archive,
         identity,
         env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
-        intervalMs: 1,
-        timeoutMs: 1_000,
       });
       assert.equal(outcome, "staged");
+      assert.equal(lookups, 2);
       assert.equal(readFileSync(join(outdir, "npm-invocations"), "utf8").trim(), "publish");
     } finally {
       globalThis.fetch = originalFetch;
@@ -458,8 +444,6 @@ describe("npm release recovery", () => {
           archive,
           identity,
           env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
-          intervalMs: 1,
-          timeoutMs: 50,
         }),
         /403 Forbidden/,
       );

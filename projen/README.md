@@ -815,10 +815,10 @@ Install validation prerequisites through `releaseSetupSteps`.
 Publication jobs download the matching artifact rather than rebuilding the
 workspace. Each Python package retains its own publishing environment and waits
 for its package dependencies to publish. The npm job uses the bundled archive
-publisher without a checkout or workspace install. If npm reports that a version
-is already staged, that publisher waits for the public artifact instead of
-publishing the version again. GitHub Actions does not wait for public-registry
-propagation after a successful publish. Documentation deployment waits for its
+publisher without a checkout or workspace install. No job waits for a public
+registry to serve what it published. If npm reports that it already accepted a
+version that is not public yet, the publisher logs that and continues without
+comparing its content; use `release:verify-publications` to check it later. Documentation deployment waits for its
 build artifact and the selected publishers.
 
 ### Local registry publication

@@ -11,13 +11,11 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { npmRegistry, spawn, spawnSync, temporaryDirectorySync } from "@dbx-tools/core";
-import { combineAbortSignals, isLoopbackHost, log, poll, toError } from "@dbx-tools/shared-core";
+import { combineAbortSignals, isLoopbackHost, log, toError } from "@dbx-tools/shared-core";
 import {
   LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS,
   PUBLIC_NPM_REGISTRY_URL,
   PUBLICATION_REQUEST_TIMEOUT_SECONDS,
-  PUBLICATION_WAIT_INTERVAL_SECONDS,
-  PUBLICATION_WAIT_TIMEOUT_SECONDS,
 } from "./release-context.ts";
 
 const logger = log.logger("projen:npm-release");
@@ -143,67 +141,6 @@ export function isNpmStagedVersionConflict(error: unknown): boolean {
   return /409\b/.test(message) && /previously staged version/i.test(message);
 }
 
-/** Wait until the public registry serves the exact local npm archive. */
-export async function waitForMatchingNpmRelease(
-  local: NpmReleaseIdentity,
-  registry?: string,
-  options: {
-    readonly intervalMs?: number;
-    readonly requestTimeoutMs?: number;
-    readonly timeoutMs?: number;
-  } = {},
-): Promise<void> {
-  const selectedRegistry = npmReleaseRegistry(registry);
-  let lastError: Error | undefined;
-  try {
-    for await (const _available of poll(
-      async ({ signal }) => {
-        let published: NpmReleaseIdentity | undefined;
-        try {
-          published = await publishedNpmRelease(
-            local.name,
-            local.version,
-            selectedRegistry,
-            signal,
-            { content: false, timeoutMs: options.requestTimeoutMs },
-          );
-        } catch (error) {
-          lastError = toError(error);
-          return false;
-        }
-        if (!published) return false;
-        let complete: NpmReleaseIdentity | undefined;
-        try {
-          complete = await publishedNpmRelease(
-            local.name,
-            local.version,
-            selectedRegistry,
-            signal,
-            { timeoutMs: options.requestTimeoutMs },
-          );
-        } catch (error) {
-          lastError = toError(error);
-          return false;
-        }
-        if (!complete) return false;
-        lastError = undefined;
-        return npmReleaseMatches(local, complete);
-      },
-      {
-        intervalMs: options.intervalMs ?? PUBLICATION_WAIT_INTERVAL_SECONDS * 1_000,
-        timeoutMs: options.timeoutMs ?? PUBLICATION_WAIT_TIMEOUT_SECONDS * 1_000,
-        predicate: (available) => !available,
-      },
-    )) {
-      void _available;
-    }
-  } catch (error) {
-    throw new Error(`Staged npm version ${local.name}@${local.version} did not become available`, {
-      cause: lastError ?? error,
-    });
-  }
-}
-
 function npmReleaseRegistry(registry?: string): string {
   return registry ?? npmRegistry()?.href ?? PUBLIC_NPM_REGISTRY_URL;
 }
@@ -211,17 +148,14 @@ function npmReleaseRegistry(registry?: string): string {
 /** Outcome of one idempotent npm archive publication. */
 export type NpmPublishOutcome = "published" | "skipped" | "staged";
 
-/** Publish one archive, or wait when npm has already staged that exact version. */
+/** Publish one archive without waiting for the registry to serve it. */
 export async function publishNpmArchive(options: {
   readonly archive: string;
   readonly identity: NpmReleaseIdentity;
   readonly cwd?: string;
   readonly dryRun?: boolean;
   readonly env?: NodeJS.ProcessEnv;
-  readonly intervalMs?: number;
-  readonly requestTimeoutMs?: number;
   readonly registry?: string;
-  readonly timeoutMs?: number;
 }): Promise<NpmPublishOutcome> {
   const { archive, identity } = options;
   if (!options.dryRun) {
@@ -258,12 +192,9 @@ export async function publishNpmArchive(options: {
   const published = await publishedNpmRelease(identity.name, identity.version, options.registry);
   if (npmReleaseMatches(identity, published)) return "skipped";
   if (!isNpmStagedVersionConflict(error)) throw error;
-  logger.info(`waiting for staged ${identity.name}@${identity.version}`);
-  await waitForMatchingNpmRelease(identity, options.registry, {
-    intervalMs: options.intervalMs,
-    requestTimeoutMs: options.requestTimeoutMs,
-    timeoutMs: options.timeoutMs,
-  });
+  logger.info(
+    `npm already accepted ${identity.name}@${identity.version}; its content is not public yet and was not compared`,
+  );
   return "staged";
 }
 
