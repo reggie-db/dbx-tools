@@ -244,6 +244,9 @@ export async function startProxy(options: ProxyOptions): Promise<() => Promise<v
   // WebSocket error handler expects.
   const onUpgrade = (request: IncomingMessage, socket: Socket, head: Buffer): void => {
     socket.destroySoon ??= () => socket.end();
+    // Node removes its own error listener on upgrade; a reset during the gate decision would
+    // otherwise be uncaught.
+    socket.on("error", (error) => logger.debug("upgrade socket failed", { error }));
     const path = (request.url ?? "/").split("?", 1)[0] ?? "/";
     if (isAuthPath(path)) {
       socket.destroy();

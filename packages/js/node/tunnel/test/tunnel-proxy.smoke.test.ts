@@ -157,8 +157,13 @@ describe("tunnel proxy", () => {
   });
 
   it("advertises Server-Timing only when a standalone auth gate is configured", async () => {
-    const upstream = createServer((_incoming, response) => {
-      response.writeHead(200, { "server-timing": "app;dur=1" });
+    const upstream = createServer((incoming, response) => {
+      if (incoming.url === "/error") {
+        response.writeHead(503);
+        response.end("unavailable");
+        return;
+      }
+      response.writeHead(200, { "server-timing": ["app;dur=1", "db;dur=2"] });
       response.end("ok");
     });
     await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
@@ -182,15 +187,20 @@ describe("tunnel proxy", () => {
     });
     try {
       const openResponse = await fetch(`http://127.0.0.1:${openPort}/`);
-      assert.equal(openResponse.headers.get("server-timing"), "app;dur=1");
+      assert.equal(openResponse.headers.get("server-timing"), "app;dur=1, db;dur=2");
       await openResponse.text();
 
       const gatedResponse = await fetch(`http://127.0.0.1:${gatedPort}/`);
       assert.equal(
         gatedResponse.headers.get("server-timing"),
-        `app;dur=1, ${AUTH_GATE_SERVER_TIMING_NAME}`,
+        `app;dur=1, db;dur=2, ${AUTH_GATE_SERVER_TIMING_NAME}`,
       );
-      await gatedResponse.text();
+      assert.equal(await gatedResponse.text(), "ok");
+
+      const failed = await fetch(`http://127.0.0.1:${gatedPort}/error`);
+      assert.equal(failed.status, 503);
+      assert.equal(failed.headers.get("server-timing"), AUTH_GATE_SERVER_TIMING_NAME);
+      assert.equal(await failed.text(), "unavailable");
     } finally {
       await stopOpen();
       await stopGated();
@@ -207,7 +217,12 @@ describe("tunnel proxy", () => {
     const address = upstream.address();
     assert.ok(address && typeof address !== "string");
     const publicPort = await getPort({ host: "127.0.0.1" });
-    const stop = await startProxy({ publicPort, appPort: address.port, bindHosts: ["127.0.0.1"] });
+    const stop = await startProxy({
+      publicPort,
+      appPort: address.port,
+      bindHosts: ["127.0.0.1"],
+      gate: { ...gateApi(new Map()), session: async () => "user@example.com" },
+    });
     const outgoing = request(`http://127.0.0.1:${publicPort}`);
     outgoing.on("error", () => undefined);
     try {
@@ -216,6 +231,7 @@ describe("tunnel proxy", () => {
         outgoing.end();
       });
       incoming.on("error", () => undefined);
+      assert.equal(incoming.headers["server-timing"], AUTH_GATE_SERVER_TIMING_NAME);
       const closed = new Promise<void>((resolve) => incoming.once("close", resolve));
       incoming.resume();
       await Promise.all([stop(), stop()]);
