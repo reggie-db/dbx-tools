@@ -502,7 +502,9 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   const refreshThreadsSoon = useCallback(() => {
     if (!enableThreads) return;
     refreshThreads();
+    // The server names a new thread with a model after the answer completes.
     window.setTimeout(refreshThreads, 2000);
+    window.setTimeout(refreshThreads, 8000);
   }, [enableThreads, refreshThreads]);
   // Optimistic sidebar rows for conversations the user just started but
   // that the server list hasn't returned yet. A new thread's id is

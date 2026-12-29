@@ -270,40 +270,48 @@ describe("background chat routes", () => {
     settleTitle();
   });
 
-  it("generates and persists one title for an untitled thread", async () => {
-    const requestContext = new RequestContext();
-    requestContext.set(MASTRA_THREAD_ID_KEY, "thread-7");
-    requestContext.set(MASTRA_RESOURCE_ID_KEY, "resource-7");
-    const created: unknown[] = [];
-    const memory = {
-      getThreadById: async () => null,
-      updateThread: async () => {
-        throw new Error("unexpected update");
+  for (const [name, generate, expected] of [
+    ["the generated title", async () => "Fast Model\n Routing", "Fast Model Routing"],
+    ["the first message when the model returns nothing", async () => "", "explain routing pls"],
+    [
+      "the first message when the model fails",
+      async () => {
+        throw new Error("rate limited");
       },
-      createThread: async (input: unknown) => {
-        created.push(input);
-        return input;
-      },
-    };
-    const agent = {
-      getMemory: async () => memory,
-    };
+      "explain routing pls",
+    ],
+  ] as const) {
+    it(`names an untitled thread with ${name}`, async () => {
+      const requestContext = new RequestContext();
+      requestContext.set(MASTRA_THREAD_ID_KEY, "thread-7");
+      requestContext.set(MASTRA_RESOURCE_ID_KEY, "resource-7");
+      const created: unknown[] = [];
+      const inputs: { message?: unknown; requestContext?: unknown }[] = [];
 
-    const title = await startThreadTitle({
-      agent: agent as never,
-      requestContext,
-      userText: "Explain fast model routing",
+      const title = await startThreadTitle({
+        agent: {
+          getMemory: async () => ({
+            getThreadById: async () => null,
+            createThread: async (input: unknown) => created.push(input),
+          }),
+          generateTitleFromUserMessage: async (input: (typeof inputs)[number]) => {
+            inputs.push(input);
+            return generate();
+          },
+        } as never,
+        config: {},
+        requestContext,
+        userText: "explain routing pls",
+      });
+
+      assert.equal(title, expected);
+      assert.deepEqual(created, [
+        { threadId: "thread-7", resourceId: "resource-7", title: expected },
+      ]);
+      assert.equal(inputs[0]?.message, "explain routing pls");
+      assert.notEqual(inputs[0]?.requestContext, requestContext);
     });
-
-    assert.equal(title, "Explain fast model routing");
-    assert.deepEqual(created, [
-      {
-        threadId: "thread-7",
-        resourceId: "resource-7",
-        title: "Explain fast model routing",
-      },
-    ]);
-  });
+  }
 
   it("does not regenerate or overwrite an existing thread title", async () => {
     const requestContext = new RequestContext();
@@ -317,10 +325,14 @@ describe("background chat routes", () => {
           title: "Existing title",
         }),
       }),
+      generateTitleFromUserMessage: async () => {
+        throw new Error("unexpected title generation");
+      },
     };
 
     await startThreadTitle({
       agent: agent as never,
+      config: {},
       requestContext,
       userText: "Another turn",
     });
