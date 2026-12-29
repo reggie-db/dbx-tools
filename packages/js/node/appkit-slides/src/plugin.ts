@@ -20,7 +20,7 @@ import {
   requestUserEmail,
 } from "@dbx-tools/appkit";
 import type { MastraMcpProvider } from "@dbx-tools/appkit-mastra";
-import { ACCESS_TOKEN_HEADER } from "@dbx-tools/shared-core";
+import { ACCESS_TOKEN_HEADER, log, toError } from "@dbx-tools/shared-core";
 import {
   SLIDES_BASE_PATH,
   SLIDES_PLUGIN_NAME,
@@ -38,6 +38,8 @@ import {
 import type { SlidesServer, StartOptions } from "@dbx-tools/slides";
 import ProxyModule from "http-proxy-3";
 import { slidesToolTransform } from "./_payload-transform.ts";
+
+const logger = log.logger("appkit/slides");
 
 type CredentialApp = Parameters<typeof lakebaseCredentials.createConnectionEndpoint>[0];
 type SlidesMcpServer = NonNullable<Awaited<ReturnType<MastraMcpProvider["mastraMcpServer"]>>>;
@@ -318,9 +320,11 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
       throw new Error("Slides service is shutting down.");
     }
     if (!this.managed) return;
-    this.starting ??= this.startRuntime().catch(() => {
+    this.starting ??= this.startRuntime().catch((error: unknown) => {
       this.starting = undefined;
-      throw new Error("Slides service unavailable.");
+      // Responses stay generic; the log keeps the reason an operator needs.
+      logger.warn("managed slides startup failed", { error: toError(error) });
+      throw new Error("Slides service unavailable.", { cause: error });
     });
     await this.starting;
   }
