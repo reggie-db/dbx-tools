@@ -491,6 +491,10 @@ describe("gate middleware", () => {
     await mounted.get("/")!(makeReq(PUBLIC_DOMAIN, "/api/private"), res, () => (passed = true));
     assert.equal(passed, false);
     assert.equal(res.statusCode, 401);
+    // WebSocket upgrades skip the middleware and ask the exported gate instead.
+    const headers = new Headers({ host: PUBLIC_DOMAIN });
+    assert.equal(plugin.exports().isProtectedHost(headers), true);
+    assert.equal(await plugin.exports().session(headers), undefined);
   });
 });
 

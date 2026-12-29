@@ -19,6 +19,7 @@ import {
   createGateRuntimes,
   ensureEmailAvailable,
   gateApi,
+  isTunnelHost,
   resolveAuthGateConfig,
   resolveJwtVerifier,
   tunnelAllowedHosts,
@@ -27,6 +28,7 @@ import {
   type GateOptions,
   type ResolvedAuthGateConfig,
 } from "@dbx-tools/tunnel";
+import type { IncomingMessage } from "node:http";
 import type { Application } from "express";
 import { Pool } from "pg";
 import type { Plugin as VitePlugin } from "vite";
@@ -220,7 +222,19 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
   }
 
   override exports(): AuthGateApi {
-    return { ...gateApi(this.runtimes, this.verifyJwt), close: () => this.shutdown() };
+    const api = gateApi(this.runtimes, this.verifyJwt);
+    return {
+      ...api,
+      // A tunnel host stays protected when its auth runtime failed to start.
+      isProtectedHost: (headers) =>
+        api.isProtectedHost(headers) ||
+        (!this.resolved.insecure &&
+          isTunnelHost(
+            { headers: { host: headers.get("host") ?? undefined } } as IncomingMessage,
+            this.resolved.publicDomains,
+          )),
+      close: () => this.shutdown(),
+    };
   }
 }
 
