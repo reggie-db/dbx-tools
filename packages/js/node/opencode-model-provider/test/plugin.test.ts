@@ -29,6 +29,75 @@ describe("Databricks OpenCode provider plugin", () => {
     createModelClient.mockReset();
   });
 
+  for (const fail of [false, true]) {
+    it(`holds early Databricks prompts until discovery ${fail ? "fails" : "publishes routes"} without blocking other providers`, async () => {
+      const discovery = Promise.withResolvers<readonly ServingEndpointSummary[]>();
+      const registered = Promise.withResolvers<void>();
+      const hooks = new Map<string, (event: never) => Promise<void>>();
+      const models: Model.Info[] = [];
+      const failure = new Error("Discovery failed");
+      createAuthClient.mockResolvedValue(auth("PRIMARY", "https://primary.invalid", "Bearer test"));
+      createModelClient.mockResolvedValue({
+        ...modelClient("primary"),
+        listModels: () => discovery.promise,
+      } as ModelClient);
+      const setup = Promise.resolve(
+        plugin.setup({
+          location,
+          options: { profiles: ["PRIMARY"] },
+          provider: {
+            transform: async (callback: Parameters<Plugin.Context["provider"]["transform"]>[0]) => {
+              callback(providerEditor(models));
+              return registration();
+            },
+          },
+          session: {
+            get: async ({ sessionID }: Parameters<Plugin.Context["session"]["get"]>[0]) => ({
+              model: { providerID: sessionID },
+            }),
+            hook: async (name: string, hook: (event: never) => Promise<void>) => {
+              hooks.set(name, hook as (event: never) => Promise<void>);
+              if (name === "prompt") registered.resolve();
+              return registration();
+            },
+          },
+        } as unknown as Plugin.Context),
+      );
+      // Attach a rejection handler before releasing the failing setup.
+      const result = setup.then(
+        (cleanup) => ({ cleanup }),
+        (error: unknown) => ({ error }),
+      );
+      await registered.promise;
+      await hooks.get("prompt")!({ sessionID: "other-provider" } as never);
+      let admitted = false;
+      const prompt = hooks.get("prompt")!({ sessionID: "databricks" } as never).then(() => {
+        admitted = true;
+      });
+      const promptResult = prompt.then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      await Promise.resolve();
+      assert.equal(admitted, false);
+      if (fail) discovery.reject(failure);
+      else discovery.resolve([endpoint("primary")]);
+      const settled = await result;
+      if (fail) {
+        assert.ok("error" in settled);
+        assert.equal(settled.error, failure);
+        assert.equal(await promptResult, failure);
+        assert.equal(admitted, false);
+      } else {
+        assert.ok("cleanup" in settled);
+        assert.equal(await promptResult, undefined);
+        assert.equal(admitted, true);
+        assert.equal(models[0]?.id, endpoint("primary").name);
+        await settled.cleanup?.();
+      }
+    });
+  }
+
   it("publishes profile-scoped models and authenticates the selected profile directly", async () => {
     const primary = auth("PRIMARY", "https://primary.invalid", "Bearer primary");
     const secondary = auth("SECONDARY", "https://secondary.invalid", "Bearer secondary");
@@ -140,7 +209,10 @@ describe("Databricks OpenCode provider plugin", () => {
       const grace = new Promise<void>((resolve) => {
         expire = resolve;
       });
-      const timer = spyOn(sharedCore, "sleep").mockReturnValue(grace);
+      const sleep = sharedCore.sleep;
+      const timer = spyOn(sharedCore, "sleep").mockImplementation((ms, signal) =>
+        ms === 2_500 ? grace : sleep(ms, signal),
+      );
       const models: Model.Info[] = [];
       const started: string[] = [];
       let publish!: () => void;
@@ -171,6 +243,7 @@ describe("Databricks OpenCode provider plugin", () => {
           },
         };
       });
+      const hooks = new Map<string, (event: never) => Promise<void>>();
       const ready = registerAiDecideReady(location);
       try {
         const cleanup = await plugin.setup({
@@ -188,8 +261,24 @@ describe("Databricks OpenCode provider plugin", () => {
               return registration();
             },
           },
-          session: { hook: async () => registration() },
+          session: {
+            get: async () => ({ model: { providerID: "databricks" } }),
+            hook: async (name: string, hook: (event: never) => Promise<void>) => {
+              hooks.set(name, hook);
+              return registration();
+            },
+          },
         } as unknown as Plugin.Context);
+        let admitted = false;
+        const prompt = hooks.get("prompt")!({ sessionID: "early" } as never).then(() => {
+          admitted = true;
+        });
+        const promptResult = prompt.then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+        await Promise.resolve();
+        assert.equal(admitted, false);
         assert.deepEqual(started, ["primary", "secondary"]);
         const ids = () => models.map(({ id }) => id);
         assert.deepEqual(ids(), [
@@ -207,10 +296,14 @@ describe("Databricks OpenCode provider plugin", () => {
         ]);
         if (disposeEarly) {
           await new Promise<void>((resolve) => setImmediate(resolve));
+          assert.match(String(await promptResult), /discovery stopped before readiness/);
+          assert.equal(admitted, false);
           assert.equal(reload.mock.calls.length, 0);
           assert.equal(liveDatabricksRoutingCatalog(location), undefined);
         } else {
           await published;
+          assert.equal(await promptResult, undefined);
+          assert.equal(admitted, true);
           assert.equal(reload.mock.calls.length, 1);
           assert.ok(ids().includes(Model.ID.make("primary/databricks-gpt-late")));
           assert.ok(!ids().some((id) => id.includes("blocked")));
@@ -340,6 +433,7 @@ describe("Databricks OpenCode provider plugin", () => {
     } as unknown as ModelClient);
 
     const models: Model.Info[] = [];
+    const hooks = new Map<string, (event: never) => Promise<void>>();
     let updates = 0;
     const transforms: Array<Parameters<Plugin.Context["provider"]["transform"]>[0]> = [];
     const setup = plugin.setup({
@@ -353,7 +447,13 @@ describe("Databricks OpenCode provider plugin", () => {
           return registration();
         },
       },
-      session: { hook: async () => registration() },
+      session: {
+        get: async () => ({ model: { providerID: "databricks" } }),
+        hook: async (name: string, hook: (event: never) => Promise<void>) => {
+          hooks.set(name, hook);
+          return registration();
+        },
+      },
     } as unknown as Plugin.Context);
 
     await started;
@@ -364,6 +464,12 @@ describe("Databricks OpenCode provider plugin", () => {
     const cleanup = await setup;
     assert.equal(updates, 2);
     assert.equal(models.length, 0);
+    let admitted = false;
+    const prompt = hooks.get("prompt")!({ sessionID: "early" } as never).then(() => {
+      admitted = true;
+    });
+    await Promise.resolve();
+    assert.equal(admitted, false);
 
     const readiness = registerAiDecideReady(location);
     for (const transform of transforms) transform(providerEditor(models));
@@ -371,6 +477,8 @@ describe("Databricks OpenCode provider plugin", () => {
       models.map(({ id }) => id),
       ["auto", "frontier", "advanced", "databricks-gpt-primary"],
     );
+    await prompt;
+    assert.equal(admitted, true);
     assert.equal(models[0]?.name, "AI Decide - Auto");
     assert.equal(models[1]?.name, "AI Decide - Frontier");
     assert.equal(models[2]?.name, "AI Decide - Advanced");

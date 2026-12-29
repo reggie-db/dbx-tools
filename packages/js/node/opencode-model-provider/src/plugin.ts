@@ -75,8 +75,26 @@ const databricksModelProviderPlugin = Plugin.define({
     const pending: Array<() => Promise<boolean>> = [];
     const timer = new AbortController();
     let disposed = false;
+    let setupComplete = false;
+    let registryPublished = false;
+    let discoveryPending = 0;
+    let ready = false;
+    let initialize!: (failure: { error: unknown } | undefined) => void;
+    const initialization = new Promise<{ error: unknown } | undefined>((resolve) => {
+      initialize = resolve;
+    });
+    const completeInitialization = () => {
+      if (disposed || !setupComplete || !registryPublished || discoveryPending > 0) return;
+      ready = true;
+      initialize(undefined);
+    };
     const dispose = async () => {
       disposed = true;
+      if (!ready) {
+        initialize({
+          error: new Error("Databricks discovery stopped before readiness."),
+        });
+      }
       watching.abort();
       events.close();
       await Promise.allSettled(registrations.map(({ dispose }) => dispose()));
@@ -91,6 +109,29 @@ const databricksModelProviderPlugin = Plugin.define({
       );
 
     try {
+      registrations.push(
+        await ctx.session.hook("prompt", async ({ sessionID }) => {
+          if (ready) return;
+          const session = await ctx.session.get({ sessionID });
+          if (session.model && session.model.providerID !== DATABRICKS_PROVIDER_PREFIX) return;
+          // A persisted selection can arrive before the live inventory. Wait for
+          // discovery instead of letting OpenCode reject it as an absent route.
+          const timeout = new AbortController();
+          try {
+            const failed = await Promise.race([
+              initialization,
+              sleep(GATEWAY_DISCOVERY_TIMEOUT_MS, timeout.signal).then(() => ({
+                error: new Error(
+                  "Databricks model discovery is not ready; check provider plugin setup.",
+                ),
+              })),
+            ]);
+            if (failed) throw failed.error;
+          } finally {
+            timeout.abort();
+          }
+        }),
+      );
       if (config.includeSelectors) {
         registrations.push(
           await ctx.provider.transform((editor) => {
@@ -147,6 +188,7 @@ const databricksModelProviderPlugin = Plugin.define({
         { concurrency: 2 },
       );
 
+      discoveryPending = pending.length;
       const index = await clients[0]!.catalogIndex();
       registrations.push(
         await ctx.provider.transform((editor) => {
@@ -288,6 +330,8 @@ const databricksModelProviderPlugin = Plugin.define({
                 })
               : [];
           editor.models.set(DATABRICKS_PROVIDER_PREFIX, [...selectorStubs, ...combined]);
+          registryPublished = true;
+          completeInitialization();
         }),
       );
       registrations.push(
@@ -346,9 +390,16 @@ const databricksModelProviderPlugin = Plugin.define({
           })
           .catch(() => {
             if (!disposed) logger.warn("Could not refresh the OpenCode gateway model list");
+          })
+          .finally(() => {
+            discoveryPending -= 1;
+            completeInitialization();
           });
       }
+      setupComplete = true;
+      completeInitialization();
     } catch (error) {
+      initialize({ error });
       await dispose();
       throw error;
     } finally {
