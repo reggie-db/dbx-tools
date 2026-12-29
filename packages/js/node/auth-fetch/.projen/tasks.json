@@ -134,7 +134,8 @@
             "--no-orphans",
             "--isolate",
             "--timeout=0",
-            "./test/fetch-forwarding.smoke.test.ts"
+            "./test/fetch-forwarding.smoke.test.ts",
+            "./test/proxy-server.smoke.test.ts"
           ]
         }
       ]
