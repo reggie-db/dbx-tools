@@ -193,6 +193,8 @@ export const CLI_UI_PACKAGE_SPECS = [
       "@dbx-tools/slides",
       ...BROWSER_AUTH_DEPS,
       "@mastra/core",
+      // Runs the agents' Code Mode programs; an optional peer, so the deployed app must name it.
+      "@mastra/quickjs",
       "@mlflow/core",
       "@sparticuz/chromium",
       "lucide-react",

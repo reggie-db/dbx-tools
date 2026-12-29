@@ -69,6 +69,7 @@
     "@dbx-tools/ui-mastra": "workspace:*",
     "@dbx-tools/ui-slides": "workspace:*",
     "@mastra/core": "catalog:",
+    "@mastra/quickjs": "catalog:",
     "@mlflow/core": "catalog:",
     "@simplewebauthn/browser": "catalog:",
     "@sparticuz/chromium": "catalog:",

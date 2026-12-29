@@ -133,6 +133,10 @@ has no empty placeholder. A second model then looks at every slide, up to twice,
 sends back problems such as unreadable text or badly cropped images. If the review
 cannot run, the valid deck is delivered without it and a warning is logged.
 
+Add `@mastra/quickjs` to the app's own dependencies. It runs the Code Mode programs
+and is an optional peer, so a deployed app does not install it otherwise. Without it
+the builder starts but calls every tool one at a time.
+
 ```ts
 mastra({
   codeMode: "auto",

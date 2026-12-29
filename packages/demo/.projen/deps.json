@@ -216,6 +216,11 @@
       "type": "runtime"
     },
     {
+      "name": "@mastra/quickjs",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@mlflow/core",
       "version": "catalog:",
       "type": "runtime"

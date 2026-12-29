@@ -43,6 +43,13 @@ describe("demo deploy options", () => {
     );
   });
 
+  it("installs the Code Mode transport the deck builder writes slides with", () => {
+    const manifest = JSON.parse(readFileSync("packages/demo/package.json", "utf8")) as {
+      dependencies?: Record<string, string>;
+    };
+    assert.equal(manifest.dependencies?.["@mastra/quickjs"], "catalog:");
+  });
+
   it("derives Lakebase schemas from the registered demo agent ids", () => {
     assert.deepEqual(DEMO_AGENT_STORAGE_SCHEMAS, [
       "mastra_support",
