@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { once } from "node:events";
-import { connect, createServer } from "node:net";
+import { connect, createServer, type Socket } from "node:net";
 import { LakebaseProxy } from "../src/proxy/lakebase-proxy.ts";
+import { PROTOCOL_3 } from "../src/proxy/wire-protocol.ts";
 
 test("binds to loopback and closes", async () => {
   const proxy = new LakebaseProxy({ listen: "127.0.0.1:0" });
@@ -29,6 +30,39 @@ test("closes accepted idle connections before awaiting listener shutdown", async
     await proxy.close();
   } finally {
     socket.destroy();
+    await proxy.close();
+  }
+});
+
+test("survives a client socket failure while discovery is pending", async () => {
+  const proxy = new LakebaseProxy({ listen: "127.0.0.1:0" });
+  const resolving = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<never>();
+  const internals = proxy as unknown as {
+    client: { resolve(): Promise<never> };
+    sockets: Set<Socket>;
+  };
+  internals.client.resolve = () => {
+    resolving.resolve();
+    return release.promise;
+  };
+  const address = await proxy.listen();
+  const client = connect(address.port, address.host);
+  client.on("error", () => undefined);
+  try {
+    const body = Buffer.from("database\0project\0\0");
+    const header = Buffer.alloc(8);
+    header.writeInt32BE(8 + body.length, 0);
+    header.writeInt32BE(PROTOCOL_3, 4);
+    client.write(Buffer.concat([header, body]));
+    await resolving.promise;
+    const [accepted] = internals.sockets;
+    const closed = once(client, "close");
+    accepted!.destroy(new Error("connection reset"));
+    await closed;
+  } finally {
+    release.reject(new Error("discovery stopped"));
+    client.destroy();
     await proxy.close();
   }
 });

@@ -142,7 +142,11 @@ function readChunk(socket: Socket, deadline: number): Promise<Buffer> {
       () => finish(new PostgresProtocolError("PostgreSQL startup timed out")),
       remaining,
     );
-    const onData = (chunk: Buffer) => finish(undefined, chunk);
+    const onData = (chunk: Buffer) => {
+      // Keep subsequent data queued while the proxy resolves the upstream connection.
+      socket.pause();
+      finish(undefined, chunk);
+    };
     const onError = (error: Error) => finish(error);
     const onEnd = () =>
       finish(new PostgresProtocolError("PostgreSQL client closed during startup"));
@@ -151,12 +155,15 @@ function readChunk(socket: Socket, deadline: number): Promise<Buffer> {
       socket.off("data", onData);
       socket.off("error", onError);
       socket.off("end", onEnd);
+      socket.off("close", onEnd);
       if (error) reject(error);
       else resolve(chunk!);
     };
     socket.once("data", onData);
     socket.once("error", onError);
     socket.once("end", onEnd);
+    socket.once("close", onEnd);
+    socket.resume();
   });
 }
 

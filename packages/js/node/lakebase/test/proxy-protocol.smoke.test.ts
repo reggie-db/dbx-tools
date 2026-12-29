@@ -21,6 +21,32 @@ test("parses a PostgreSQL CancelRequest", async () => {
   expect(message).toEqual({ kind: "cancel", processId: 42, secretKey: 7 });
 });
 
+test("retains pipelined bytes until the upstream socket is ready", async () => {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("missing test address");
+  const accepted = new Promise<ReturnType<typeof createConnection>>((resolve) => {
+    server.once("connection", resolve);
+  });
+  const client = createConnection(address.port, "127.0.0.1");
+  const socket = await accepted;
+  try {
+    const startup = readInitialMessage(socket, 1_000);
+    const remainder = Buffer.from("queued query");
+    client.write(Buffer.concat([startupPacket({ database: "project" }), remainder]));
+    expect((await startup).kind).toBe("startup");
+    expect(socket.isPaused()).toBeTrue();
+    const queued = onceData(socket);
+    socket.resume();
+    expect(await queued).toEqual(remainder);
+  } finally {
+    client.destroy();
+    socket.destroy();
+    server.close();
+  }
+});
+
 test("declines local TLS then parses startup parameters", async () => {
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

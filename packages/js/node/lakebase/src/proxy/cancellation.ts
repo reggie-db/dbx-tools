@@ -17,6 +17,8 @@ export interface CancellationTarget {
 /** Sends one PostgreSQL cancellation request to its upstream backend. */
 export type CancellationForwarder = (target: CancellationTarget) => Promise<void>;
 
+const CANCELLATION_TIMEOUT_MS = 30_000;
+
 let nextProcessId = 10_000;
 
 /** Maps synthetic local backend keys onto real upstream cancellation targets. */
@@ -46,21 +48,34 @@ export class CancellationRegistry {
 
 /** Forward a PostgreSQL cancellation request over a verified TLS connection. */
 export async function forwardCancellation(target: CancellationTarget): Promise<void> {
-  const socket = createConnection({ host: target.host, port: target.port });
-  await event(socket, "connect");
-  socket.write(sslRequest());
-  const response = await readByte(socket);
-  if (response !== "S".charCodeAt(0)) {
+  let socket: Socket | TLSSocket = createConnection({ host: target.host, port: target.port });
+  const timer = setTimeout(
+    () => socket.destroy(new Error("Lakebase cancellation timed out")),
+    CANCELLATION_TIMEOUT_MS,
+  );
+  try {
+    await event(socket, "connect");
+    socket.write(sslRequest());
+    const response = await readByte(socket);
+    if (response !== "S".charCodeAt(0)) {
+      throw new Error("Lakebase upstream refused TLS for cancellation");
+    }
+    const tls = connectTls({
+      socket,
+      rejectUnauthorized: true,
+      ...(isIP(target.host) === 0 ? { servername: target.host } : {}),
+    });
+    socket = tls;
+    await event(tls, "secureConnect");
+    // Consume the server's close so the socket is released after the request is sent.
+    tls.resume();
+    await writeAndClose(tls, cancelRequest(target.processId, target.secretKey));
+  } catch (error) {
     socket.destroy();
-    throw new Error("Lakebase upstream refused TLS for cancellation");
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-  const tls = connectTls({
-    socket,
-    rejectUnauthorized: true,
-    ...(isIP(target.host) === 0 ? { servername: target.host } : {}),
-  });
-  await event(tls, "secureConnect");
-  await writeAndClose(tls, cancelRequest(target.processId, target.secretKey));
 }
 
 function key(processId: number, secretKey: number): string {

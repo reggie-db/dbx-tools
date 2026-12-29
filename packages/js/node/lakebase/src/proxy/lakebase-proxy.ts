@@ -4,7 +4,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { waitForParentTerminationSignal } from "@dbx-tools/core";
 import { connectPostgresStream, postgresConnectionOptions } from "@dbx-tools/postgres";
-import { log, toError, trimToUndefined } from "@dbx-tools/shared-core";
+import { errorMessage, log, toError, trimToUndefined } from "@dbx-tools/shared-core";
 
 import { requireAddress } from "../address.ts";
 import { LakebaseClient } from "../client.ts";
@@ -48,6 +48,8 @@ export class LakebaseProxy {
     const host = this.options.listen.host;
     const server = createServer((socket) => {
       this.sockets.add(socket);
+      // Discovery and credential requests leave gaps with no other error listener.
+      socket.on("error", (error) => logger.debug("Lakebase client socket failed", { error }));
       socket.once("close", () => this.sockets.delete(socket));
       void this.handle(socket);
     });
@@ -109,20 +111,20 @@ export class LakebaseProxy {
       try {
         target = requireAddress(targetText);
       } catch (error) {
-        throw new ProxyFailure(message(error), "3D000", { cause: toError(error) });
+        throw new ProxyFailure(errorMessage(error), "3D000", { cause: toError(error) });
       }
       const startupUser = trimToUndefined(startup.parameters.user);
       let resolved;
       try {
         resolved = await this.client.resolve(target, startupUser);
       } catch (error) {
-        throw new ProxyFailure(message(error), "3D000", { cause: toError(error) });
+        throw new ProxyFailure(errorMessage(error), "3D000", { cause: toError(error) });
       }
       let password;
       try {
         password = await this.client.generateDatabaseCredential(resolved.endpoint, startupUser);
       } catch (error) {
-        throw new ProxyFailure(message(error), "28000", { cause: toError(error) });
+        throw new ProxyFailure(errorMessage(error), "28000", { cause: toError(error) });
       }
       if (local.destroyed) return;
       let connected;
@@ -133,7 +135,7 @@ export class LakebaseProxy {
           postgresConnectionOptions(startup.parameters, this.options.postgresRole),
         );
       } catch (error) {
-        throw new ProxyFailure(message(error), "08001", { cause: toError(error) });
+        throw new ProxyFailure(errorMessage(error), "08001", { cause: toError(error) });
       }
       upstream = connected.socket;
       if (local.destroyed) return;
@@ -166,7 +168,7 @@ export class LakebaseProxy {
           ? error
           : error instanceof PostgresProtocolError
             ? new ProxyFailure(error.message, "08P01", { cause: error })
-            : new ProxyFailure(message(error), "08001", { cause: toError(error) });
+            : new ProxyFailure(errorMessage(error), "08001", { cause: toError(error) });
       logger.warn("Lakebase connection failed", {
         durationMs: Date.now() - started,
         error: failure,
@@ -228,10 +230,6 @@ function closed(socket: Duplex): Promise<void> {
     socket.once("close", () => resolve());
     socket.once("error", reject);
   });
-}
-
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 class ProxyFailure extends Error {
