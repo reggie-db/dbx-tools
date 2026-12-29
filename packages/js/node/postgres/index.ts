@@ -12,6 +12,7 @@ export * as connection from "./src/connection.ts";
 export * as contracts from "./src/contracts.ts";
 export * as identity from "./src/identity.ts";
 export * as persistence from "./src/persistence.ts";
+export * as pool from "./src/pool.ts";
 export * as session from "./src/session.ts";
 export * as topicBus from "./src/topic-bus.ts";
 export { withAdvisoryLock, withAdvisoryTransactionLock } from "./src/advisory-lock.ts";
@@ -24,6 +25,7 @@ export type { TopicMetadata, TopicMessage, TopicPersistenceScope, TopicPointer, 
 export { advisoryLockId, channelName } from "./src/identity.ts";
 export { resolvePersistenceOptions, provisionMessageBusSchema, messageBusGrantStatements, ttlMilliseconds, cleanupExpired, history, persistedNotify, pointerPayload, decodePointer, readPointer } from "./src/persistence.ts";
 export type { DurationInput, TopicBusPersistenceOptions, ResolvedTopicBusPersistenceOptions } from "./src/persistence.ts";
+export { handlePoolDisconnects } from "./src/pool.ts";
 export { resolvePostgresRole, quotePostgresIdentifier, postgresRoleStatement, postgresServerSettings, postgresConnectionOptions } from "./src/session.ts";
 export type { PostgresConnectionOptions } from "./src/session.ts";
 export { PostgresTopicBus } from "./src/topic-bus.ts";

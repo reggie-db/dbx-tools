@@ -11,6 +11,7 @@ import {
 } from "@databricks/appkit";
 import { getBrandContext, instance, type PluginContextLike } from "@dbx-tools/appkit";
 import { type PasswordlessAuthRuntime, resolveAuthStorageConfig } from "@dbx-tools/auth-gate";
+import { handlePoolDisconnects } from "@dbx-tools/postgres";
 import { log } from "@dbx-tools/shared-core";
 import {
   authOrigin,
@@ -136,7 +137,9 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
         try {
           const database = instance(this.context, lakebase)?.exports();
           if (database && this.resolved.storage !== "sqlite") {
-            this.authPool = new Pool(database.getPgConfig());
+            this.authPool = handlePoolDisconnects(new Pool(database.getPgConfig()), (error) =>
+              logger.warn("auth database connection dropped; reconnecting on next use", { error }),
+            );
           }
           const runtimes = await createGateRuntimes(
             this.resolved,

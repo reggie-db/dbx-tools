@@ -1,11 +1,13 @@
 /** Storage-neutral tunnel route and credential repository. */
 import { chmodSync, lstatSync, mkdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { tcpPortSchema } from "@dbx-tools/shared-core";
+import { log, tcpPortSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 import { AuthGateConfigSchema } from "../auth.ts";
 import { PortrOptionsSchema } from "../portr.ts";
+
+const logger = log.logger("tunnel/route-store");
 
 export const TunnelRouteSchema = z
   .object({
@@ -178,8 +180,11 @@ export async function openTunnelStore(config: TunnelStoreConfig): Promise<Tunnel
     };
   }
   const { Pool } = await import("pg");
-  const { postgresConnectionOptions } = await import("@dbx-tools/postgres");
-  const pool = new Pool(postgresConnectionOptions({ connectionString: config.connectionString }));
+  const { handlePoolDisconnects, postgresConnectionOptions } = await import("@dbx-tools/postgres");
+  const pool = handlePoolDisconnects(
+    new Pool(postgresConnectionOptions({ connectionString: config.connectionString })),
+    (error) => logger.warn("route store connection dropped; reconnecting on next use", { error }),
+  );
   try {
     await pool.query(
       "CREATE TABLE IF NOT EXISTS tunnel_settings (id INTEGER PRIMARY KEY CHECK (id = 1), value JSONB NOT NULL)",

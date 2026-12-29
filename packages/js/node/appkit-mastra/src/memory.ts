@@ -34,6 +34,7 @@
  */
 
 import { handleOwnershipMigrationError } from "@dbx-tools/appkit";
+import { handlePoolDisconnects } from "@dbx-tools/postgres";
 import { log, id } from "@dbx-tools/shared-core";
 import type { AgentMemoryOption } from "@mastra/core/agent";
 import {
@@ -202,10 +203,9 @@ export function createMemoryBuilder(
  * draining after its bounded shutdown window.
  */
 export function createMastraLakebasePool(config: PoolConfig): Pool {
-  return new Pool({
-    ...config,
-    allowExitOnIdle: true,
-  });
+  return handlePoolDisconnects(new Pool({ ...config, allowExitOnIdle: true }), (error) =>
+    logger.warn("Lakebase connection dropped; the pool reconnects on next use", { error }),
+  );
 }
 
 /**

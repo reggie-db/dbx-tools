@@ -145,6 +145,7 @@
             "./test/connection.test.ts",
             "./test/contracts.test.ts",
             "./test/persistence.test.ts",
+            "./test/pool.test.ts",
             "./test/session.test.ts",
             "./test/topic-bus.test.ts"
           ]

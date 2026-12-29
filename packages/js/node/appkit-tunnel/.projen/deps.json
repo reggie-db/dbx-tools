@@ -56,6 +56,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/postgres",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/shared-auth",
       "version": "workspace:*",
       "type": "runtime"

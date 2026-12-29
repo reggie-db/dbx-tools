@@ -131,6 +131,24 @@ read as several parts, so `["invoice", 7]` and `"invoice_7"` are different locks
 non-finite number or a cyclic key throws `TypeError` rather than yielding an
 identity two callers could disagree about.
 
+## Pools you create
+
+A dropped PostgreSQL connection ends the Node process when nothing listens for
+its error. Lakebase drops connections when an endpoint scales or restarts. Add
+handling to each pool you create, including one you pass to another library:
+
+```ts
+import { handlePoolDisconnects } from "@dbx-tools/postgres";
+import { Pool } from "pg";
+
+const pool = handlePoolDisconnects(new Pool(), (error) =>
+  console.warn("connection dropped", error.message),
+);
+```
+
+The pool replaces the connection on the next query. A query running at the time
+still fails.
+
 ## Topic bus
 
 ```ts

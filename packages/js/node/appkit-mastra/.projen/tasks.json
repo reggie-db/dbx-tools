@@ -136,6 +136,7 @@
             "--timeout=0",
             "./test/durable-replay.smoke.test.ts",
             "./test/mcp-skills.smoke.test.ts",
+            "./test/memory-disconnect.smoke.test.ts",
             "./test/mlflow.smoke.test.ts",
             "./test/module-load.smoke.test.ts",
             "./test/plugin-mcp.smoke.test.ts",
