@@ -176,7 +176,8 @@ includes all parallel tools from that call. Processor retries do not consume
 this budget.
 
 By default, `agentMaxStepsCheck: "auto"` reuses the existing cached `ai_decide`
-availability probe with the app's service-principal client. A successful probe
+availability probe with `modelWorkspaceClient` when one is configured, or the
+app's service-principal client otherwise. A successful probe
 replaces the hard limit with a progress checkpoint at the initial budget, then
 every five additional steps. For a budget of 25, checks run at 25, 30, 35, and
 so on while the model still wants to use tools. A normal final answer ends the
@@ -200,8 +201,8 @@ steps, elapsed milliseconds, and a token-bounded history of recent assistant
 text and tool outcomes. Requests are capped at 1,024 tokens and recent progress
 at 3,072 tokens; tool arguments, reasoning, and media are not included. Only
 evidence of useful progress toward completing the request permits another
-batch. The checks use the service principal independently of the caller's OBO
-context, including durable background turns. Grant that principal access to
+batch. The checks use that same client independently of the caller's OBO
+context, including durable background turns. Grant its principal access to
 `ai_decide`; enabling checks does not change the identity of agent tools or
 model inference.
 

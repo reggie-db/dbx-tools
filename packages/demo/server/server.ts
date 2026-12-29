@@ -12,7 +12,6 @@ import {
   mastra,
   type MastraAgentDefinition,
   type MastraTools,
-  createAgent,
   tool,
   GENIE_INSTRUCTIONS,
 } from "@dbx-tools/appkit-mastra";
@@ -238,8 +237,8 @@ const lakeboxRuntime = new LakeboxRuntime(resolveLakeboxPluginConfig());
 // `@dbx-tools/genie` for streaming + `getStatement`-backed row
 // hydration; no inner Genie orchestrator agent.
 //
-// Workspace capabilities: `createAgent` defaults `workspace` to
-// `databricksWorkspace()`, which provides file access, configured Assistant
+// Workspace capabilities: `mastra()` builds the default `databricksWorkspace()`
+// for each agent that omits `workspace`, providing file access, configured Assistant
 // skill paths, and Monty command execution. Each capability can be configured
 // or disabled independently. The demo opts into automatic Code Mode transport
 // selection; it stays disabled when neither optional transport can run.
@@ -251,9 +250,9 @@ const lakeboxRuntime = new LakeboxRuntime(resolveLakeboxPluginConfig());
 // - DATABRICKS_GENIE_SPACE_ID - picked up by `genie()` as the
 //   `default` space when `spaces` is omitted.
 
-// Agents are declared the same way as AppKit's `agents` plugin:
-// build each definition with `createAgent({...})` (typed request context plus
-// the default workspace), then hand it to `mastra({ agents })`.
+// Agents are plain `MastraAgentDefinition` records handed to `mastra({ agents })`.
+// Leaving `workspace` unset lets `mastra()` build the configured default once
+// at setup instead of building and discarding an unconfigured `createAgent` one.
 //
 // `agents` accepts three shapes for convenience:
 //   - record:  `{ support: def, helper: def }`
@@ -363,8 +362,8 @@ function buildSupportDefinition(
     },
   };
 }
-const support = createAgent<DemoRequestContext>(buildSupportDefinition());
-const modelComparison = createAgent<DemoRequestContext>(buildSupportDefinition({ name: "Models" }));
+const support = buildSupportDefinition();
+const modelComparison = buildSupportDefinition({ name: "Models" });
 
 const host = process.env.HOST ?? "127.0.0.1";
 

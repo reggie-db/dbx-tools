@@ -152,6 +152,7 @@
             "--hookTimeout=0",
             "test/approval-summary-route.smoke.test.ts",
             "test/embed-route.smoke.test.ts",
+            "test/feedback-route.smoke.test.ts",
             "test/genie-diagnostics.smoke.test.ts",
             "test/genie-visualization-route.smoke.test.ts",
             "test/mcp.smoke.test.ts",

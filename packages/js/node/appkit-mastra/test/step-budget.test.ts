@@ -188,6 +188,34 @@ describe("agent progress checkpoints", () => {
     assert.equal(probes, 1, "One probe uses one shared AI Decide request");
   });
 
+  it("uses the configured model workspace for the probe and progress checks", async () => {
+    const configured = serviceClient();
+    mock.method(ServiceContext, "isInitialized", () => {
+      throw new Error("Must not resolve the service principal");
+    });
+    const host = await configured.getHost();
+    let probes = 0;
+    let checks = 0;
+    decide(async (request) => {
+      assert.ok(request.url.startsWith(String(host)));
+      const body: unknown = await request.json();
+      if (ProgressRequestSchema.safeParse(body).success) {
+        checks += 1;
+        return answer("stop");
+      }
+      probes += 1;
+      return Response.json({
+        response: { answers: { selection: { type: "choice", choice: "choice_1" } } },
+        metadata: { version: "2.0" },
+        error_message: null,
+      });
+    });
+    const options = await stepBudgetOptions({ modelWorkspaceClient: configured }, 1);
+    await prepare(options);
+    assert.equal(await stopped(options, 1), true);
+    assert.deepEqual({ probes, checks }, { probes: 1, checks: 1 });
+  });
+
   it("rejects invalid budgets instead of creating an unbounded run", async () => {
     for (const value of [0, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       await assert.rejects(stepBudgetOptions({ agentMaxStepsCheck: false }, value));

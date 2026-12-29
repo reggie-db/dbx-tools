@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, describe, it, mock } from "node:test";
+import { after, afterEach, before, describe, it, mock } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
+import type { ExecutionContextLike } from "@dbx-tools/appkit";
 import { AI_DECIDE_PATH, AiDecideRequestSchema } from "@dbx-tools/model";
 import { isRecord } from "@dbx-tools/shared-core";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
@@ -16,6 +17,8 @@ import {
   buildImageModels,
   buildModel,
   closeModelCatalogs,
+  evictModelEndpoints,
+  listModelEndpoints,
   resolveDefaultModelId,
   resolveModelWorkspaceClient,
   RESPONSES_PROVIDER_OPTIONS,
@@ -605,6 +608,102 @@ describe("Mastra serving API selection", () => {
     await buildModel({}, requestContext, { modelTier: "fast" });
 
     assert.equal(catalogueCalls, 1);
+  });
+});
+
+describe("model catalog credentials", () => {
+  afterEach(async () => {
+    mock.restoreAll();
+    await closeModelCatalogs();
+  });
+
+  const setup = (accepted: (token: string) => boolean) => {
+    const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
+    const listed: string[] = [];
+    mock.method(
+      globalThis,
+      "fetch",
+      async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
+        const request =
+          input instanceof Request ? new Request(input, init) : new Request(String(input), init);
+        assert.equal(new URL(request.url).origin, host);
+        const token = request.headers.get("authorization")?.replace("Bearer ", "") ?? "";
+        if (!accepted(token)) return new Response("expired", { status: 401 });
+        // No principal id keeps the overlay out of the persistent user cache.
+        if (!request.url.includes("/serving-endpoints")) return Response.json({});
+        listed.push(token);
+        return Response.json({
+          endpoints: [
+            {
+              name: "databricks-gpt-test",
+              task: "llm/v1/chat",
+              config: {
+                served_entities: [
+                  {
+                    entity_name: "system.ai.gpt-test",
+                    foundation_model: { name: "system.ai.gpt-test" },
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      },
+    );
+    const context = (token: string, userId = "user-a") =>
+      ({
+        client: {
+          getHost: () => Promise.resolve(host),
+          authenticate: (headers: Headers) => {
+            headers.set("authorization", `Bearer ${token}`);
+            return Promise.resolve();
+          },
+          modelServing: {},
+        },
+        principal: { type: "user", userId },
+        isUserContext: true,
+      }) as unknown as ExecutionContextLike;
+    return { listed, context };
+  };
+  const names = (endpoints: readonly ServingEndpointSummary[]) => endpoints.map(({ name }) => name);
+
+  it("reuses one identity's catalog and refreshes it with the current token", async () => {
+    const { listed, context } = setup(() => true);
+    await listModelEndpoints({}, context("first"));
+    await listModelEndpoints({}, context("second"));
+    assert.deepEqual(listed, ["first"]);
+
+    await closeModelCatalogs();
+    listed.length = 0;
+    await listModelEndpoints({ modelCacheTtlMs: 0 }, context("first"));
+    listed.length = 0;
+    await listModelEndpoints({ modelCacheTtlMs: 0 }, context("second"));
+    assert.ok(listed.length > 0);
+    assert.ok(listed.every((token) => token === "second"));
+  });
+
+  it("recovers from an expired token as soon as a rotated token arrives", async () => {
+    const { listed, context } = setup((token) => token === "rotated");
+    assert.deepEqual(names(await listModelEndpoints({}, context("expired"))), []);
+    assert.deepEqual(names(await listModelEndpoints({}, context("rotated"))), [
+      "databricks-gpt-test",
+    ]);
+    assert.deepEqual(listed, ["rotated"]);
+  });
+
+  it("lists again after the identity's cached endpoints are evicted", async () => {
+    const { listed, context } = setup(() => true);
+    await listModelEndpoints({}, context("first"));
+    await evictModelEndpoints({}, context("second"));
+    await listModelEndpoints({}, context("third"));
+    assert.deepEqual(listed, ["first", "third"]);
+  });
+
+  it("does not share a catalog between users", async () => {
+    const { listed, context } = setup(() => true);
+    await listModelEndpoints({}, context("token-a", "user-a"));
+    await listModelEndpoints({}, context("token-b", "user-b"));
+    assert.deepEqual(listed, ["token-a", "token-b"]);
   });
 });
 

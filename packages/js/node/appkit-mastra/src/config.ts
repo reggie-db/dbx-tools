@@ -64,7 +64,7 @@ export const AgentMaxStepsCheckSchema = z
   .union([z.boolean(), z.literal("auto")])
   .default("auto")
   .describe(
-    'Check continued progress with ai_decide at agentMaxSteps and every agentMaxStepsCheckInterval steps afterward. Checks use the app service principal. "auto" reuses its availability probe; true skips the probe; false preserves the hard step limit. Failed checks stop further steps. Defaults to "auto".',
+    'Check continued progress with ai_decide at agentMaxSteps and every agentMaxStepsCheckInterval steps afterward. Checks use modelWorkspaceClient when configured, otherwise the app service principal. "auto" reuses its availability probe; true skips the probe; false preserves the hard step limit. Failed checks stop further steps. Defaults to "auto".',
   );
 
 /** Resolved ai_decide progress-check policy. */
@@ -433,7 +433,7 @@ export interface MastraPluginConfig extends BasePluginConfig {
   /**
    * Explicit Databricks workspace client for every model-backed plugin capability,
    * including primary agents, summaries, titles, charts, follow-up suggestions,
-   * approval explanations, and image-model discovery. Use this when the request/OBO
+   * approval explanations, step-budget checks, and image-model discovery. Use this when the request/OBO
    * workspace is a customer data plane that must not provide Model Serving.
    * Per-call `buildModel` overrides retain precedence.
    */

@@ -98,7 +98,16 @@ const smartRouter = new SmartRouterService();
 const aiDecideRouter = new AiDecideRouterService();
 const MASTRA_SMART_ROUTER_RESOLUTION_KEY = "mastra__smart_router_resolution";
 const MASTRA_AI_DECIDE_RESOLUTION_KEY = "mastra__ai_decide_resolution";
-const modelCatalogs = new Map<string, Promise<ModelCatalogClient>>();
+/** One catalog per host and identity, refreshed with the newest caller's credentials. */
+interface MemoizedModelCatalog {
+  readonly catalog: Promise<ModelCatalogClient>;
+  /** Client of the most recent call; a rotated token arrives as a new client. */
+  client: WorkspaceClient;
+  /** Client used by the last refresh attempt. */
+  attempted?: WorkspaceClient;
+}
+
+const modelCatalogs = new Map<string, MemoizedModelCatalog>();
 const workspaceClientIds = new WeakMap<object, string>();
 let nextWorkspaceClientId = 0;
 let defaultServiceClient: WorkspaceClient | undefined;
@@ -333,30 +342,93 @@ async function accessibleImageModelServices(
   return services;
 }
 
-function modelCatalogClient(
+async function modelCatalogClient(
   client: WorkspaceClient,
   host: URL | string,
   identity: string,
   refreshAfterMs: number,
 ): Promise<ModelCatalogClient> {
-  const key = `${host.toString()}\u0000${identity}`;
-  let catalog = modelCatalogs.get(key);
-  if (!catalog) {
-    catalog = createModelCatalogClient(undefined, {
-      modelServingClient: modelCatalog.modelServingClientOption(client, host.toString()),
-      workspaceCache: { refreshAfterMs },
+  const hostName = host.toString();
+  const key = `${hostName}\u0000${identity}`;
+  let entry = modelCatalogs.get(key);
+  if (entry) {
+    entry.client = client;
+  } else {
+    const option = modelCatalog.modelServingClientOption(client, hostName);
+    const created: MemoizedModelCatalog = {
+      client,
+      catalog: createModelCatalogClient(undefined, {
+        // AppKit clients resolve to a connection function, which the catalog calls
+        // once per refresh. Other forms are injected clients without a token to rotate.
+        modelServingClient:
+          typeof option === "function"
+            ? async () => {
+                const current = created.client;
+                created.attempted = current;
+                const connect = modelCatalog.modelServingClientOption(current, hostName);
+                if (typeof connect !== "function") {
+                  throw new TypeError("Model catalog client does not expose authentication");
+                }
+                return connect();
+              }
+            : option,
+        workspaceCache: { refreshAfterMs },
+      }),
+    };
+    entry = created;
+    modelCatalogs.set(key, created);
+    void created.catalog.catch(() => {
+      if (modelCatalogs.get(key) === created) modelCatalogs.delete(key);
     });
-    modelCatalogs.set(key, catalog);
-    void catalog.catch(() => modelCatalogs.delete(key));
+  }
+  const catalog = await entry.catalog;
+  // The catalog keeps a failed refresh for the whole refresh interval. Retry when
+  // it came from another client, so an expired token does not outlive its rotation.
+  const { status } = await catalog.workspaceStatus();
+  if (
+    (status === "unavailable" || status === "stale") &&
+    entry.attempted !== undefined &&
+    entry.attempted !== client
+  ) {
+    entry.client = client;
+    await catalog.refreshWorkspace();
   }
   return catalog;
 }
 
+/** List the serving endpoints visible to an execution context, using its current credentials. */
+export async function listModelEndpoints(
+  config: MastraPluginConfig,
+  context: ExecutionContextLike,
+): Promise<ServingEndpointSummary[]> {
+  const catalog = await modelCatalogClient(
+    context.client,
+    await context.client.getHost(),
+    executionContextUserId(context),
+    resolveServingConfig(config).ttlMs,
+  );
+  return modelCatalog.loadServingEndpointSummaries(catalog);
+}
+
+/** Evict the catalog overlay for an execution context's workspace and identity. */
+export async function evictModelEndpoints(
+  config: MastraPluginConfig,
+  context: ExecutionContextLike,
+): Promise<void> {
+  const catalog = await modelCatalogClient(
+    context.client,
+    await context.client.getHost(),
+    executionContextUserId(context),
+    resolveServingConfig(config).ttlMs,
+  );
+  await catalog.evictWorkspace();
+}
+
 /** Close every catalog client owned by Mastra model selection. */
 export async function closeModelCatalogs(): Promise<void> {
-  const catalogs = [...modelCatalogs.values()];
+  const entries = [...modelCatalogs.values()];
   modelCatalogs.clear();
-  await Promise.all(catalogs.map(async (catalog) => (await catalog).close()));
+  await Promise.all(entries.map(async ({ catalog }) => (await catalog).close()));
 }
 
 /** Resolve the workspace client used for model discovery and inference. */

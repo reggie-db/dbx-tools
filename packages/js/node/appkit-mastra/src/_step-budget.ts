@@ -159,7 +159,7 @@ export async function stepBudgetOptions(
     throw new Error("agentMaxSteps must be a positive safe integer");
   }
   if (mode === false) return { maxSteps };
-  const client = serviceModelWorkspaceClient();
+  const client = config.modelWorkspaceClient ?? serviceModelWorkspaceClient();
   if (mode === "auto") {
     try {
       if (!(await aiDecideAvailable(config, client))) return { maxSteps };

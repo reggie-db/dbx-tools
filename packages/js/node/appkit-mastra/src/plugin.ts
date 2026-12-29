@@ -65,7 +65,6 @@ import {
   responseAbortSignal,
   useServicePrincipal,
 } from "@dbx-tools/appkit";
-import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { downloadGenieVisualization, sendGenieMessageFeedback } from "@dbx-tools/genie";
 import { modelCatalog } from "@dbx-tools/model";
 import {
@@ -166,7 +165,13 @@ import {
   mlflowExperimentViewerUrl,
   mlflowUcTracePrefix,
 } from "./mlflow.ts";
-import { closeModelCatalogs, resolveDefaultModelId, withModelRouterEndpoints } from "./model.ts";
+import {
+  closeModelCatalogs,
+  evictModelEndpoints,
+  listModelEndpoints,
+  resolveDefaultModelId,
+  withModelRouterEndpoints,
+} from "./model.ts";
 import { buildObservability, configureOtelPropagation } from "./observability.ts";
 import {
   attachRoutePatchMiddleware,
@@ -176,7 +181,6 @@ import {
   isMastraRequestAllowed,
   stampRequestContextUser,
 } from "./server.ts";
-import { resolveServingConfig } from "./serving.ts";
 import { fetchStatementEmbedData, STATEMENT_ROW_CAP } from "./statement.ts";
 import { invalidFields } from "./validation.ts";
 
@@ -319,8 +323,10 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
    * `getExecutionContext()` returns the app service principal's client - the same
    * "just don't enter user scope" pattern AppKit's own service-context calls use. One
    * helper covers the agent-backed workspace calls (serving catalogue, general
-   * suggestions, dispatched `ask_genie`, statement fetch, feedback), so the
-   * identity decision lives in one place.
+   * suggestions, dispatched `ask_genie`, statement fetch, Genie feedback), so the
+   * identity decision lives in one place. MLflow feedback does not use it: user
+   * tokens lack the MLflow scope, so the app writes it and records the caller as
+   * the assessment source.
    */
   private scopedSelf(req: express.Request): this {
     return useServicePrincipal(this.identityMode, req) ? this : this._asUserScoped(req);
@@ -449,12 +455,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
       listModels: (): Promise<ServingEndpointSummary[]> => this.listModels(),
       /** Evict the active workspace and principal's catalog-owned overlay. */
       clearModelsCache: async (): Promise<void> => {
-        const context = getExecutionContext();
-        const host = await context.client.getHost();
-        await using catalog = await createModelCatalogClient(undefined, {
-          modelServingClient: modelCatalog.modelServingClientOption(context.client, host),
-        });
-        await catalog.evictWorkspace();
+        await evictModelEndpoints(this.config, getExecutionContext());
       },
     };
   }
@@ -1519,15 +1520,8 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
   private async listModelsResult(): Promise<ExecutionResult<ServingEndpointSummary[]>> {
     return this.execute(async () => {
       const context = getExecutionContext();
-      const client = context.client;
-      const host = await client.getHost();
-      const serving = resolveServingConfig(this.config);
-      await using catalog = await createModelCatalogClient(undefined, {
-        modelServingClient: modelCatalog.modelServingClientOption(client, host),
-        workspaceCache: { refreshAfterMs: serving.ttlMs },
-      });
-      const endpoints = await modelCatalog.loadServingEndpointSummaries(catalog);
-      return await withModelRouterEndpoints(endpoints, client);
+      const endpoints = await listModelEndpoints(this.config, context);
+      return withModelRouterEndpoints(endpoints, context.client);
     }, modelCatalogueDefaults);
   }
 
