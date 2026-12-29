@@ -24,7 +24,6 @@
   "devDependencies": {
     "@dbx-tools/auth": "workspace:*",
     "@types/node": "catalog:",
-    "@types/proper-lockfile": "^4.1.4",
     "@types/semver": "catalog:",
     "typescript": "^5.9.3"
   },
@@ -39,7 +38,7 @@
   "dependencies": {
     "@dbx-tools/shared-core": "workspace:*",
     "extract-zip": "^2.0.1",
-    "proper-lockfile": "^4.1.2",
+    "loqkit": "1.1.1",
     "semver": "catalog:",
     "tar": "^7.5.22",
     "yaml": "catalog:",

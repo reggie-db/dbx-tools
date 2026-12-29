@@ -7,7 +7,7 @@ export const OPENCODE_VERSION = "2.4.5";
 
 /** Shared dependency versions exposed through the workspace catalog. */
 export const CATALOG: Catalog = {
-  "@chanx-js/client": "2.3.2",
+  "@chanx-js/client": "201.0.0",
   "@dbx-tools/dbx-model-catalog": "^0.6.0",
   "@dbx-tools/slides": "0.1.9",
   "@fontsource/dm-sans": "5.3.0",
@@ -24,7 +24,7 @@ export const CATALOG: Catalog = {
   "eventsource-parser": "^4.1.3",
   marked: "^18.0.5",
   pg: "^8.22.0",
-  pynect: "1.0.0",
+  pynect: "1.1.1",
   semver: "^7.7.3",
   sharp: "^0.35.5",
   "smol-toml": "1.8.0",

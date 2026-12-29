@@ -408,15 +408,15 @@ await fileLock.withFileLock(["cache", name], async () => {
 ```
 
 `withFileLock()` serializes processes on the same machine or shared filesystem.
-Bun and Node both use `proper-lockfile` atomic lock-directory creation,
-heartbeats, stale-lock reclamation, and ownership-safe release. Callers can
-select the lock directory, explicitly request the Bun `flock` backend,
-observe the chosen backend, or set a wait timeout. Lock keys use the same stable
-structured identity as process and Postgres advisory locks.
+[loqkit](https://github.com/regbo/lfp-common/tree/main/packages/js/loqkit) provides
+the lock: Bun and Node share its polling file protocol, with heartbeats and
+stale-lock reclamation. Set `timeout` in milliseconds to throw instead of waiting
+indefinitely, or `lockDirectory` to choose where lock files live. The
+`LOQKIT_LOCK_DIR` environment variable sets the default directory.
 
-Processes using `flock` must stop before a process using the portable directory
-protocol starts against the same shared state. The two protocols do not
-coordinate with each other.
+Releases through 0.11.106 used a different lock file. Stop processes running
+those releases, including installed services, before starting a newer one against
+the same state, because the two do not wait for each other.
 
 Use `processLock.withProcessLock()` when only threads in one process compete,
 `fileLock.withFileLock()` when local processes compete, and Postgres advisory

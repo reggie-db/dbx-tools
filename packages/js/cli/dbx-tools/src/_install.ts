@@ -164,17 +164,16 @@ export async function ensurePackages(
   if (!root) return false;
   const manifestPath = join(root, "package.json");
   const peers = peerDependencies(readJsonFileSync(manifestPath));
-  let waited = false;
   // Checks run under the lock so a concurrent installation never shows a
   // partially written package tree.
   const install = async (): Promise<boolean> => {
     const unresolvable = missingPackages(root, packages, peers, resolvedVersion);
     if (unresolvable.length === 0) return installedSinceStart(root);
-    // After a wait, or an installation by this process, the resolver may still
-    // hold earlier failed lookups, so trust the file system. Otherwise, a stored
-    // package that does not resolve is broken.
+    // After an installation by this process, or by another since this one
+    // started, the resolver may still hold earlier failed lookups, so trust the
+    // file system. Otherwise, a stored package that does not resolve is broken.
     const stored = missingPackages(root, packages, peers, storedVersion);
-    const missing = waited || installedRoots.has(root) ? stored : unresolvable;
+    const missing = installedSinceStart(root) || installedRoots.has(root) ? stored : unresolvable;
     if (missing.length === 0) return true;
     const broken = missing.some((specifier) => !stored.includes(specifier));
     const unresolved = missing.filter((specifier) => /@(?:workspace|catalog):/.test(specifier));
@@ -206,11 +205,7 @@ export async function ensurePackages(
     installedRoots.add(root);
     return true;
   };
-  return withFileLock(["dbx-tools-cli-packages", root], install, {
-    onWait: () => {
-      waited = true;
-    },
-  });
+  return withFileLock(["dbx-tools-cli-packages", root], install);
 }
 
 function peerDependencies(manifest: unknown): Readonly<Record<string, unknown>> {

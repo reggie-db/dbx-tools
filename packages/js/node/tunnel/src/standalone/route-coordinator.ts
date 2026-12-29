@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { acquireFileLock, onParentTerminationSignal, withProcessLock } from "@dbx-tools/core";
+import { onParentTerminationSignal, withFileLock, withProcessLock } from "@dbx-tools/core";
 import type { ProcessSupervisor } from "@dbx-tools/core";
 import { log, sleep, toError } from "@dbx-tools/shared-core";
 import getPort from "get-port";
@@ -192,14 +192,19 @@ export async function serveRoutes(
     throw new Error("Saved routes require Portr; use dbx tunnel http for FRP or both transports");
   }
   const storeConfig = tunnelStoreConfig(location);
-  const lease = await acquireFileLock(["tunnel", "routes", storeConfig], { timeoutMs: 0 });
-  let store: TunnelStore;
-  try {
-    store = await openTunnelStore(storeConfig);
-  } catch (error) {
-    await lease.release();
-    throw error;
-  }
+  await withFileLock(
+    ["tunnel", "routes", storeConfig],
+    () => followRoutes(storeConfig, intervalMs, options),
+    { timeout: 0 },
+  );
+}
+
+async function followRoutes(
+  storeConfig: ReturnType<typeof tunnelStoreConfig>,
+  intervalMs: number,
+  options: TunnelOptions,
+): Promise<void> {
+  const store = await openTunnelStore(storeConfig);
   const sqlitePath =
     storeConfig.kind === "sqlite" ? join(dirname(storeConfig.path), "auth.sqlite") : undefined;
   const coordinator = new RouteCoordinator(store, (routes, settings) =>
@@ -225,11 +230,7 @@ export async function serveRoutes(
     try {
       await coordinator.stop();
     } finally {
-      try {
-        await store.close();
-      } finally {
-        await lease.release();
-      }
+      await store.close();
     }
   }
 }

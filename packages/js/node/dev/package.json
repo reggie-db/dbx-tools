@@ -46,7 +46,7 @@
     "@dbx-tools/path": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
     "commander": "catalog:",
-    "loqkit": "1.1.0",
+    "loqkit": "1.1.1",
     "zod": "catalog:"
   },
   "main": "index.ts",
