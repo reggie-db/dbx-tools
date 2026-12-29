@@ -368,11 +368,9 @@ export class PostgresTopicBus {
     if (!this.persistence) {
       await this.pool.query("SELECT pg_notify($1, $2)", [this.channelName, encoded]);
     } else {
-      if (this.persistence.provision) {
-        this.provisioning ??= provisionMessageBusSchema(this.pool, this.persistence);
-        await this.provisioning;
-      }
+      await this.provision(this.persistence);
       const client = await this.pool.connect();
+      let releaseError: Error | undefined;
       try {
         await client.query("BEGIN");
         await persistedNotify(
@@ -387,10 +385,13 @@ export class PostgresTopicBus {
         );
         await client.query("COMMIT");
       } catch (cause) {
-        await client.query("ROLLBACK").catch(() => undefined);
+        // Discard a connection that may still be inside the transaction.
+        await client.query("ROLLBACK").catch((error: unknown) => {
+          releaseError = toError(error);
+        });
         throw cause;
       } finally {
-        client.release();
+        client.release(releaseError);
       }
     }
     return message;
@@ -401,11 +402,20 @@ export class PostgresTopicBus {
     options: { after?: string; limit?: number; scope?: TopicPersistenceScope } = {},
   ): Promise<TopicHistoryPage<TBody>> {
     if (!this.persistence) throw new Error("Postgres topic bus persistence is disabled");
-    if (this.persistence.provision) {
-      this.provisioning ??= provisionMessageBusSchema(this.pool, this.persistence);
-      await this.provisioning;
-    }
+    await this.provision(this.persistence);
     return history<TBody>(this.pool, this.channelName, topic, this.persistence, options);
+  }
+
+  /** Provision the schema once. A failure is not cached, so the next call retries it. */
+  private async provision(persistence: ResolvedTopicBusPersistenceOptions): Promise<void> {
+    if (!persistence.provision) return;
+    this.provisioning ??= provisionMessageBusSchema(this.pool, persistence).catch(
+      (error: unknown) => {
+        this.provisioning = undefined;
+        throw error;
+      },
+    );
+    await this.provisioning;
   }
 
   async cleanupExpired(

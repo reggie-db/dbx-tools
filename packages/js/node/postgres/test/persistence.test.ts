@@ -33,8 +33,10 @@ class FakeClient extends EventEmitter {
     const rows = this.answer(text);
     return { rows, command: "", rowCount: rows.length, oid: 0, fields: [] } as QueryResult;
   }
-  release(): void {
+  releaseError?: Error;
+  release(error?: Error): void {
     this.released = true;
+    this.releaseError = error;
   }
 }
 
@@ -119,6 +121,33 @@ describe("PostgresTopicBus persistence", () => {
       entry.text.includes("pg_notify"),
     )?.values?.[1];
     assert.equal(JSON.parse(String(payload)).body.id, 7);
+  });
+
+  it("retries provisioning after a failed attempt", async () => {
+    let failures = 1;
+    const fix = fixture((text) => {
+      if (text.includes("CREATE SCHEMA") && failures-- > 0) throw new Error("database starting");
+      return text.includes("INSERT INTO") ? [{ sequence: "12" }] : [];
+    });
+    const bus = new PostgresTopicBus(fix.pool, { persist: true });
+    const publish = () => bus.broadcast("orders", { type: "order.updated", body: { id: 7 } });
+    await assert.rejects(publish(), /database starting/);
+    await publish();
+    assert.ok(sql(fix).includes("COMMIT"));
+  });
+
+  it("discards a connection whose rollback failed", async () => {
+    const fix = fixture((text) => {
+      if (text.includes("INSERT INTO")) throw new Error("insert failed");
+      if (text === "ROLLBACK") throw new Error("connection lost");
+      return [];
+    });
+    const bus = new PostgresTopicBus(fix.pool, { persist: { provision: false } });
+    await assert.rejects(
+      bus.broadcast("orders", { type: "order.updated", body: { id: 7 } }),
+      /insert failed/,
+    );
+    assert.match(String(fix.clients.at(-1)?.releaseError), /connection lost/);
   });
 
   it("uses an externally managed table without attempting owner-only DDL", async () => {
