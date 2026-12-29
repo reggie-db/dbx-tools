@@ -30,4 +30,45 @@ describe("managed-memory availability cache", () => {
     expect(firstRequests).toBe(1);
     expect(secondRequests).toBe(1);
   });
+
+  test("propagates a probe failure and probes again on the next call", async () => {
+    const client = createWorkspaceClient({
+      host: "https://retry.example.com",
+      token: "test-token",
+    });
+    let requests = 0;
+    client.request = (async () => {
+      requests += 1;
+      if (requests === 1) {
+        throw Object.assign(new Error("service unavailable"), { statusCode: 503 });
+      }
+      return Response.json({});
+    }) satisfies WorkspaceClient["request"];
+    const runtime = new DatabricksMemoryRuntime(client, { memoryStore: "retry", mode: "auto" });
+
+    await expect(runtime.available("actor")).rejects.toMatchObject({ statusCode: 503 });
+    expect(await runtime.available("actor")).toBe(true);
+  });
+
+  test("does not let one cancelled caller fail another sharing its probe", async () => {
+    const client = createWorkspaceClient({
+      host: "https://shared.example.com",
+      token: "test-token",
+    });
+    const response = Promise.withResolvers<void>();
+    client.request = (async ({ signal }) => {
+      await response.promise;
+      signal?.throwIfAborted();
+      return Response.json({});
+    }) satisfies WorkspaceClient["request"];
+    const runtime = new DatabricksMemoryRuntime(client, { memoryStore: "shared", mode: "auto" });
+    const cancel = new AbortController();
+
+    const cancelled = runtime.available("actor", cancel.signal);
+    const waiting = runtime.available("actor");
+    cancel.abort();
+    await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+    response.resolve();
+    expect(await waiting).toBe(true);
+  });
 });

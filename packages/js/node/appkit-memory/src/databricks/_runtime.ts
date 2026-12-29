@@ -19,6 +19,8 @@ import type { ResolvedDatabricksMemoryOptions } from "../config.ts";
 import { ManagedAgentMemoryClient } from "./client.ts";
 
 const ACCESS_CACHE_TTL_MS = 5 * 60_000;
+/** Bounds the shared probe, which no single caller's signal may cancel. */
+const ACCESS_PROBE_TIMEOUT_MS = 10_000;
 const accessCache = createCache({
   maxEntries: 1_000,
   ttl: ACCESS_CACHE_TTL_MS,
@@ -35,11 +37,14 @@ export class DatabricksMemoryRuntime {
   async available(actorId: string, signal?: AbortSignal): Promise<boolean> {
     const request = this.requestClient(actorId);
     const workspace = await request.workspaceClient.getHost();
-    return (
-      (await getOrSet(accessCache, JSON.stringify([workspace.toString(), request.cacheKey]), () =>
-        request.client.available(signal),
-      )) ?? false
+    const probe = getOrSet(
+      accessCache,
+      JSON.stringify([workspace.toString(), request.cacheKey]),
+      () => request.client.available(AbortSignal.timeout(ACCESS_PROBE_TIMEOUT_MS)),
+      // Only a 403 or 404 means "no access". Other failures must not select the fallback.
+      { throwErrors: true },
     );
+    return (await untilAborted(probe, signal)) ?? false;
   }
 
   async remember(
@@ -104,4 +109,15 @@ export class DatabricksMemoryRuntime {
       cacheKey: JSON.stringify([this.options.memoryStore, credentialId, actorId]),
     };
   }
+}
+
+/** Settle with `work`, or reject as soon as this caller's `signal` aborts. */
+function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
 }
