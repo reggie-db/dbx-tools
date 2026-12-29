@@ -29,7 +29,7 @@ import {
   Columns3Icon,
   DownloadIcon,
 } from "lucide-react";
-import React, { useMemo, useState } from "react";
+import React, { type ReactNode, useMemo, useState } from "react";
 import { downloadFile } from "../support/download.ts";
 import {
   statementCellText,
@@ -189,13 +189,15 @@ const DATA_GRID_SCROLL_CLASSES = cn(
  * Interactive table for a settled statement result, built on
  * `@tanstack/react-table` over AppKit's `Table` primitives so it
  * matches the rest of the chat. A toolbar in the card header carries
- * the row count, a column show/hide menu, and a CSV export of the
- * visible columns in the current sort order. Header cells are sort
+ * an optional title, a column show/hide menu, and a CSV export of the
+ * visible columns in the current sort order. It mentions rows only when
+ * the result is truncated or empty. Header cells are sort
  * toggles (click to cycle asc -> desc -> none): the active column
  * shows a direction arrow, idle columns a faded up/down glyph. All
  * state is client-side - the rows arrive once from {@link DataSlot}.
  */
 export const DataGrid = ({
+  title,
   columns,
   rows,
   truncated,
@@ -205,6 +207,8 @@ export const DataGrid = ({
   maxCellLength,
   compact = false,
 }: {
+  /** Heading shown at the start of the toolbar. */
+  title?: ReactNode;
   columns: string[];
   rows: DataRow[];
   truncated: boolean;
@@ -273,6 +277,12 @@ export const DataGrid = ({
       "statement.csv",
     );
 
+  const rowNotice = truncated
+    ? `Showing ${rows.length} of ${rowCount} rows`
+    : rows.length === 0
+      ? "No rows"
+      : undefined;
+
   return (
     <div
       data-slot="aui_chat-table"
@@ -280,12 +290,18 @@ export const DataGrid = ({
       className={DATA_GRID_CARD_CLASSES}
     >
       <div data-slot="data-grid-toolbar" className={DATA_GRID_TOOLBAR_CLASSES}>
-        <span>
-          {truncated
-            ? `Showing ${rows.length} of ${rowCount} rows`
-            : `${rows.length} ${rows.length === 1 ? "row" : "rows"}`}
-        </span>
-        <div className="flex items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          {title ? (
+            <span
+              data-slot="data-grid-title"
+              className="min-w-0 break-words text-sm font-medium text-foreground"
+            >
+              {title}
+            </span>
+          ) : null}
+          {rowNotice ? <span>{rowNotice}</span> : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs">

@@ -159,6 +159,7 @@
             "./test/chat-transcript-follow.test.ts",
             "./test/chat-view-empty-state.test.ts",
             "./test/composer-autosize.test.ts",
+            "./test/data-grid.test.ts",
             "./test/export-menu.test.ts",
             "./test/external-link-dialog.test.ts",
             "./test/genie-client.test.ts",

@@ -198,6 +198,8 @@ export interface UseMastraChatOptions<
   activityPresentation?: ChatViewProps["activityPresentation"];
   /** Initial reasoning disclosure and optional streaming auto-collapse behavior. */
   expandReasoning?: ChatViewProps["expandReasoning"];
+  /** Title for each statement result table. See {@link ChatViewProps.resultTitle}. */
+  resultTitle?: ChatViewProps["resultTitle"];
   /**
    * Per-turn metrics rendered at the right edge of the assistant footer.
    * Omit to keep metrics hidden.
@@ -1722,6 +1724,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     showSelectedModel: options.showSelectedModel ?? false,
     activityPresentation: options.activityPresentation,
     expandReasoning: options.expandReasoning,
+    resultTitle: options.resultTitle,
     metrics: options.metrics,
     pendingApprovalsByMessage: activeSession.pendingApprovalsByMessage,
     onResolveToolApproval: handleApproval,

@@ -13,6 +13,7 @@ import { lazy, Suspense, useMemo, useRef } from "react";
 import { GenieImageSlot } from "./_genie-image.tsx";
 import { DataGrid, humanizeLabel } from "./data-grid.tsx";
 import { AssistantMarkdown } from "./markdown.tsx";
+import type { ChatViewProps } from "./types.ts";
 import { chartTitleText, normalizeChartOption } from "../support/chart-option.ts";
 import { useChartChrome } from "../support/chart-theme.ts";
 import {
@@ -169,10 +170,16 @@ const ChartSlot = ({ chartId }: { chartId: string }) => {
  *     NOTHING. Stale markers in persisted transcripts stay quiet
  *     so a reload doesn't leave dead frames.
  *   - Data settled with rows -> render the {@link DataGrid}, whose
- *     toolbar surfaces the "showing N of M rows" affordance when the
- *     server-side cap truncated the result set.
+ *     toolbar shows the host's title and, when the server-side cap
+ *     truncated the result set, "Showing N of M rows".
  */
-const DataSlot = ({ statementId }: { statementId: string }) => {
+const DataSlot = ({
+  statementId,
+  resultTitle,
+}: {
+  statementId: string;
+  resultTitle?: ChatViewProps["resultTitle"];
+}) => {
   const { data, loading, error } = useStatementFetch(statementId);
   // Settled 404 (unknown / TTL-expired id) -> small "expired" notice.
   // In-flight fetches, hard errors, and empty result sets render
@@ -181,6 +188,7 @@ const DataSlot = ({ statementId }: { statementId: string }) => {
   if (!data || data.rows.length === 0) return null;
   return (
     <DataGrid
+      title={resultTitle?.({ statementId, data })}
       columns={data.columns}
       rows={data.rows}
       truncated={data.truncated}
@@ -293,9 +301,11 @@ const splitTextWithEmbeds = (text: string): RenderSegment[] => {
 export const MarkdownWithEmbeds = ({
   text,
   streaming = false,
+  resultTitle,
 }: {
   text: string;
   streaming?: boolean;
+  resultTitle?: ChatViewProps["resultTitle"];
 }) => {
   const segments = splitTextWithEmbeds(stripIncompleteMarkerTail(text));
   return (
@@ -326,7 +336,13 @@ export const MarkdownWithEmbeds = ({
             />
           );
         }
-        return <DataSlot key={`d-${i}-${seg.statementId}`} statementId={seg.statementId} />;
+        return (
+          <DataSlot
+            key={`d-${i}-${seg.statementId}`}
+            statementId={seg.statementId}
+            resultTitle={resultTitle}
+          />
+        );
       })}
     </>
   );

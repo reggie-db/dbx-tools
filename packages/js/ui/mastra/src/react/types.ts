@@ -4,6 +4,7 @@ import type {
   ToolProgressEvent,
   DiagnosticDestination,
   MlflowTracePartData,
+  StatementData,
 } from "@dbx-tools/shared-mastra";
 import type { ReasoningEffort, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import type { ActivityPresentation } from "@dbx-tools/ui/react";
@@ -212,6 +213,11 @@ export type ChatViewProps = {
   activityPresentation?: ActivityPresentation;
   /** Reasoning disclosure within an open parent: defaults to auto, opens during native streaming, then collapses at completion or answer start. Never opens a closed parent. Manual choices take precedence. */
   expandReasoning?: boolean | "auto";
+  /**
+   * Title for the toolbar of a statement result table in an answer. Return
+   * nothing to leave a table untitled.
+   */
+  resultTitle?: (result: { statementId: string; data: StatementData }) => ReactNode;
   /**
    * Per-turn metrics shown at the right edge of the assistant footer.
    * Pass one metric or an array containing `tokens`, `time`, `dbu`, and/or

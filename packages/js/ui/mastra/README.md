@@ -289,6 +289,9 @@ Configure the client with these options:
   `false` starts closed and `true`
   starts open. Manual row and root choices win over streaming updates, including
   completion. Ordinary pre-tool prose remains progress, never inferred reasoning.
+- `resultTitle` returns the toolbar title for a statement result table, given its
+  `statementId` and `data`. Tables are untitled by default. The toolbar mentions
+  rows only when a result is truncated ("Showing 100 of 200 rows") or empty.
 - `metrics` adds one or more right-aligned per-turn footer counters: `tokens`,
   `time`, `dbu`, or `usd`. It is off by default. Hovering or focusing the
   metric group shows all four values even when only a subset is visible.
@@ -409,7 +412,7 @@ Conversation management is on by default. Where it lives is one option:
 | `auto` (default)  | Left conversation list, collapsing to a drawer on a narrow chat            |
 | `left` / `right`  | List docked to that edge, collapsing to an overlay drawer on a narrow chat |
 | `top`             | Tab strip of open conversations, with a history menu for the rest          |
-| `disabled`        | No thread UI. Pass `threadId` to reopen a specific conversation           |
+| `disabled`        | No thread UI. Pass `threadId` to reopen a specific conversation            |
 
 The docked placements render the sidebar as an inline column with a persisted
 show/hide toggle. Below 768px of chat width the panel becomes an overlay drawer

@@ -33,7 +33,7 @@ it("builds MastraAssistant with only npm, React and Vite, without auth or router
         return [manifest.name, { file, manifest, version: manifest.version }] as const;
       }),
     );
-    const registry = execFileSync("npm", ["config", "get", "registry"], {
+    const registry = execFileSync("npm", ["config", "get", "registry", "--workspaces=false"], {
       encoding: "utf8",
     }).trim();
     const server = Bun.serve({

@@ -516,6 +516,7 @@ type AssistantBubbleProps = {
   /** Shared activity density and reasoning placement. */
   activityPresentation?: ActivityPresentation;
   expandReasoning?: ChatViewProps["expandReasoning"];
+  resultTitle?: ChatViewProps["resultTitle"];
   /** First answer part after turn-level pre-tool commentary. */
   answerStartIndex?: number;
   regenerate?: () => void;
@@ -566,6 +567,7 @@ export const AssistantBubble = ({
   suppressResponseStatus = false,
   activityPresentation,
   expandReasoning,
+  resultTitle,
   answerStartIndex,
   regenerate,
   onResolveToolApproval,
@@ -727,7 +729,13 @@ export const AssistantBubble = ({
          * text parts. Parse their concatenated value once so a boundary in
          * the middle of a fenced code block cannot truncate the rendered code.
          */}
-        {hasText && <MarkdownWithEmbeds text={fullText} streaming={isStreamingThisBubble} />}
+        {hasText && (
+          <MarkdownWithEmbeds
+            text={fullText}
+            streaming={isStreamingThisBubble}
+            resultTitle={resultTitle}
+          />
+        )}
         {pendingApprovals.map((p) => (
           <ToolApprovalCard
             key={p.toolCallId}

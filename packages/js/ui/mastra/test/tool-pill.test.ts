@@ -727,7 +727,7 @@ describe("native nested Genie projection", () => {
     let html = rows
       .map((row) => renderToStaticMarkup(createElement("div", {}, row.renderDetails?.())))
       .join("");
-    assert.match(html, /0 rows/);
+    assert.match(html, /No rows/);
     preview.metadata = {
       statement_id: "statement-1",
       columns: [{ name: "total", type: "INT" }],

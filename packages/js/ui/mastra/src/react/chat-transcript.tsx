@@ -240,6 +240,7 @@ type ChatTranscriptProps = {
   showSelectedModel: NonNullable<ChatViewProps["showSelectedModel"]>;
   activityPresentation: ChatViewProps["activityPresentation"];
   expandReasoning: ChatViewProps["expandReasoning"];
+  resultTitle?: ChatViewProps["resultTitle"];
   metrics: ChatViewProps["metrics"];
   onSelectSuggestion: (question: string) => void;
   toolEventsByMessage: NonNullable<ChatViewProps["toolEventsByMessage"]>;
@@ -276,6 +277,7 @@ export const ChatTranscript = ({
   showSelectedModel,
   activityPresentation,
   expandReasoning,
+  resultTitle,
   metrics,
   onSelectSuggestion,
   toolEventsByMessage,
@@ -545,6 +547,7 @@ export const ChatTranscript = ({
                         isActiveChatStatus(status) && index === messages.length - 1
                       }
                       showSelectedModel={showSelectedModel}
+                      resultTitle={resultTitle}
                       metrics={metrics}
                       {...(onExportMessage
                         ? { onExport: (format) => onExportMessage(message, format) }

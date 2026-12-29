@@ -32,6 +32,7 @@ export const ChatView = ({
   showSelectedModel = false,
   activityPresentation = "compact",
   expandReasoning = "auto",
+  resultTitle,
   metrics,
   toolEventsByMessage = {},
   models,
@@ -157,6 +158,7 @@ export const ChatView = ({
         showSelectedModel={showSelectedModel}
         activityPresentation={activityPresentation}
         expandReasoning={expandReasoning}
+        resultTitle={resultTitle}
         metrics={metrics}
         onSelectSuggestion={(text) => sendMessage({ text })}
         toolEventsByMessage={toolEventsByMessage}
