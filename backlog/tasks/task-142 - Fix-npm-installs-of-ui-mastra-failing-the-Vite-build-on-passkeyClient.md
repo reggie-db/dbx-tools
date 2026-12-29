@@ -1,9 +1,11 @@
 ---
 id: TASK-142
 title: Fix npm installs of ui-mastra failing the Vite build on passkeyClient
-status: Backlog
-assignee: []
+status: In Progress
+assignee:
+  - '@opencode'
 created_date: '2026-12-29T05:07:48Z'
+updated_date: '2026-12-29T05:57:51Z'
 labels:
   - frontend
 dependencies: []

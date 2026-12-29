@@ -1,9 +1,11 @@
 ---
 id: TASK-143
 title: Stop Mastra chat requesting auth status in apps without the auth gate
-status: Backlog
-assignee: []
+status: In Progress
+assignee:
+  - '@opencode'
 created_date: '2026-12-29T05:07:48Z'
+updated_date: '2026-12-29T05:57:51Z'
 labels:
   - frontend
 dependencies: []
