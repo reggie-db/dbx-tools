@@ -17,10 +17,17 @@ export const CODE_MODE_INSTRUCTION_CHARACTER_BUDGET = 120_000;
 /** Maximum generated Code Mode contract attributable to one tool. */
 export const CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET = 24_000;
 
-/** True when a Mastra or AI SDK tool pauses for human approval before it runs. */
+/**
+ * True when a Mastra or AI SDK tool can pause for human approval, including
+ * per-call predicates. Those run only in the agent loop, so Code Mode, which
+ * calls `execute` directly, would skip them.
+ */
 export function isApprovalGatedTool(tool: unknown): boolean {
   if (!tool || typeof tool !== "object") return false;
-  return (tool as { requireApproval?: boolean }).requireApproval === true;
+  const { requireApproval, needsApproval, needsApprovalFn } = tool as Record<string, unknown>;
+  return [requireApproval, needsApproval, needsApprovalFn].some(
+    (gate) => gate === true || typeof gate === "function",
+  );
 }
 
 /** True when a value is a tool with an `execute` function. */

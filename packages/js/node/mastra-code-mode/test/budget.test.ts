@@ -87,6 +87,10 @@ describe("createBudgetedCodeMode", () => {
 
   it("classifies tools", () => {
     assert.equal(isApprovalGatedTool({ requireApproval: true }), true);
+    assert.equal(isApprovalGatedTool({ requireApproval: () => false }), true);
+    assert.equal(isApprovalGatedTool({ needsApproval: true }), true);
+    assert.equal(isApprovalGatedTool({ needsApprovalFn: () => false }), true);
+    assert.equal(isApprovalGatedTool({ requireApproval: false, needsApproval: false }), false);
     assert.equal(isApprovalGatedTool(null), false);
     assert.equal(isExecutableTool({ execute: () => undefined }), true);
     assert.equal(isExecutableTool({}), false);

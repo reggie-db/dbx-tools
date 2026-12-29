@@ -9,7 +9,8 @@ import type {
   SerializableMCPToolDefinition,
 } from "@mastra/mcp";
 
-import { hasApprovalGate, toolId } from "./_tools.ts";
+import { isApprovalGatedTool } from "@dbx-tools/mastra-code-mode";
+import { toolId } from "./_tools.ts";
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpConfig } from "./config.ts";
 
@@ -118,10 +119,10 @@ export function mcpServerOptions(opts: {
   const { tools, config = {}, name } = opts;
   const entries = Object.entries(tools ?? {});
   const approvalGated = entries
-    .filter(([, tool]) => hasApprovalGate(tool))
+    .filter(([, tool]) => isApprovalGatedTool(tool))
     .map(([key, tool]) => toolId(tool, key));
   const included = entries
-    .filter(([, tool]) => !hasApprovalGate(tool))
+    .filter(([, tool]) => !isApprovalGatedTool(tool))
     .filter(([, tool]) => config.allowWrites === true || isReadOnly(tool))
     .map(([key, tool]) => toolId(tool, key));
 

@@ -41,6 +41,7 @@ import {
 import {
   CodeModeTransportError,
   createBudgetedCodeMode,
+  isApprovalGatedTool,
   resolveCodeModeTransport,
   type CodeModeProvider,
 } from "@dbx-tools/mastra-code-mode";
@@ -82,7 +83,7 @@ import {
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 import type { z } from "zod";
 
-import { hasApprovalGate, toolId } from "./_tools.ts";
+import { toolId } from "./_tools.ts";
 import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
 import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
 import { stepBudgetOptions } from "./_step-budget.ts";
@@ -767,7 +768,7 @@ async function buildCodeMode<TRequestContext extends Record<string, unknown> | u
     ...(config.id !== undefined ? { id: config.id } : {}),
     ...(config.timeout !== undefined ? { timeout: config.timeout } : {}),
     exclude: (tool) =>
-      hasApprovalGate(tool) ||
+      isApprovalGatedTool(tool) ||
       (typeof tool === "object" &&
         tool !== null &&
         "mcp" in tool &&
@@ -1193,7 +1194,7 @@ export function approvalGatedToolIds(tools: MastraTools): string[] {
   if (!tools || typeof tools !== "object") return [];
   return [
     ...sequence(Object.entries(tools))
-      .filter(([, tool]) => hasApprovalGate(tool))
+      .filter(([, tool]) => isApprovalGatedTool(tool))
       .map(([key, tool]) => toolId(tool, key)),
   ];
 }
