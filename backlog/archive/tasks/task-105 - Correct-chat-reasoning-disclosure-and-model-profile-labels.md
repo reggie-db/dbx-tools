@@ -1,11 +1,11 @@
 ---
 id: task-105
 title: Correct chat reasoning disclosure and model/profile labels
-status: In Review
+status: Done
 assignee:
-  - '@claude'
+  - '@opencode'
 created_date: '2026-12-14T18:23:43Z'
-updated_date: '2026-12-28T19:12:28Z'
+updated_date: '2026-12-29T01:00:47Z'
 labels:
   - frontend
   - backend
@@ -22,14 +22,15 @@ Related work: TASK-3 covers compact activity-stream acceptance; this task captur
 This request authorizes backlog capture only, not implementation, credential changes, release or deployment.
 
 <!-- CRITERIA:BEGIN -->
-## Acceptance Criteria
 
-- [ ] #1 With automatic reasoning disclosure enabled, the latest reasoning block remains expanded until a newer reasoning block begins or the assistant turn completes; reasoning-end events, tool activity and ordinary text alone do not collapse it.
-- [ ] #2 A newer reasoning block or turn completion triggers the expected automatic collapse, while explicit user disclosure choices and closed parent activity groups remain respected.
-- [ ] #3 The chat selected-model label is shown only when AI Decide or Smart Router is in use; explicitly selected direct models do not show that label.
-- [ ] #4 The cause of the missing configured token label is identified and recorded using the profile and credential actually serving the chat, without exposing token values or silently switching identity.
-- [ ] #5 Chat uses the configured token label for the active profile/credential when present, with an explicit nonsecret fallback when no label is configured.
-- [ ] #6 Deterministic regression coverage verifies reasoning transitions, direct-model versus routed-model labels, and active-profile token-label selection; live chat validation records the completed behavior.
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [x] #1 #1 With automatic reasoning disclosure enabled, the latest reasoning block remains expanded until a newer reasoning block begins or the assistant turn completes; reasoning-end events, tool activity and ordinary text alone do not collapse it.
+- [x] #2 #2 A newer reasoning block or turn completion triggers the expected automatic collapse, while explicit user disclosure choices and closed parent activity groups remain respected.
+- [x] #3 #3 The chat selected-model label is shown only when AI Decide or Smart Router is in use; explicitly selected direct models do not show that label.
+- [x] #4 #4 The cause of the missing configured token label is identified and recorded using the profile and credential actually serving the chat, without exposing token values or silently switching identity.
+- [x] #5 #5 Chat uses the configured token label for the active profile/credential when present, with an explicit nonsecret fallback when no label is configured.
+- [x] #6 #6 Deterministic regression coverage verifies reasoning transitions, direct-model versus routed-model labels, and active-profile token-label selection; live chat validation records the completed behavior.
 <!-- CRITERIA:END -->
 
 <!-- DOD:BEGIN -->
@@ -38,6 +39,14 @@ This request authorizes backlog capture only, not implementation, credential cha
 - [ ] #1 Acceptance criteria verified with recorded evidence.
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
+<!-- DOD:END -->
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [x] #1 #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 #2 Affected current documentation updated.
+- [x] #3 #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -48,6 +57,8 @@ This request authorizes backlog capture only, not implementation, credential cha
 3. Token label: diagnose the composer workspace token; prefer the configured profile matched to the serving workspace host, fall back to the Accounts API workspace name, else hide.
 4. Deterministic tests for each; update ui/mastra AGENTS.md and README.
 5. Live chat validation of the completed batch.
+
+Publish the development-only workspace indicator as a capability flag named for the registered route, avoiding the NODE_ENV key collision seen with native AppKit 0.106.0. Verify the actual boot payload and rendered label.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -64,4 +75,12 @@ Live validation update: observed routed label text was Auto selected GPT-5.6 Lun
 December 23, 2026: 64f5ce861 and bdd081efc merged and shipped in v0.11.79. The assistant-activity (26 passed) and workspace-indicator (5 passed) suites cover criteria 1, 2, 3 and 5. For criteria 4 and 6, verify reasoning transitions, direct-model display and the serving profile label in a live chat on the affected profile. The original checklist is preserved because rewriting it with Backlog 1.57.4 hides the Definition of Done.
 
 Recovered from branch task-105-chat-reasoning-labels (recorded December 14, 2026, before the December 23 review): Merged and verified chat reasoning disclosure and workspace indicator improvements in task-105-chat-reasoning-labels branch. All 299 tests in @dbx-tools/ui-mastra and all 279 tests (272 Bun + 7 Vitest) in @dbx-tools/appkit-mastra pass cleanly.
+
+5e9f4935a: reproduced the missing label on FEVM-REGGIE-PIERCE-AWS. The route returned the matching configured profile but native AppKit 0.106.0 redacted the development key because it equals NODE_ENV. Published the boolean under workspaceIndicator, default false, retaining production 404 and the user opt-out. Verified the boot payload and visible Development workspace: FEVM-REGGIE-PIERCE-AWS in Chromium. Direct Claude Sonnet 5.5 had no Selected event. Smart Router showed Selected GPT 6 Luna; the closed parent stayed closed until opened, Reasoned for 7s was expanded at 33.6s and collapsed on completion at 47.4s. Focused Bun 40 and Vitest 2 passed; Prettier and ESLint clean.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Fixed the development workspace flag lost in AppKit serialization. Verified profile display, direct and routed labels, and reasoning disclosure in live chat.
+<!-- SECTION:FINAL_SUMMARY:END -->

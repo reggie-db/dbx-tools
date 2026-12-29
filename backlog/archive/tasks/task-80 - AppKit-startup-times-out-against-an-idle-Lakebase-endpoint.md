@@ -1,10 +1,11 @@
 ---
 id: TASK-80
 title: AppKit startup times out against an idle Lakebase endpoint
-status: In Review
-assignee: []
+status: Done
+assignee:
+  - '@opencode'
 created_date: '2026-12-11T22:47:00Z'
-updated_date: '2026-12-28T19:12:28Z'
+updated_date: '2026-12-29T00:59:17Z'
 labels: []
 dependencies: []
 documentation:
@@ -35,6 +36,8 @@ Supporting documents retain the original scope, decisions, evidence, and dates. 
 4. Deterministic node:test coverage with fake probe/state/delay/clock: success-after-failures, budget exhaustion message content, terminal-state fast fail, cancellation, disabled budget.
 
 5. Run focused tests for @dbx-tools/appkit and @dbx-tools/lakebase; append progress notes; commit scoped to appkit.
+
+Close remaining cancellation, initialization, cleanup and diagnostic gaps with deterministic tests; check availability of a live idle endpoint.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -49,4 +52,12 @@ Added deterministic fake-clock/fake-probe tests for recovery, budget diagnostics
 December 23, 2026 backlog review: the readiness wait (524474f02) is on main and released since v0.11.79; its 5 tests pass. Next step: start an app against an endpoint that reports IDLE and record the time until HTTP is ready. Doc-63 also asks for an unhealthy-endpoint run and first-text timing.
 
 Recovered from branch task-80-idle-lakebase-timeout (recorded December 14, 2026, before the December 23 review): Diagnosis: AppKit resolver (lakebase-resolver.ts) treats IDLE as connectable (CONNECTABLE_ENDPOINT_STATES includes IDLE). When an autoscaling Lakebase endpoint is IDLE, platform cold-start wake-up takes up to 40-60s on initial connection. AppKit's native pg-pool default connectionTimeoutMillis (approx 20s) terminates before the endpoint wake-up completes. Recommendation: AppKit lakebase setup or connection options should ensure connectionTimeoutMillis accommodates the autoscaling idle wake-up budget (e.g. 60_000ms), and document the idle transition behavior.
+
+39990b6f0: the demo endpoint reported IDLE before startup and ACTIVE after the real PostgreSQL readiness probe succeeded at 6,056 ms. That launch then rejected an unrelated -d watcher option. A separate normal launch reached HTTP 200 in 31 s. Following startup, two say hello turns reached first text at 24,302 ms and 10,894 ms. Failure check: production pool against a loopback listener closing the handshake, with real demo endpoint state lookup, returned LakebaseReadinessError after two attempts (4,503 ms, 4,500 ms timer), current_state=ACTIVE and the PostgreSQL phase. This was controlled connection failure, not an outage of the managed endpoint. Focused cancellation, cleanup, deadline and diagnostic tests passed.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Bounded the PostgreSQL readiness wait, including stalled dependencies and cancellation. Verified real idle wake-up, server health, chat timing and an unavailable PostgreSQL connection with endpoint diagnostics.
+<!-- SECTION:FINAL_SUMMARY:END -->
