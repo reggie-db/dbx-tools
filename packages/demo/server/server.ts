@@ -293,7 +293,7 @@ function buildSupportDefinition(
     "about the data the space covers. Reserve direct (no-tool)",
     "answers for pure meta-questions about your own behaviour or",
     "the conversation itself.",
-    "To create a new slide deck, add a multi-slide section, combine decks, or revise many slides at once, delegate the whole request to the Deck Builder agent.",
+    "To create a new slide deck, add a multi-slide section, combine decks, or revise many slides at once, delegate the whole request to the Deck Builder agent, with the user's own words as the prompt.",
     "To inspect a deck or make a quick single-slide edit, use the slides tools yourself: discover native skills with",
     "`mcp_list_skills` and load the relevant references with `mcp_read_skill`.",
     "If the slide renderer cannot find or start its browser, explain that previews are unavailable",
@@ -308,6 +308,14 @@ function buildSupportDefinition(
   return {
     name: options.name ?? "Support",
     agents: [DEMO_AGENT_IDS.deckBuilder, DEMO_AGENT_IDS.brandGenerator],
+    defaultOptions: {
+      delegation: {
+        // The chat model adds its own rules here, such as labeling every slide fictional.
+        // The builder gets the user's request and the conversation without them.
+        onDelegationStart: ({ primitiveId }) =>
+          primitiveId === DEMO_AGENT_IDS.deckBuilder ? { modifiedInstructions: "" } : undefined,
+      },
+    },
     requestContextSchema: DemoRequestContextSchema,
     instructions: ({ requestContext }) => {
       const applicationContext = requestContext.all;

@@ -218,6 +218,41 @@ describe("delegated activity", () => {
     });
   }
 
+  it("applies an agent's own delegation hook along with the child's step budget", async () => {
+    const base = { ambientTools: false, backgroundTurns: false, workspace: () => undefined };
+    const child = scripted({ text: "Built." });
+    const built = await buildAgents({
+      config: {
+        agentMaxStepsCheck: false,
+        genieOne: false,
+        workspaceSkills: false,
+        agents: {
+          main: {
+            ...base,
+            instructions: "Delegate.",
+            agents: ["builder"],
+            defaultOptions: {
+              delegation: { onDelegationStart: () => ({ modifiedInstructions: "" }) },
+            },
+            model: scripted({
+              tool: "agent-builder",
+              input: { prompt: "Build.", instructions: "LABEL_IT_FICTIONAL" },
+            }),
+          },
+          builder: { ...base, description: "Builds.", instructions: "OWN_RULES", model: child },
+        },
+      },
+      context: { getPlugins: () => new Map() },
+      log: logger("test/delegated-activity"),
+    });
+    const requestContext = new RequestContext();
+    requestContext.set(MASTRA_APPLICATION_USER_KEY, "alice");
+    await (await built.agents.main!.stream("Go", { requestContext })).consumeStream();
+    const prompt = JSON.stringify(child.doStreamCalls);
+    assert.match(prompt, /OWN_RULES/);
+    assert.doesNotMatch(prompt, /LABEL_IT_FICTIONAL/);
+  });
+
   it("keeps a nested delegation's calls under the call that made them and replays them", async () => {
     const base = { ambientTools: false, backgroundTurns: true, workspace: () => undefined };
     const delegate = (agent: string) => ({
