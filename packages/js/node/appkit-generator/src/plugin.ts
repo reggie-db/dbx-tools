@@ -6,6 +6,7 @@
 
 import {
   ApiError,
+  AuthenticationError,
   CacheManager,
   defineManifest,
   getCurrentActorId,
@@ -900,9 +901,9 @@ export class GeneratorPlugin
   }
 
   private brandHistoryUser(request: HeaderBearing): string {
-    return (
-      getCurrentActorId() ?? requestUserId(request) ?? requestUserEmail(request) ?? LOCAL_BRAND_USER
-    );
+    const owner = brandOwner(requestUserId(request) ?? requestUserEmail(request) ?? null);
+    if (!owner) throw new AuthenticationError("Saved brands require a signed-in user.");
+    return owner;
   }
 
   /**

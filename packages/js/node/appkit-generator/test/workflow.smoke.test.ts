@@ -113,6 +113,11 @@ async function withBrandServer(
   const app = express();
   const router = express.Router();
   app.use(express.json());
+  // Stand in for the front door, which identifies every caller.
+  app.use((req, _res, next) => {
+    req.headers["x-forwarded-user"] ??= "development";
+    next();
+  });
   plugin.injectRoutes(router);
   app.use(GENERATOR_BASE_PATH, router);
   const server = app.listen(0, "127.0.0.1");

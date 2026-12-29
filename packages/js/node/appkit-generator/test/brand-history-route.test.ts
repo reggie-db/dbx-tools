@@ -13,7 +13,7 @@ import {
 } from "@databricks/appkit/testing";
 import { type BrandHistoryEntry, GENERATOR_ROUTES } from "@dbx-tools/shared-generator";
 import express from "express";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { updateBrandHistory } from "../src/brand-history.ts";
 import { GeneratorPlugin } from "../src/plugin.ts";
@@ -35,6 +35,24 @@ function seedAsCaller(plugin: GeneratorPlugin, userId: string, brands: BrandHist
 
 describe("saved brand page route", () => {
   useTestCache();
+
+  it("shares the local saved list with anonymous callers only in development", async () => {
+    const context = mockServiceContext({});
+    const plugin = await createTestPluginContext().attach(new GeneratorPlugin({}));
+    const { brandHistoryUser } = plugin as unknown as {
+      brandHistoryUser(request: { header(name: string): string | undefined }): string;
+    };
+    const anonymous = { header: () => undefined };
+    try {
+      vi.stubEnv("NODE_ENV", "production");
+      expect(() => brandHistoryUser.call(plugin, anonymous)).toThrow(/signed-in user/);
+      vi.stubEnv("NODE_ENV", "development");
+      expect(brandHistoryUser.call(plugin, anonymous)).toBe("development");
+    } finally {
+      vi.unstubAllEnvs();
+      context.restore();
+    }
+  });
 
   it("lists a brand chat saved under the signed-in user's own key", async () => {
     const context = mockServiceContext({});
