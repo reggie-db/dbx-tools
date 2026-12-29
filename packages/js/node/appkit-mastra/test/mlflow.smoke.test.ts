@@ -958,6 +958,76 @@ describe("MLflow experiment manager link", () => {
   });
 });
 
+describe("MLflow experiment lookup deadline", () => {
+  /** Run one lookup against requests that never answer, then expire its shared deadline. */
+  async function expire(
+    pendingRequests: number,
+    run: (client: WorkspaceClientLike) => Promise<unknown>,
+  ): Promise<{ result: unknown; signals: AbortSignal[] }> {
+    const deadline = new AbortController();
+    const timer = mock.method(AbortSignal, "timeout", () => deadline.signal);
+    const signals: AbortSignal[] = [];
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    mock.method(globalThis, "fetch", (...[input, init]: Parameters<typeof globalThis.fetch>) => {
+      signals.push(init!.signal!);
+      if (String(input).includes("/experiments/get-by-name?")) {
+        return Promise.resolve(Response.json({ experiment: { experiment_id: "123" } }));
+      }
+      if (signals.length === pendingRequests) entered();
+      return new Promise<Response>(() => undefined);
+    });
+    const pending = run(workspaceClient());
+    await started;
+    assert.equal(timer.mock.callCount(), 1);
+    assert.ok(signals.every((signal) => signal === deadline.signal));
+    deadline.abort(new DOMException("deadline", "TimeoutError"));
+    return { result: await pending, signals };
+  }
+
+  afterEach(() => mock.restoreAll());
+
+  it("shares one deadline across experiment name, SCIM and permission lookups", async () => {
+    delete process.env.MLFLOW_EXPERIMENT_ID;
+    process.env.MLFLOW_EXPERIMENT_NAME = "/Shared/demo";
+    process.env.DBX_TOOLS_CONFIG_DOTENV = "false";
+    process.env.DBX_TOOLS_CONFIG_BUNDLE = "false";
+    process.env.DBX_TOOLS_CONFIG_APP = "false";
+    const { result, signals } = await expire(3, (client) => mlflowExperimentManagerUrl(client));
+    assert.equal(result, undefined);
+    assert.equal(signals.length, 3);
+    assert.ok(signals.every((signal) => signal.aborted));
+  });
+
+  it("reports the viewer link as unavailable", async () => {
+    process.env.MLFLOW_EXPERIMENT_ID = "123";
+    const { result } = await expire(1, (client) => mlflowExperimentViewerUrl(client));
+
+    assert.equal(result, undefined);
+  });
+
+  it("leaves the trace prefix unresolved and uncached", async () => {
+    process.env.MLFLOW_EXPERIMENT_ID = "123";
+    delete process.env.MLFLOW_UC_TRACE_PREFIX;
+    for (const key of originalUcSegments.keys()) delete process.env[key];
+    const { result } = await expire(1, (client) => mlflowUcTracePrefix(client));
+    assert.equal(result, undefined);
+
+    mock.restoreAll();
+    mock.method(globalThis, "fetch", async () =>
+      Response.json({
+        experiment: {
+          experiment_id: "123",
+          tags: { "mlflow.experiment.databricksTraceDestinationPath": "cat.schema.prefix" },
+        },
+      }),
+    );
+    assert.equal(await mlflowUcTracePrefix(workspaceClient()), "cat.schema.prefix");
+  });
+});
+
 function workspaceClient(): WorkspaceClientLike {
   return {
     getHost: async () => new URL("https://workspace.example.com"),

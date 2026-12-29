@@ -27,6 +27,7 @@
  */
 
 import { createRequire } from "node:module";
+import { aborted } from "node:util";
 import { ConfigurationError, ServiceContext } from "@databricks/appkit";
 import { MlflowClient } from "@databricks/appkit/beta";
 import {
@@ -100,6 +101,7 @@ let appMlflowTracePrefix: string | undefined;
 const pendingAppMlflowTraceInfo = new Set<Promise<void>>();
 const MAX_PENDING_TRACE_PROMOTIONS = 32;
 const TRACE_PROMOTION_TIMEOUT_MS = 5_000;
+const EXPERIMENT_LOOKUP_TIMEOUT_MS = 10_000;
 let invalidTraceDestinationReported = false;
 
 const NOISY_INSTRUMENTATION_SCOPES = new Set([
@@ -280,7 +282,7 @@ async function resolveUcTracePrefix(client: WorkspaceClient): Promise<string | u
   const fromEnv = configuredUcTracePrefix();
   if (fromEnv !== undefined) return fromEnv ?? undefined;
   if (loadedUcPrefix) return loadedUcPrefix.prefix;
-  const experiment = await fetchExperiment(client);
+  const experiment = await withLookupDeadline((signal) => fetchExperiment(client, signal));
   if (!experiment) return undefined;
   const location = experiment.trace_location?.uc_trace_location;
   const prefix =
@@ -717,11 +719,9 @@ export async function mlflowExperimentManagerUrl(
   client: WorkspaceClient,
   viewer: { userName?: string; userId?: string; workspaceUser?: boolean } = {},
 ): Promise<string | undefined> {
-  try {
-    return await resolveMlflowExperimentManagerUrl(client, viewer);
-  } catch {
-    return undefined;
-  }
+  return withLookupDeadline((signal) =>
+    resolveMlflowExperimentManagerUrl(client, viewer, signal),
+  ).catch(() => undefined);
 }
 
 /**
@@ -732,23 +732,39 @@ export async function mlflowExperimentManagerUrl(
 export async function mlflowExperimentViewerUrl(
   client: WorkspaceClient,
 ): Promise<string | undefined> {
-  try {
-    const experiment = await fetchExperiment(client);
+  return withLookupDeadline(async (signal) => {
+    const experiment = await fetchExperiment(client, signal);
     if (!experiment) return undefined;
     return workspaceObjectUrl(await client.getHost(), {
       kind: "experiment",
       id: experiment.experiment_id,
     });
-  } catch {
-    return undefined;
+  }).catch(() => undefined);
+}
+
+/**
+ * Run experiment lookups under one deadline, returning `undefined` when it
+ * expires. The race also covers `getHost()`, which takes no signal.
+ */
+async function withLookupDeadline<T>(
+  lookup: (signal: AbortSignal) => Promise<T>,
+): Promise<T | undefined> {
+  const signal = AbortSignal.timeout(EXPERIMENT_LOOKUP_TIMEOUT_MS);
+  const pending = lookup(signal);
+  try {
+    return await Promise.race([pending, aborted(signal, pending).then(() => undefined)]);
+  } catch (error) {
+    if (signal.aborted) return undefined;
+    throw error;
   }
 }
 
 async function resolveMlflowExperimentManagerUrl(
   client: WorkspaceClient,
   viewer: { userName?: string; userId?: string; workspaceUser?: boolean },
+  signal: AbortSignal,
 ): Promise<string | undefined> {
-  const experimentId = await resolveExperimentId(client);
+  const experimentId = await resolveExperimentId(client, signal);
   if (!experimentId) return undefined;
 
   const viewerUserName = viewer.userName?.trim();
@@ -762,11 +778,11 @@ async function resolveMlflowExperimentManagerUrl(
       : "/api/2.0/preview/scim/v2/Me";
 
   const [currentResponse, permissionsResponse] = await Promise.all([
-    databricksFetch(client, currentPrincipalPath, { method: "GET" }),
+    databricksFetch(client, currentPrincipalPath, { method: "GET", signal }),
     databricksFetch(
       client,
       `/api/2.0/permissions/experiments/${encodeURIComponent(experimentId)}`,
-      { method: "GET" },
+      { method: "GET", signal },
     ),
   ]);
   if (!permissionsResponse.ok) return undefined;
@@ -830,6 +846,7 @@ async function resolveMlflowExperimentManagerUrl(
 
 async function fetchExperiment(
   client: WorkspaceClient,
+  signal: AbortSignal,
 ): Promise<z.infer<typeof MlflowExperimentResponseSchema>["experiment"] | undefined> {
   const experiment = configuredMlflowExperiment();
   const path = experiment.id
@@ -840,16 +857,19 @@ async function fetchExperiment(
         )}`
       : undefined;
   if (!path) return undefined;
-  const response = await databricksFetch(client, path, { method: "GET" });
+  const response = await databricksFetch(client, path, { method: "GET", signal });
   if (!response.ok) return undefined;
   const parsed = MlflowExperimentResponseSchema.safeParse(await readResponseJson(response));
   return parsed.success ? parsed.data.experiment : undefined;
 }
 
-async function resolveExperimentId(client: WorkspaceClient): Promise<string | undefined> {
+async function resolveExperimentId(
+  client: WorkspaceClient,
+  signal: AbortSignal,
+): Promise<string | undefined> {
   const configured = configuredMlflowExperiment();
   if (configured.id) return configured.id;
-  return (await fetchExperiment(client))?.experiment_id;
+  return (await fetchExperiment(client, signal))?.experiment_id;
 }
 
 /** Parameters for {@link logFeedback}. */
