@@ -29,7 +29,15 @@ import {
 } from "@dbx-tools/databricks";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { invoke, selection, modelCatalog } from "@dbx-tools/model";
-import { log, parseRecord, poll, toError, trimToEmpty, trimToNull } from "@dbx-tools/shared-core";
+import {
+  log,
+  parseRecord,
+  poll,
+  toError,
+  trimToEmpty,
+  trimToNull,
+  untilAborted,
+} from "@dbx-tools/shared-core";
 import type {
   IndexInfo,
   SearchDocument,
@@ -779,7 +787,7 @@ export class SearchClient {
         );
         logger.info("endpoint-created", { endpoint });
         // The SDK waiter takes no abort signal, so stop waiting on cancellation.
-        if (options.wait) await untilAborted(waiter.wait(), options.signal);
+        if (options.wait) await untilAborted(() => waiter.wait(), options.signal);
       }
     });
   }
@@ -808,17 +816,6 @@ export class SearchClient {
       clearTimeout(timer);
     }
   }
-}
-
-/** Settle with `work`, or reject with the signal's reason as soon as `signal` aborts. */
-function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return work;
-  if (signal.aborted) return Promise.reject(signal.reason);
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
-  });
 }
 
 /** Client for the credential in AppKit's current scope. */

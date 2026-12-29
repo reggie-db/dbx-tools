@@ -7,6 +7,7 @@
 import type { WorkspaceClient } from "@databricks/appkit";
 import { resolveCaller } from "@dbx-tools/appkit";
 import { createCache, getOrSet } from "@dbx-tools/cache";
+import { untilAborted } from "@dbx-tools/shared-core";
 
 import {
   RecallMemoryInputSchema,
@@ -44,7 +45,7 @@ export class DatabricksMemoryRuntime {
       // Only a 403 or 404 means "no access". Other failures must not select the fallback.
       { throwErrors: true },
     );
-    return (await untilAborted(probe, signal)) ?? false;
+    return (await untilAborted(() => probe, signal)) ?? false;
   }
 
   async remember(
@@ -109,15 +110,4 @@ export class DatabricksMemoryRuntime {
       cacheKey: JSON.stringify([this.options.memoryStore, credentialId, actorId]),
     };
   }
-}
-
-/** Settle with `work`, or reject as soon as this caller's `signal` aborts. */
-function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return work;
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => reject(signal.reason);
-    if (signal.aborted) onAbort();
-    else signal.addEventListener("abort", onAbort, { once: true });
-    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
-  });
 }
