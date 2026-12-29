@@ -440,7 +440,8 @@ model instance or resolver that you supply manages its own credential.
   again.
 - Schedules, timers, and restart recovery carry no user credential, so they
   cannot continue a paused run.
-- Paused runs need Mastra storage to survive a page reload.
+- Paused runs need Mastra storage to survive a page reload or an app restart.
+  After a restart, the same user can still continue them.
 
 Apply the same check to your own Mastra tools with `withCaller`:
 
