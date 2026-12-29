@@ -1,10 +1,11 @@
 ---
 id: TASK-100
 title: OpenCode Auto fails with AI Decide 403 for missing ai-functions scope
-status: Backlog
-assignee: []
+status: Done
+assignee:
+  - '@opencode'
 created_date: '2026-12-13T23:24:38Z'
-updated_date: '2026-12-23T18:06:14Z'
+updated_date: '2026-12-29T00:58:29Z'
 labels:
   - backend
   - infrastructure
@@ -40,18 +41,24 @@ Scope of this request is backlog capture only, not implementation, credential ch
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 OpenCode Auto / AI Decide completes a minimal prompt through the native dbx-tools/Paseo launch path when the intended configured identity is authorized for AI Decide.
-- [ ] #2 The credential and profile boundary responsible for the missing ai-functions scope is identified and corrected using the existing auth owners, without silently changing identity or bypassing authorization.
-- [ ] #3 An unavailable required scope produces an actionable, redacted diagnostic that identifies the authorization requirement and retains upstream status and request ID; the request is not reported as successful.
-- [ ] #4 Deterministic regression coverage includes the missing-scope 403, authorized routing, and unchanged direct-model behavior; live validation records the actual selected profile and result without credentials.
+- [x] #1 OpenCode Auto / AI Decide completes a minimal prompt through the native dbx-tools/Paseo launch path when the intended configured identity is authorized for AI Decide.
+- [x] #2 The credential and profile boundary responsible for the missing ai-functions scope is identified and corrected using the existing auth owners, without silently changing identity or bypassing authorization.
+- [x] #3 An unavailable required scope produces an actionable, redacted diagnostic that identifies the authorization requirement and retains upstream status and request ID; the request is not reported as successful.
+- [x] #4 Deterministic regression coverage includes the missing-scope 403, authorized routing, and unchanged direct-model behavior; live validation records the actual selected profile and result without credentials.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Recognize missing ai-functions scope at the AI Decide response boundary, retain safe identifiers and test no profile rotation or direct-model regression.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -65,4 +72,12 @@ The observed scope failure is no longer reproduced with either updated credentia
 Operational note: User resolved the token scope by adding ai-functions to both explicit gateway profiles (E2-DOGFOOD-DBX-TOOLS-MODEL-GATEWAY and FEVM-REGGIE-PIERCE-AWS-MODEL-GATEWAY). AI Decide v2 authorizes and executes with both. Software acceptance criteria (actionable redacted diagnostics on missing scope, deterministic regression coverage) remain open.
 
 December 23, 2026 backlog review: found no handling or test for a missing ai-functions scope in the model or opencode-ai-decide packages. Next step: add the redacted diagnostic and regression test in criteria 3 and 4.
+
+a8380235f: missing-scope 403 now retains status, required ai-functions scope and request ID without repeating the response. README and tests cover the no-rotation policy. Combined routing/model rerun 274 passed, one skipped. Prior recorded native Auto/direct prompts and both explicitly authorized gateway profiles satisfy the live checks. The installed 0.11.101 Auto compaction and direct union probes also completed; the new diagnostic was exercised deterministically.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The configured gateway credentials were missing ai-functions. User authorization restored Auto; the model owner now explains scope failures without retrying another identity or echoing the response body.
+<!-- SECTION:FINAL_SUMMARY:END -->

@@ -1,10 +1,11 @@
 ---
 id: TASK-90.1
 title: Add shared launcher primitives and remove CLI-local duplicates
-status: Backlog
-assignee: []
+status: Done
+assignee:
+  - '@opencode'
 created_date: '2026-12-12T03:17:20Z'
-updated_date: '2026-12-23T18:06:15Z'
+updated_date: '2026-12-29T00:58:29Z'
 labels:
   - cli
   - refactor
@@ -32,18 +33,36 @@ Several small pieces of launcher policy are repeated across the CLI, which makes
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 One command registry drives both buildProgram and buildDocumentationProgram, so adding a command is a single edit and help order is identical in both
-- [ ] #2 One bin helper replaces the repeated runCliMain and buildProgram wrapper in the dbx-auth-proxy, dbx-genie, dbx-graphiti, dbx-lakebase-proxy, and dbx-model-gateway bins
-- [ ] #3 cli-args exposes the user-supplied values (flags and exact environment names) separately from defaults, and a helper derives the runtime option subset from a CLI schema, replacing the CLI_ONLY filters in auth-proxy and model-gateway
-- [ ] #4 listenClientUrl is owned by shared-core with tests, and the CLI-local copy is removed
-- [ ] #5 Foreground launchers wait for shutdown through the existing core termination helper or one shared function, with no hand-rolled signal promise left in the CLI
-- [ ] #6 Service definitions use one cli-service pattern and one helper for the id, name, bin, arguments, auth preflight, and menu fields, and auth-proxy, model-gateway, lakebase-proxy, and graphiti all use it
-- [ ] #7 Dead runCli exports and the unused workspaceRoot export are removed from the CLI and its generated barrels, with every in-repo caller updated
+- [x] #1 One command registry drives both buildProgram and buildDocumentationProgram, so adding a command is a single edit and help order is identical in both
+- [x] #2 One bin helper replaces the repeated runCliMain and buildProgram wrapper in the dbx-auth-proxy, dbx-genie, dbx-graphiti, dbx-lakebase-proxy, and dbx-model-gateway bins
+- [x] #3 cli-args exposes the user-supplied values (flags and exact environment names) separately from defaults, and a helper derives the runtime option subset from a CLI schema, replacing the CLI_ONLY filters in auth-proxy and model-gateway
+- [x] #4 listenClientUrl is owned by shared-core with tests, and the CLI-local copy is removed
+- [x] #5 Foreground launchers wait for shutdown through the existing core termination helper or one shared function, with no hand-rolled signal promise left in the CLI
+- [x] #6 Service definitions use one cli-service pattern and one helper for the id, name, bin, arguments, auth preflight, and menu fields, and auth-proxy, model-gateway, lakebase-proxy, and graphiti all use it
+- [x] #7 Dead runCli exports and the unused workspaceRoot export are removed from the CLI and its generated barrels, with every in-repo caller updated
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Reuse FORWARDED_COMMANDS, explicitArgs and buildServiceCommand, preserving both existing option placements. Share bin preparation, schema projection, listener URL formatting, service metadata and termination handling. Remove unused entrypoints, regenerate exports and compare help.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+6dde1322b: both programs enumerate FORWARDED_COMMANDS; five bins call runFeatureCli. cli-args owns explicitArgs and pickArgs, shared-core owns listenClientUrl, core waits for parent termination and cli-service defines all four Databricks services. Removed dead feature runCli/workspaceRoot exports and regenerated barrels. CLI help unchanged; core smoke 28 passed, gateway CLI smoke 6 passed. Live SIGINT and SIGTERM each exited 0 and released the port after async shutdown. Synthesis and compile passed.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Shared launcher primitives and service definitions replace duplicate CLI policy, preserving command help, option placement and clean shutdown.
+<!-- SECTION:FINAL_SUMMARY:END -->
