@@ -1,7 +1,7 @@
 import { Button, Separator } from "@databricks/appkit-ui/react";
 import { logout as logoutBrowser } from "@dbx-tools/shared-auth";
 import { defaultBrandContext, parseBrandContext, PACKAGE_VERSION } from "@dbx-tools/shared-core";
-import { BrandIcon, BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
+import { BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
 import {
   BrowserDebugCaptureButton,
   useAuthGateStatus,
@@ -17,6 +17,7 @@ import {
   ChatSettingsMenu,
   useChatPreferences,
 } from "./chat-preferences.tsx";
+import { ThemedBrandIcon, ThemeMenu } from "./theme.tsx";
 
 const Brand = lazy(() => import("@/pages/Brand"));
 const Bus = lazy(() => import("@/pages/Bus"));
@@ -293,7 +294,7 @@ const Nav = ({
   return (
     <nav className="demo-nav flex w-full items-center gap-2 px-2 py-2 sm:px-4 md:px-6">
       <Link to="/brand" className="mr-1 flex shrink-0 items-center gap-2 text-sm font-semibold">
-        <BrandIcon className="size-6" />
+        <ThemedBrandIcon className="size-6" />
         <span className="hidden sm:inline">{context.shortName}</span>
       </Link>
       <NavRouteStrip routes={routes} pathname={pathname} fontFamily={context.typography.sans} />
@@ -311,6 +312,7 @@ const Nav = ({
             <CircleHelpIcon className="size-4" />
           </Button>
         ) : null}
+        <ThemeMenu />
         <BrowserDebugCaptureButton
           appVersion={PACKAGE_VERSION}
           metadata={{ application: "dbx-tools-demo" }}
@@ -510,7 +512,7 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
       defaultOpen
       resizable={{ defaultSize: 480, minSize: 360, storageKey: storageKey("demo-assistant-size") }}
       title={directGenie ? "Genie" : "Workflow assistant"}
-      icon={<BrandIcon className="size-4" />}
+      icon={<ThemedBrandIcon className="size-4" />}
       launcher={{ label: "Open chat" }}
       historyLeadingActions={<ChatSettingsMenu />}
       chat={{

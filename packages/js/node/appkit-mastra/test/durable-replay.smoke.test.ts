@@ -231,6 +231,7 @@ describe("native durable Raw Events replay", () => {
     const replay = await response.text();
     assert.match(replay, /"type":"error"/);
     assert.match(replay, /"finishReason":"error"/);
+    assert.match(replay, /model rate limit was reached/);
     assert.doesNotMatch(replay, /Provider throttled|provider-request-17|private-token/);
   });
 

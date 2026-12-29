@@ -162,6 +162,7 @@
             "./test/data-grid.test.ts",
             "./test/export-menu.test.ts",
             "./test/external-link-dialog.test.ts",
+            "./test/failed-turn.test.ts",
             "./test/genie-client.test.ts",
             "./test/genie-image.test.ts",
             "./test/genie-launcher-icon.test.ts",
@@ -183,7 +184,8 @@
             "./test/thread-sessions.test.ts",
             "./test/thread-tabs.test.ts",
             "./test/tool-events.test.ts",
-            "./test/tool-pill.test.ts"
+            "./test/tool-pill.test.ts",
+            "./test/turn-failure.test.ts"
           ]
         }
       ]

@@ -10,6 +10,7 @@ import {
   toError,
   isRecord,
   sleep,
+  errorContext,
   ReauthSuspendPayloadSchema,
   ReauthResumeDataSchema,
 } from "@dbx-tools/shared-core";
@@ -21,6 +22,7 @@ import {
   TURN_REPLAY_PART_TYPE,
   type TurnReplayPartData,
   isStaleMastraResumeError,
+  RATE_LIMITED_TEXT,
   STALE_MASTRA_RESUME_STREAM_TEXT,
 } from "@dbx-tools/shared-mastra";
 import { handleChatStream, toAISdkStream } from "@mastra/ai-sdk";
@@ -781,5 +783,5 @@ function serializeChatStreamError(error: unknown): string {
   }
   logger.warn("chat stream failed", { error });
   if (process.env.NODE_ENV === "development") return developmentChatErrorText(error);
-  return RESPONSE_FAILED_TEXT;
+  return errorContext(error).statusCode === 429 ? RATE_LIMITED_TEXT : RESPONSE_FAILED_TEXT;
 }

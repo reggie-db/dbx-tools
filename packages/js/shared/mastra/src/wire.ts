@@ -49,6 +49,9 @@ import { GenieVisualizationModeSchema } from "./genie-visualization.ts";
 
 const CatalogPriceWireSchema = CatalogPriceSchema as unknown as z.ZodType<Price>;
 
+/** Safe text for a turn that failed because the model provider rate limited it. */
+export const RATE_LIMITED_TEXT = "The model rate limit was reached. Wait a minute, then retry.";
+
 /** Snapshot completeness supplied by the durable replay endpoint, not inferred from UI state. */
 export const TURN_REPLAY_PART_TYPE = "data-turn-replay" as const;
 

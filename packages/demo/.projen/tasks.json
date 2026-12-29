@@ -175,6 +175,7 @@
             "--isolate",
             "--timeout=0",
             "./client/src/__tests__/chat-preferences.test.ts",
+            "./client/src/__tests__/theme.test.ts",
             "./client/src/pages/brand-palette.test.ts",
             "./client/src/pages/smart-router-panes.test.ts"
           ]

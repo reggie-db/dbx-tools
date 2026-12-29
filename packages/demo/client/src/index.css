@@ -6,6 +6,18 @@
 @import "@dbx-tools/ui/search/styles.css";
 @import "tw-shimmer";
 
+/* Match AppKit's token precedence: a root theme class wins, otherwise follow the system. */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.light), :root:not(.light) *) {
+      @slot;
+    }
+  }
+}
+
 html,
 body,
 #root {

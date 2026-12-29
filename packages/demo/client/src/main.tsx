@@ -2,6 +2,7 @@ import { AuthGate } from "@dbx-tools/ui/auth/react";
 import { ErrorBoundary } from "@dbx-tools/ui/react";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { ThemeProvider } from "./theme.tsx";
 import "./index.css";
 
 const App = lazy(() => import("./App.tsx"));
@@ -22,12 +23,14 @@ const application = (
 // Other hosts retain the in-app gate for deployed and in-process tunnel traffic.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ErrorBoundary>
-      {externallyGatedLocalDemo ? (
-        application
-      ) : (
-        <AuthGate title="dbx-tools demo">{application}</AuthGate>
-      )}
-    </ErrorBoundary>
+    <ThemeProvider>
+      <ErrorBoundary>
+        {externallyGatedLocalDemo ? (
+          application
+        ) : (
+          <AuthGate title="dbx-tools demo">{application}</AuthGate>
+        )}
+      </ErrorBoundary>
+    </ThemeProvider>
   </StrictMode>,
 );

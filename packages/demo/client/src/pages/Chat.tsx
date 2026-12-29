@@ -1,10 +1,10 @@
 import { Button } from "@databricks/appkit-ui/react";
-import { BrandIcon } from "@dbx-tools/ui/branding/react";
 import { MastraAssistant } from "@dbx-tools/ui-mastra/react";
 import { useChatThreadQuery } from "@dbx-tools/ui-mastra/router";
 import { BoxIcon, RouteIcon, SearchIcon, ServerIcon, ShapesIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ChatSettingsMenu, useChatPreferences } from "@/chat-preferences";
+import { ThemedBrandIcon } from "@/theme";
 
 // Focused chat surface: streaming, tool-session pills, approvals, model
 // selection, history, threads, export, and direct Genie selection.
@@ -55,7 +55,7 @@ const Chat = () => {
       key={directGenie ? `genie:${genieVisualization}` : "agent"}
       mode="page"
       title={directGenie ? "Genie" : "Workflow assistant"}
-      icon={<BrandIcon className="size-4" />}
+      icon={<ThemedBrandIcon className="size-4" />}
       historyLeadingActions={<ChatSettingsMenu />}
       chat={{
         ...(directGenie

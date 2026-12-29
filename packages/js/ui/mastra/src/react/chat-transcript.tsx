@@ -38,6 +38,7 @@ import {
   type BrowserMessageTimestamps,
 } from "../support/browser-transcript.ts";
 import { isPendingReauthPart } from "../support/reauthorization.ts";
+import { turnFailureText } from "../support/turn-failure.ts";
 
 const BOTTOM_THRESHOLD_PX = 24;
 const TOP_LOAD_MORE_THRESHOLD_PX = 120;
@@ -338,12 +339,32 @@ export const ChatTranscript = ({
   const activeTurnHasActivity =
     activeAssistantIndex !== -1 && Boolean([...turnActivities.values()].at(-1)?.length);
   const showWaitingIndicator = isActiveChatStatus(status) && activeAssistantIndex === -1;
+  const lastMessage = messages.at(-1);
+  const savedFailure = lastMessage?.role === "assistant" ? turnFailureText(lastMessage) : undefined;
+  const failureText = isActiveChatStatus(status)
+    ? undefined
+    : status === "error"
+      ? error
+        ? errorMessage(error)
+        : "The assistant ran into an error. Please try again."
+      : savedFailure;
   const incompleteUser = [...messages].reverse().find((message) => message.role === "user");
   const incompleteModel = incompleteUser ? selectedModelActivity(incompleteUser) : undefined;
   const showIncompleteDiagnostics =
     !isActiveChatStatus(status) &&
     activeAssistantIndex === -1 &&
     Boolean(onExportFailedTurnRawEvents);
+  /** A response that a later user message followed keeps its own saved outcome. */
+  const activityStatus = (index: number) => {
+    const later = messages.slice(index);
+    if (!later.some((candidate) => candidate.role === "user")) {
+      if (isActiveChatStatus(status)) return "running" as const;
+      if (status === "error") return "error" as const;
+    }
+    const turnEnd = later.findIndex((candidate) => candidate.role === "user");
+    const response = later[(turnEnd === -1 ? later.length : turnEnd) - 1];
+    return response && turnFailureText(response) ? ("error" as const) : ("complete" as const);
+  };
   const recoveryActions = (
     <>
       {regenerate && (
@@ -525,15 +546,7 @@ export const ChatTranscript = ({
                             timestamps={turnTimestamps.get(message.id)}
                             presentation={activityPresentation}
                             expandReasoning={expandReasoning}
-                            status={
-                              messages.slice(index).some((candidate) => candidate.role === "user")
-                                ? "complete"
-                                : status === "error"
-                                  ? "error"
-                                  : isActiveChatStatus(status)
-                                    ? "running"
-                                    : "complete"
-                            }
+                            status={activityStatus(index)}
                           />
                         ) : null
                       }
@@ -588,20 +601,16 @@ export const ChatTranscript = ({
                   <span className="sr-only">Response in progress</span>
                 </div>
               )}
-              {status === "error" && (
+              {failureText !== undefined && (
                 <div className="flex flex-col items-start gap-2">
                   <Alert variant="destructive">
                     <TriangleAlertIcon className="size-4" />
                     <AlertTitle>Something went wrong</AlertTitle>
-                    <AlertDescription>
-                      {error
-                        ? errorMessage(error)
-                        : "The assistant ran into an error. Please try again."}
-                    </AlertDescription>
+                    <AlertDescription>{failureText}</AlertDescription>
                   </Alert>
                 </div>
               )}
-              {((status === "error" && activeAssistantIndex === -1) ||
+              {((failureText !== undefined && activeAssistantIndex === -1) ||
                 showIncompleteDiagnostics) && (
                 <div className="flex min-h-7 min-w-0 items-center gap-1">
                   {incompleteModel &&

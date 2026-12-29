@@ -17,6 +17,8 @@ header, without a Close action. Launcher-opened assistants use the same compact
 chat header and body, but remain dismissible. On narrow screens, replace the
 assistant logo with its conversation-drawer toggle instead of adding another
 toolbar row. Keep this composition in the shared chat layout.
+The header shows the selected conversation's title; the `title` prop names the
+assistant and is the header text only until the conversation has one.
 
 ## Agent events, activity, and approvals
 
@@ -41,6 +43,9 @@ typed previews and subtle Request/Response tabs only for two meaningful payloads
 Keep final model/metric and action footers hidden while a turn is submitted,
 streaming or finishing, including earlier assistant segments in that turn.
 Show only a necessary response-in-progress indicator until the turn settles.
+A failed turn stays marked as failed, including after reload: read Mastra's
+saved `error` message part, mark its Activity as failed and keep Retry on the
+latest turn. Never render the saved provider error itself.
 Approval cards show one compact title row with a spinner while their description
 loads and hide decision controls until ready. Once ready, keep the short approval
 title separate from the softer description below it; raw request details remain

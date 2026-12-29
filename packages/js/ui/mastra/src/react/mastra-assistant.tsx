@@ -79,6 +79,7 @@ export interface MastraAssistantProps<TValues extends Record<string, unknown>> e
   resizable?: boolean | MastraAssistantResizeOptions;
   mobileBreakpoint?: number;
   launcher?: false | MastraAssistantLauncherOptions;
+  /** Names the assistant; the header shows the selected conversation's title once it has one. */
   title?: ReactNode;
   description?: ReactNode;
   /** Header icon, or `false` for a compact title-and-actions header. */
@@ -472,6 +473,10 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
     </IconTooltipButton>
   ) : null;
 
+  const conversationTitle = chatView.threads
+    ?.find((thread) => thread.id === chatView.activeThreadId)
+    ?.title?.trim();
+
   const headerActions =
     chatView.threads && chatView.onSelectThread ? (
       <ThreadActions
@@ -551,7 +556,7 @@ export function MastraAssistant<TValues extends Record<string, unknown> = Record
                           data-slot="aui_assistant-title"
                           className="truncate text-sm font-semibold"
                         >
-                          {title}
+                          {conversationTitle || title}
                         </div>
                         {description ? (
                           <div

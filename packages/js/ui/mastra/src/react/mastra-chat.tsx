@@ -55,6 +55,7 @@ import {
   type MastraStreamResponse,
 } from "../support/mastra-client.ts";
 import { messageTextFromParts } from "../support/message-text.ts";
+import { withTurnFailure } from "../support/turn-failure.ts";
 import {
   defaultReasoningEffort,
   modelStorageKey,
@@ -959,6 +960,15 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
         logger.error("stream error", {
           error: toError(caught),
         });
+        const messages = getSession(threadId).messages;
+        if (messages.some((message) => message.id === assistantId)) {
+          writeMessages(
+            threadId,
+            messages.map((message) =>
+              message.id === assistantId ? withTurnFailure(message, toError(caught)) : message,
+            ),
+          );
+        }
         updateSession(threadId, (session) => ({
           ...session,
           error: toError(caught),
@@ -1575,9 +1585,17 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
         };
       });
     }
+    // A streamed response keeps a browser id, so delete by the ids memory saved.
     void mastraClient
-      .deleteMessages(activeThreadId, [lastUser.id, ...(lastAssistant ? [lastAssistant.id] : [])], {
-        agentId,
+      .history({ agentId, threadId: activeThreadId })
+      .then((response) => {
+        const saved = toChronologicalUiMessages(response);
+        const turnStart = saved.findIndex((message) => message.id === lastUser.id);
+        const ids =
+          turnStart === -1
+            ? [lastUser.id, ...(lastAssistant ? [lastAssistant.id] : [])]
+            : saved.slice(turnStart).map((message) => message.id);
+        return mastraClient.deleteMessages(activeThreadId, ids, { agentId });
       })
       .then(() => {
         writeMessages(threadId, trimmed);

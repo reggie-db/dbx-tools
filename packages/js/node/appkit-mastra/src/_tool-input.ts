@@ -9,6 +9,7 @@
  * @module
  */
 
+import { RATE_LIMITED_TEXT } from "@dbx-tools/shared-mastra";
 import type { handleChatStream } from "@mastra/ai-sdk";
 
 import { RESPONSE_FAILED_TEXT, TOOL_FAILED_TEXT } from "./_chat-errors.ts";
@@ -34,7 +35,10 @@ export function buildToolInputTransform(): TransformStream<ChatStreamChunk, Chat
   return new TransformStream({
     transform(chunk, controller) {
       // The native serializer cannot tell a failed tool from a failed turn.
-      if (chunk.type === "tool-output-error" && chunk.errorText === RESPONSE_FAILED_TEXT) {
+      if (
+        chunk.type === "tool-output-error" &&
+        (chunk.errorText === RESPONSE_FAILED_TEXT || chunk.errorText === RATE_LIMITED_TEXT)
+      ) {
         chunk = { ...chunk, errorText: TOOL_FAILED_TEXT };
       }
       if (chunk.type === "tool-input-start") {

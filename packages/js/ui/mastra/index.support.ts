@@ -20,6 +20,7 @@ export * as threadPersistence from "./src/support/thread-persistence.ts";
 export * as threadSessions from "./src/support/thread-sessions.ts";
 export * as threadTabs from "./src/support/thread-tabs.ts";
 export * as toolEvents from "./src/support/tool-events.ts";
+export * as turnFailure from "./src/support/turn-failure.ts";
 export { activeRunsForThread, activeRunStorageKey, readStoredActiveRuns, storeActiveRun, removeStoredActiveRun } from "./src/support/active-runs.ts";
 export type { StoredActiveRun } from "./src/support/active-runs.ts";
 export { browserTranscriptStorageKey, readStoredBrowserTranscript, readBrowserMessageTimestamps, withBrowserMessageTimestamps, storeBrowserTranscript } from "./src/support/browser-transcript.ts";
@@ -48,3 +49,4 @@ export { DEFAULT_THREAD_SESSION_KEY, createThreadSession, isSessionRunning, last
 export type { SessionQueuedSteer, SessionRun, ConversationHistorySource, ThreadSession } from "./src/support/thread-sessions.ts";
 export { threadTabsStorageKey, readStoredThreadTabs, storeThreadTabs, syncThreadTabs, closeThreadTab, closeThreadTabsToSide, nextActiveThreadTab } from "./src/support/thread-tabs.ts";
 export { toolEventsFromParts, mergeToolEvents } from "./src/support/tool-events.ts";
+export { turnFailureText, withTurnFailure } from "./src/support/turn-failure.ts";
