@@ -1043,8 +1043,9 @@ const hasExpandableDetails = (event: ToolEvent): boolean => {
       !isRecord(event.input) ||
       !askGenieQuestion(event) ||
       Object.keys(event.input).some((key) => key !== "question")
-    )
+    ) {
       return true;
+    }
   }
   if (event.output !== undefined) return true;
   // Other progress records already have their own entries under Events.

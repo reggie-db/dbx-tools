@@ -219,9 +219,10 @@ session checked by `AuthGate`, the AppKit plugin config, or the standalone
 proxy's `Server-Timing` marker. Its `storageKey` scopes keys by signed-in email
 and returns `undefined` while a gated identity is unknown. Ungated hosts keep
 the original keys, including platform requests where status reports `enabled: false`.
-Without a plugin or enclosing `AuthGate`, detection requires the navigation
-response to expose the marker. A cached or service-worker response that omits
-it is indistinguishable from an ungated page.
+Without a plugin or enclosing `AuthGate`, detection depends on the marker being
+on the page response. It survives the browser cache and a service worker that
+returns the original response. If a service worker builds a new response without
+that header, the page is treated as ungated and uses the original keys.
 
 These components consume the browser-safe `@dbx-tools/shared-auth` contracts and
 the routes provided by `@dbx-tools/auth-gate`. Set `passkeyNamePrefix` on either

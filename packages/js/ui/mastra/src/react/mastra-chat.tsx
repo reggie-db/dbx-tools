@@ -922,8 +922,9 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
         refreshThreadsSoon();
         if (getSession(sessionThreadId).runToken === token) {
           const completedRunId = runIdRef.current;
-          if (activeRunsKey && completedRunId)
+          if (activeRunsKey && completedRunId) {
             await removeStoredActiveRun(activeRunsKey, completedRunId);
+          }
           // Turn finished on its own: start the oldest queued steer, if any.
           drainQueueRef.current(sessionThreadId);
         }

@@ -203,8 +203,9 @@ export function useStoredState<T>(
     (next) => {
       setValue((current) => {
         const resolved = typeof next === "function" ? (next as (value: T) => T)(current) : next;
-        if (key !== undefined)
+        if (key !== undefined) {
           writeStoredItem(key, serializeRef.current?.(resolved) ?? String(resolved), storage);
+        }
         return resolved;
       });
     },
