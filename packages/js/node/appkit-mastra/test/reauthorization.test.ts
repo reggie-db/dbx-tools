@@ -58,11 +58,12 @@ for (const durable of [false, true]) {
         resumeSchema: ReauthResumeDataSchema,
         execute: async (_, context) => {
           assert.equal(getCallerContext(), undefined);
-          if (context?.agent?.resumeData)
+          if (context?.agent?.resumeData) {
             assert.deepEqual(context.agent.suspendPayload, {
               reason: "reauth-required",
               trigger: "expiring",
             });
+          }
           return withCaller(
             context,
             { tool: id, policy: "obo-required", budgetMs, now },
@@ -81,13 +82,14 @@ for (const durable of [false, true]) {
           start(controller) {
             controller.enqueue({ type: "stream-start", warnings: [] });
             if (first) {
-              for (const toolName of ["short", "long"])
+              for (const toolName of ["short", "long"]) {
                 controller.enqueue({
                   type: "tool-call",
                   toolName,
                   toolCallId: toolName,
                   input: "{}",
                 });
+              }
             }
             controller.enqueue({
               type: "finish",
@@ -165,8 +167,9 @@ it("calls the model with the resuming request's credential", async () => {
   const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
   const modelCalls: { token: string | null; model: string }[] = [];
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async (input, init) => {
-    const call = new Request(input as RequestInfo, init);
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const call =
+      input instanceof Request ? new Request(input, init) : new Request(String(input), init);
     if (!call.url.startsWith(host)) return originalFetch(input, init);
     if (call.method !== "POST" || !call.url.includes("/serving-endpoints")) {
       return Response.json({ endpoints: [{ name: MODEL, task: "llm/v1/chat" }] });
@@ -200,11 +203,15 @@ it("calls the model with the resuming request's credential", async () => {
   const signedIn = (token: string, lifetime: number) => {
     const { requestContext } = request("alice", lifetime);
     const user = requestContext.get(MASTRA_USER_KEY) as CallerUser;
-    user.executionContext.client = {
+    const client = {
       getHost: async () => host,
       authenticate: async (headers: Headers) => headers.set("authorization", `Bearer ${token}`),
       modelServing: {},
     } as unknown as WorkspaceClient;
+    requestContext.set(MASTRA_USER_KEY, {
+      ...user,
+      executionContext: { ...user.executionContext, client },
+    });
     return requestContext;
   };
   try {

@@ -594,12 +594,14 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
             const call = runs
               .find((run) => run.runId === params.runId)
               ?.toolCalls.find((candidate) => candidate.toolCallId === params.toolCallId);
-            if (!call) resumes[0] = "settled";
-            else if (
+            if (!call) {
+              resumes[0] = "settled";
+            } else if (
               call.requiresApproval ||
               !ReauthSuspendPayloadSchema.safeParse(call.suspendPayload).success
-            )
+            ) {
               resumes[0] = "denied";
+            }
           }
         }
         if (resumes.includes("denied")) {

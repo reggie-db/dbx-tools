@@ -1154,7 +1154,10 @@ describe("databricksWorkspace skill source identity", () => {
       requestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
       requestContext.set(MASTRA_USER_KEY, {
         id: "user-1",
-        executionContext: { client: appkitClient },
+        executionContext: {
+          client: appkitClient,
+          principal: { type: "user", userId: "user-1" },
+        },
       });
       const filesystem = await workspace.resolveFilesystem({ requestContext });
       assert.ok(filesystem);
@@ -1201,7 +1204,7 @@ describe("databricksWorkspace skill source identity", () => {
       nextRequestContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
       nextRequestContext.set(MASTRA_USER_KEY, {
         id: "user-1",
-        executionContext: { client: appkitClient },
+        executionContext: { client: appkitClient, principal: { type: "user", userId: "user-1" } },
       });
       assert.equal(
         await workspace.resolveFilesystem({ requestContext: nextRequestContext }),
@@ -1258,7 +1261,7 @@ describe("databricksWorkspace skill source identity", () => {
       filteredContext.set(MASTRA_USER_EMAIL_KEY, "user@example.com");
       filteredContext.set(MASTRA_USER_KEY, {
         id: "user-2",
-        executionContext: { client: appkitClient },
+        executionContext: { client: appkitClient, principal: { type: "user", userId: "user-1" } },
       });
       const filteredFilesystem = await filteredWorkspace.resolveFilesystem({
         requestContext: filteredContext,

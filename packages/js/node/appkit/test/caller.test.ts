@@ -147,11 +147,13 @@ describe("resolveCaller", () => {
   });
 
   it("keeps expiry out of anything serialized", async () => {
-    const context = callerContext("alice");
     const token = `h.${Buffer.from(JSON.stringify({ exp: NOW / 1_000 + 90 })).toString("base64url")}.s`;
-    context.client = {
-      authenticate: async (headers: Headers) => headers.set("authorization", `Bearer ${token}`),
-    } as unknown as WorkspaceClient;
+    const context: CallerContext = {
+      ...callerContext("alice"),
+      client: {
+        authenticate: async (headers: Headers) => headers.set("authorization", `Bearer ${token}`),
+      } as unknown as WorkspaceClient,
+    };
     const expiry = await credentialExpiry(context, NOW);
     assert.equal(expiry?.covers(89_000, NOW), true);
     assert.equal(expiry?.covers(90_000, NOW), false);
