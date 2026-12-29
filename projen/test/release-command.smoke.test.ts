@@ -623,7 +623,7 @@ describe("direct release tags", () => {
             releaseNotes: false,
             validationTasks: ["validate"],
           }),
-        /bun failed \(exit 1\)/,
+        /bun(?:\.exe)? failed \(exit 1\)/,
       );
 
       assert.equal(git(root, "rev-parse", "HEAD^"), head);

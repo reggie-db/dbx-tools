@@ -190,9 +190,7 @@ export class BunLockfile extends Component {
       execArgs: [...BUN_LOCKFILE_COMMAND],
       receiveArgs: true,
     });
-    project.package.installTask.reset("bun install");
     project.package.installTask.spawn(this.task);
-    project.package.installCiTask.reset(project.package.installCommand);
     project.package.setScript("postinstall", BUN_LOCKFILE_COMMAND.join(" "));
     project.gitignore.include(`/${BUN_LOCKFILE}`);
     project.annotateGenerated(`/${BUN_LOCKFILE}`);

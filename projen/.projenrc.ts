@@ -8,9 +8,8 @@
  * root lists `projen` via `extraWorkspaceMembers`, since this project synthesizes
  * ITSELF and is not a root subproject).
  *
- * The engine imports three `@dbx-tools/*` utility packages at runtime
- * (`shared-core`, `node-core`, `node-path`). As workspace siblings they are
- * declared `workspace:*` and bun links them from local source.
+ * The `@dbx-tools/*` packages the engine imports are workspace siblings, declared
+ * `workspace:*` so bun links them from local source.
  */
 import { fileURLToPath } from "node:url";
 import { DependencyType, javascript, typescript } from "projen";
@@ -18,6 +17,7 @@ import { NodePackageManager } from "projen/lib/javascript";
 import { BUN_LOCKFILE_BIN } from "./src/bun-lockfile.ts";
 import { BUN_VERSION } from "./src/bun-workflow.ts";
 import { PROJEN_VERSION } from "./src/projen-version.ts";
+import { BUN_CORRECTNESS_ARGS } from "./src/workspace-validation.ts";
 import { readWorkspaceVersion } from "./src/workspace-version.ts";
 
 const PACKAGE_VERSION = readWorkspaceVersion(fileURLToPath(new URL("..", import.meta.url)));
@@ -139,5 +139,5 @@ projenrc.tsconfig.removeInclude("**/*.ts");
 project.defaultTask?.reset("bun .projenrc.ts");
 project.tasks.tryFind("install:ci")?.reset("bun install");
 project.testTask.env("NODE_ENV", "test");
-project.testTask.exec("bun test test");
+project.testTask.exec(`bun test ${BUN_CORRECTNESS_ARGS.join(" ")} test`);
 project.synth();

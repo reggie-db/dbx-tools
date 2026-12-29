@@ -22,6 +22,7 @@ import {
 import { type IConstruct } from "constructs";
 import {
   Component,
+  Dependencies,
   LogLevel,
   Project,
   TaskShell,
@@ -272,15 +273,9 @@ export function addExports(pkg: javascript.NodeProject, exports: Record<string, 
   });
 }
 
-function dependencyName(spec: string): string {
-  if (!spec.startsWith("@")) return spec.split("@", 1)[0]!;
-  const versionSeparator = spec.indexOf("@", spec.indexOf("/") + 1);
-  return versionSeparator < 0 ? spec : spec.slice(0, versionSeparator);
-}
-
 /** Add an optional peer and make it available while developing the package. */
 export function addOptionalPeer(pkg: javascript.NodeProject, spec: string): void {
-  const name = dependencyName(spec);
+  const { name } = Dependencies.parseDependency(spec);
   pkg.addPeerDeps(spec);
   pkg.package.addPeerDependencyMeta(name, { optional: true });
   pkg.addDevDeps(spec);
@@ -1150,6 +1145,8 @@ class WorkspaceValidationTasks extends Component {
     }
     const project = this.project as DBXToolsNodeProject | DBXToolsTypeScriptProject;
     if (project.subprojects.length === 0 && project.extraWorkspaceMembers.length === 0) {
+      // Nothing to aggregate, so keep Projen's native build steps.
+      this.buildAll.addSteps(...project.buildTask.steps);
       return;
     }
     const root = resolve(project.outdir);

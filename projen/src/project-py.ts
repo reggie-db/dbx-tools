@@ -701,7 +701,7 @@ export class DBXToolsPythonWorkspace extends Component {
         name: "Build Python distributions",
         env: { RELEASE_VERSION: "${{ steps.release.outputs.release_version }}" },
         run: [
-          'bun node_modules/@dbx-tools/projen/tasks/publish-python.ts "$RELEASE_VERSION"',
+          `${taskCommand("publish-python.ts").join(" ")} "$RELEASE_VERSION"`,
           `--root ${JSON.stringify(this.repository.root)}`,
           allPublications
             .map((publication) => `--package ${JSON.stringify(publication.directory)}`)

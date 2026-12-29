@@ -11,6 +11,7 @@ const FORMAT_PATHS = [
   '"packages/**/{src,test,bin,client,server,shared}/**/*.{ts,tsx,js,mjs,cjs,json,css,html}"',
   '"packages/**/package.json"',
   '"scripts/**/*.{ts,js,mjs,json}"',
+  '"test/**/*.{ts,tsx}"',
   '"branding/**/*.{js,mjs,json,yaml,yml}"',
   '"docs/scripts/**/*.{js,mjs,json}"',
   '"docs/*.json"',
@@ -94,9 +95,9 @@ export function configureLint(root: projectJs.DBXToolsNodeProject): void {
   eslint.eslintTask.env("NODE_OPTIONS", "--max-old-space-size=8192");
   eslint.addLintPattern(".projenrc.ts");
   eslint.addLintPattern("projenrc");
-  // The native Projen task owns the ESLint flags and file patterns. Execute
-  // those same flags against bounded workspace groups so TypeScript's project
-  // service does not retain every package program in one Node heap.
+  // The native Projen task owns the ESLint flags and file patterns. Run those
+  // flags once per workspace so TypeScript's project service does not retain
+  // every package program in one Node heap.
   const nativeArgs = eslint.eslintTask.steps[0]?.execArgs;
   if (!nativeArgs) throw new Error("Projen ESLint task has no executable arguments.");
   const patterns = eslint.lintPatterns.flatMap((pattern) =>
@@ -108,10 +109,8 @@ export function configureLint(root: projectJs.DBXToolsNodeProject): void {
   );
   const commonArgs = nativeArgs.slice(0, -eslint.lintPatterns.length);
   eslint.eslintTask.reset();
-  for (let start = 0; start < patterns.length; start += 1) {
-    eslint.eslintTask.execArgs([...commonArgs, ...patterns.slice(start, start + 1)], {
-      receiveArgs: true,
-    });
+  for (const pattern of patterns) {
+    eslint.eslintTask.execArgs([...commonArgs, pattern], { receiveArgs: true });
   }
 
   const formatCommand = `prettier ${FORMAT_PATHS.join(" ")}`;

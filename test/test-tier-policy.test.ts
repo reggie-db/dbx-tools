@@ -70,10 +70,7 @@ it("keeps smoke suites out of routine validation while preserving explicit all-t
     manifest.tasks?.["py:test"]?.steps?.at(-1)?.exec,
     'uv run --no-sync pytest -m "not smoke"',
   );
-  assert.equal(
-    manifest.tasks?.py?.steps?.at(-1)?.exec,
-    'uv run --no-sync pytest -m "not smoke"',
-  );
+  assert.equal(manifest.tasks?.py?.steps?.at(-1)?.exec, 'uv run --no-sync pytest -m "not smoke"');
   assert.equal(
     manifest.tasks?.["py:test:smoke"]?.steps?.[0]?.exec,
     'uv run --no-sync pytest -m "smoke"',

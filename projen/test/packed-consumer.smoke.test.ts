@@ -100,7 +100,7 @@ it("runs a packed engine through an isolated consumer lifecycle", () => {
   mkdirSync(join(consumer, "modules/example/src"), { recursive: true });
   mkdirSync(join(consumer, "fixtures"), { recursive: true });
   mkdirSync(unrelatedCwd, { recursive: true });
-  const environment = {
+  const environment: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: [join(workspaceRoot, "node_modules/.bin"), process.env.PATH]
       .filter(Boolean)

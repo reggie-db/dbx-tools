@@ -114,10 +114,6 @@ detect_tools() {
   working_command "$NODE_COMMAND" || NODE_COMMAND=""
   working_command "$NPM_COMMAND" || NPM_COMMAND=""
   working_command "$PNPM_COMMAND" || PNPM_COMMAND=""
-
-  working_command "$BUN_COMMAND" || BUN_COMMAND=""
-  working_command "$NODE_COMMAND" || NODE_COMMAND=""
-  working_command "$NPM_COMMAND" || NPM_COMMAND=""
 }
 
 install_node() {

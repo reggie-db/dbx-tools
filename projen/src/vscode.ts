@@ -34,7 +34,7 @@ export function configureVsCode(scope: javascript.NodeProject): void {
     },
     "search.exclude": {
       "**/.prettierrc.json": true,
-      "**/eslintrc.json": true,
+      "**/.eslintrc.json": true,
       "docs/**/archived/**": true,
     },
   });

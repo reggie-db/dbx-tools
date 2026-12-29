@@ -14,10 +14,9 @@ const ENGINE_PKG = "@dbx-tools/projen";
 /**
  * Absolute path to the projen engine package root.
  *
- * Walks up from this module with shared-core's {@link project.root} (the nearest
- * package bounded by the enclosing npm/git root), so it resolves both in-repo and
- * when installed as a dependency. Memoized with shared-core's
- * {@link functionUtils.memoize}, which caches only a successful result - a
+ * Walks up from this module with `@dbx-tools/core`'s `root` (the nearest package
+ * bounded by the enclosing npm/git root), so it resolves both in-repo and when
+ * installed as a dependency. `memoize` caches only a successful result, so a
  * throw is retried on the next call.
  */
 export const resolvePkgRoot = memoize((): string => {

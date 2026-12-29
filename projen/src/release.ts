@@ -1,9 +1,8 @@
 /**
  * Unified annotated-tag release workflow generation.
  *
- * Projen's native `Release` owns a different lifecycle: it calculates versions
- * from commits, generates changelogs and GitHub Releases, and publishes Publib's
- * ecosystem-specific artifact tree from branch workflows. This repository
+ * Projen supports tag triggers, but its Release still runs a version bump and
+ * Publisher uses Publib's ecosystem-specific artifact layout. This repository
  * instead creates one reviewed `VERSION` commit and annotated `v*` tag locally,
  * requires that tag to equal `origin/main`, omits GitHub Releases, and builds
  * npm, Python, and documentation artifacts once before isolated publication
@@ -287,7 +286,7 @@ function releaseValidationJob(
           /*bash*/`
           case "$RELEASE_TAG" in ${tagPrefix}*) ;; *) exit 1 ;; esac
           RELEASE_VERSION="\${RELEASE_TAG#${tagPrefix}}"
-          bun node_modules/@dbx-tools/projen/tasks/release-version.ts --version "$RELEASE_VERSION"
+          ${taskCommand("release-version.ts").join(" ")} --version "$RELEASE_VERSION"
           git fetch --force origin "+refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
           git fetch --force origin "+refs/heads/${releaseBranch}:refs/remotes/origin/${releaseBranch}"
           test "$(git cat-file -t "$RELEASE_TAG")" = "tag"
@@ -298,7 +297,7 @@ function releaseValidationJob(
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "expected_sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
           echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
-          bun node_modules/@dbx-tools/projen/tasks/release-options.ts --tag "$RELEASE_TAG" --output "$GITHUB_OUTPUT"
+          ${taskCommand("release-options.ts").join(" ")} --tag "$RELEASE_TAG" --output "$GITHUB_OUTPUT"
         `
           // ============================================================================
         ),
@@ -366,8 +365,8 @@ function npmBuildSteps(): JobStep[] {
       env: { RELEASE_VERSION: "${{ steps.release.outputs.release_version }}" },
       run: [
         "bun run compile",
-        'bun node_modules/@dbx-tools/projen/tasks/publish.ts "$RELEASE_VERSION" --skip-compile --output .release/npm',
-        "bun build node_modules/@dbx-tools/projen/tasks/publish-npm.ts --target=bun --outfile=.release/npm/publish-npm.mjs",
+        `${taskCommand("publish.ts").join(" ")} "$RELEASE_VERSION" --skip-compile --output .release/npm`,
+        `bun build ${taskCommand("publish-npm.ts")[1]} --target=bun --outfile=.release/npm/publish-npm.mjs`,
       ].join("\n"),
     },
     {
@@ -416,11 +415,6 @@ function nodePublishJob(): Job {
       },
     ],
   };
-}
-
-function addDocsJobs(workflow: GithubWorkflow): void {
-  workflow.addJob(DOCS_JOB, docsDeployJob([DOCS_BUILD_JOB]));
-  refreshReleaseOrdering(workflow);
 }
 
 function addManualDocsWorkflow(
@@ -541,7 +535,7 @@ export class DBXToolsRelease extends Component {
           setupSteps: options.setupSteps,
         }),
       );
-      addDocsJobs(workflow);
+      workflow.addJob(DOCS_JOB, docsDeployJob([DOCS_BUILD_JOB]));
       if (options.docs.manualDeploy) {
         addManualDocsWorkflow(project, releaseBranch, options.docs, options.setupSteps ?? []);
       }

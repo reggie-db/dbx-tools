@@ -9,6 +9,7 @@ import { Component, type Task, TextFile, javascript, typescript } from "projen";
 import { BunBuildFile, BunfigFile } from "./bun-app.ts";
 import { BUN_VERSION } from "./bun-workflow.ts";
 import { headerLines } from "./generated.ts";
+import { taskCommand } from "./project-js.ts";
 import { tsBuildInfoFile } from "./tsconfig.ts";
 
 /** AppKit workspace discovery and validation mode. */
@@ -61,12 +62,7 @@ export class AppKitWorkspace extends Component {
     typegen.cwd = this.applicationDirectory;
     this.deployTask = project.addTask("appkit:deploy", {
       description: "Deploy the AppKit application from an npm-compatible source snapshot",
-      execArgs: [
-        "bun",
-        "node_modules/@dbx-tools/projen/tasks/appkit-deploy.ts",
-        "--directory",
-        this.applicationDirectory,
-      ],
+      execArgs: taskCommand("appkit-deploy.ts", "--directory", this.applicationDirectory),
       receiveArgs: true,
     });
   }

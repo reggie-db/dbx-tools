@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
+import type { TasksManifest } from "projen";
 
 import {
   DBXToolsNodeProject,
@@ -41,6 +42,28 @@ describe("srcFolderExports", () => {
         "./react": "./index.react.ts",
         "./styles.css": "./src/styles.css",
       },
+    );
+  });
+});
+
+describe("standalone root", () => {
+  it("keeps a working build lifecycle without workspace members", () => {
+    process.env.PROJEN_DISABLE_POST = "1";
+    const directory = mkdtempSync(join(tmpdir(), "dbx-tools-standalone-build-"));
+    temporaryDirectories.push(directory);
+    const project = new DBXToolsTypeScriptProject({
+      name: "standalone",
+      outdir: directory,
+      defaultTagMixins: false,
+      releaseMode: "disabled",
+    });
+    project.synth();
+    const { tasks } = JSON.parse(
+      readFileSync(join(directory, ".projen/tasks.json"), "utf8"),
+    ) as TasksManifest;
+    assert.deepEqual(
+      tasks?.build?.steps?.map((step) => step.spawn),
+      ["default", "pre-compile", "compile", "post-compile", "test", "package"],
     );
   });
 });

@@ -1464,7 +1464,7 @@
       "name": "format",
       "steps": [
         {
-          "exec": "prettier .projenrc.ts \"projenrc/**/*.ts\" \"projen/{src,tasks,test}/**/*.ts\" \"packages/**/{src,test,bin,client,server,shared}/**/*.{ts,tsx,js,mjs,cjs,json,css,html}\" \"packages/**/package.json\" \"scripts/**/*.{ts,js,mjs,json}\" \"branding/**/*.{js,mjs,json,yaml,yml}\" \"docs/scripts/**/*.{js,mjs,json}\" \"docs/*.json\" package.json --write",
+          "exec": "prettier .projenrc.ts \"projenrc/**/*.ts\" \"projen/{src,tasks,test}/**/*.ts\" \"packages/**/{src,test,bin,client,server,shared}/**/*.{ts,tsx,js,mjs,cjs,json,css,html}\" \"packages/**/package.json\" \"scripts/**/*.{ts,js,mjs,json}\" \"test/**/*.{ts,tsx}\" \"branding/**/*.{js,mjs,json,yaml,yml}\" \"docs/scripts/**/*.{js,mjs,json}\" \"docs/*.json\" package.json --write",
           "receiveArgs": true
         }
       ]
@@ -1474,7 +1474,7 @@
       "description": "Check formatting across repository source roots",
       "steps": [
         {
-          "exec": "prettier .projenrc.ts \"projenrc/**/*.ts\" \"projen/{src,tasks,test}/**/*.ts\" \"packages/**/{src,test,bin,client,server,shared}/**/*.{ts,tsx,js,mjs,cjs,json,css,html}\" \"packages/**/package.json\" \"scripts/**/*.{ts,js,mjs,json}\" \"branding/**/*.{js,mjs,json,yaml,yml}\" \"docs/scripts/**/*.{js,mjs,json}\" \"docs/*.json\" package.json --check",
+          "exec": "prettier .projenrc.ts \"projenrc/**/*.ts\" \"projen/{src,tasks,test}/**/*.ts\" \"packages/**/{src,test,bin,client,server,shared}/**/*.{ts,tsx,js,mjs,cjs,json,css,html}\" \"packages/**/package.json\" \"scripts/**/*.{ts,js,mjs,json}\" \"test/**/*.{ts,tsx}\" \"branding/**/*.{js,mjs,json,yaml,yml}\" \"docs/scripts/**/*.{js,mjs,json}\" \"docs/*.json\" package.json --check",
           "receiveArgs": true
         }
       ]

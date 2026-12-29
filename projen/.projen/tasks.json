@@ -161,7 +161,7 @@
       },
       "steps": [
         {
-          "exec": "bun test test"
+          "exec": "bun test --no-orphans --isolate --timeout=0 test"
         }
       ]
     },
