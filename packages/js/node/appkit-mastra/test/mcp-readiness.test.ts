@@ -94,15 +94,15 @@ describe("MCP readiness events", () => {
   it("memoizes resolved MCP tools per request and disconnects one active client per id", async () => {
     const providerCalls: string[] = [];
     const disconnectClients: MCPClient[] = [];
-    const listCalls: string[] = [];
-    const toolsFromDefinitionsCalls: string[] = [];
+    const listCalls: MCPClient[] = [];
+    const toolsFromDefinitionsCalls: MCPClient[] = [];
     let revision = 0;
     const provider: MastraMcpProvider = {
       async mastraMcpServer(identity) {
         providerCalls.push(String(identity));
         revision += 1;
         return {
-          url: `https://example.invalid/${revision}`,
+          url: new URL(`https://example.invalid/${revision}`),
           requestInit: { headers: { "x-revision": String(revision) } },
         };
       },
@@ -111,7 +111,7 @@ describe("MCP readiness events", () => {
       MCPClient.prototype,
       "listToolDefinitionsWithErrors",
       async function (this: MCPClient) {
-        listCalls.push(this.id);
+        listCalls.push(this);
         return { definitions: {}, errors: {} };
       },
     );
@@ -119,7 +119,7 @@ describe("MCP readiness events", () => {
       MCPClient.prototype,
       "toolsFromDefinitions",
       async function (this: MCPClient) {
-        toolsFromDefinitionsCalls.push(this.id);
+        toolsFromDefinitionsCalls.push(this);
         return {};
       },
     );

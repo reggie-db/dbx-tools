@@ -29,7 +29,7 @@ import { PostgresClient } from "@databricks/sdk-postgres/v1";
 import { configUtils } from "@dbx-tools/core";
 import { createWorkspaceClient } from "@dbx-tools/databricks";
 import { postgresConnectionOptions } from "@dbx-tools/postgres";
-import { log, toError, toNumber } from "@dbx-tools/shared-core";
+import { log, toError, toNumber, untilAborted } from "@dbx-tools/shared-core";
 
 import { pollDelay, type LakebaseConnection } from "./lakebase-resolver.ts";
 
@@ -215,7 +215,7 @@ export async function waitUntilLakebaseConnectable(
     ]);
     attempts += 1;
     try {
-      await abortable(dependencies.probe(attemptSignal), attemptSignal);
+      await untilAborted(() => dependencies.probe(attemptSignal), attemptSignal);
       attemptSignal.throwIfAborted();
       if (now() >= deadline) break;
       if (attempts > 1) {
@@ -245,7 +245,7 @@ export async function waitUntilLakebaseConnectable(
     });
     if (budget.aborted || now() >= deadline) break;
     try {
-      await abortable(delay(attempts - 1, waitSignal), waitSignal);
+      await untilAborted(() => delay(attempts - 1, waitSignal), waitSignal);
     } catch (error) {
       signal?.throwIfAborted();
       if (!budget.aborted) throw error;
@@ -267,8 +267,8 @@ export function defaultLakebaseReadinessDependencies(
 ): LakebaseReadinessDependencies {
   return {
     async probe(signal) {
-      const workspaceClient = await abortable(
-        createWorkspaceClient(bundleProfile ? { profile: bundleProfile } : {}),
+      const workspaceClient = await untilAborted(
+        () => createWorkspaceClient(bundleProfile ? { profile: bundleProfile } : {}),
         signal,
       );
       signal.throwIfAborted();
@@ -287,7 +287,7 @@ export function defaultLakebaseReadinessDependencies(
       try {
         const connect = pool.connect();
         // A checkout can finish after the caller has stopped waiting for it.
-        const client = await abortable(connect, signal).catch((error: unknown) => {
+        const client = await untilAborted(() => connect, signal).catch((error: unknown) => {
           if (signal.aborted) {
             void connect.then(
               (late) => late.release(true),
@@ -298,7 +298,7 @@ export function defaultLakebaseReadinessDependencies(
         });
         try {
           signal.throwIfAborted();
-          await abortable(client.query("SELECT 1"), signal);
+          await untilAborted(() => client.query("SELECT 1"), signal);
         } finally {
           client.release(signal.aborted);
         }
@@ -398,27 +398,6 @@ function readinessError(
   });
 }
 
-function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) {
-    void promise.catch(() => undefined);
-    return Promise.reject(signal.reason);
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
-}
-
 async function refreshState(
   dependencies: LakebaseReadinessDependencies,
   previous: LakebaseEndpointState | undefined,
@@ -426,7 +405,7 @@ async function refreshState(
 ): Promise<LakebaseEndpointState | undefined> {
   if (!dependencies.endpointState) return previous;
   try {
-    const state = await abortable(dependencies.endpointState(signal), signal);
+    const state = await untilAborted(() => dependencies.endpointState!(signal), signal);
     return state ?? previous;
   } catch (error) {
     logger.debug("Lakebase endpoint state lookup failed", {

@@ -160,6 +160,61 @@ describe("useMastraChat auth gate status probing", () => {
     assert.equal(replays.length, 1);
   });
 
+  it("retains the conversation when clearing fails and resets it after a successful retry", async () => {
+    setPluginsConfig({
+      mastra: { basePath: "/api/mastra", defaultAgent: "support", agents: ["support"] },
+    });
+    let refused = true;
+    let missing: { status: number; message: string } | undefined;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof originalFetch>) => {
+        if (init?.method === "DELETE" || (input instanceof Request && input.method === "DELETE")) {
+          if (missing) {
+            return Response.json({ error: missing.message }, { status: missing.status });
+          }
+          return refused
+            ? Response.json({ message: "refused" }, { status: 403 })
+            : Response.json({});
+        }
+        if (!String(input).includes("/chat/support")) return Response.json({ threads: [] });
+        return new Response('data: {"type":"finish"}\n\ndata: [DONE]\n\n', {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+    let chat!: ReturnType<typeof useMastraChat>;
+    function Harness() {
+      chat = useMastraChat({ agentId: "support", suggestions: [], enableClear: true });
+      return null;
+    }
+    await act(async () => root.render(createElement(Harness)));
+    await act(async () => chat.sendMessage({ text: "Keep this question" }));
+    const before = chat.messages;
+    assert.ok(before.length > 0);
+    await act(async () => {
+      await assert.rejects(async () => chat.onClear!());
+    });
+    assert.deepEqual(chat.messages, before);
+    refused = false;
+    await act(async () => {
+      await chat.onClear!();
+    });
+    assert.deepEqual(chat.messages, []);
+    // Nothing stored on the server counts as cleared: an unsaved thread, or memory turned off.
+    for (const [status, message] of [
+      [404, "Thread not found"],
+      [400, "Memory is not initialized"],
+    ] as const) {
+      missing = { status, message };
+      await act(async () => chat.sendMessage({ text: "Another question" }));
+      assert.ok(chat.messages.length > 0);
+      await act(async () => {
+        await chat.onClear!();
+      });
+      assert.deepEqual(chat.messages, []);
+    }
+  });
+
   it("keeps a queued follow-up in its original sidebar row after switching threads", async () => {
     setPluginsConfig({
       mastra: { basePath: "/api/mastra", defaultAgent: "support", agents: ["support"] },

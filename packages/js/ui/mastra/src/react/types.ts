@@ -311,13 +311,9 @@ export type ChatViewProps = {
    */
   pendingApprovalsByMessage?: Record<string, PendingApproval[]>;
   /**
-   * Wipe the current chat thread. When provided, the header renders
-   * a "Clear" button that calls this and shows a confirmation
-   * prompt first. The handler is responsible for both the
-   * server-side delete (typically `mastraClient.clearHistory()`) and
-   * resetting client-side transcript / tool-event state so the
-   * blank slate sticks across the next render. Omit to hide the
-   * button entirely (read-only embeds, history-less agents).
+   * Show a Clear action with a confirmation dialog. Delete stored history
+   * before resetting the transcript. Reject on failure to keep the dialog
+   * open and let the user retry. Omit to hide the action.
    */
   onClear?: () => void | Promise<void>;
   /**

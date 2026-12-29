@@ -1131,15 +1131,46 @@ async function terminateProcessTree(
   const snapshot = await tryProcessSnapshot();
   if (child.exitCode !== null || child.signalCode !== null) return;
   if (snapshot === undefined) {
-    try {
-      process.kill(child.pid, terminateSignal);
-    } catch (error) {
-      if (!isMissingProcessError(error)) throw error;
-    }
+    await terminateUnlistedProcess(child, options, terminateSignal);
     return;
   }
   const tree = processTree(snapshot, child.pid);
   await terminateProcesses(tree, child.pid, options, terminateSignal);
+}
+
+/** Stop only the child itself, with the usual timeouts, when descendants cannot be listed. */
+async function terminateUnlistedProcess(
+  child: ChildProcess,
+  options: ChildProcessTerminationOptions,
+  terminateSignal: NodeJS.Signals,
+): Promise<void> {
+  const exited = new AbortController();
+  const onExit = () => exited.abort();
+  child.once("exit", onExit);
+  try {
+    for (const [signal, timeout] of [
+      [
+        terminateSignal,
+        timeoutValue(options.terminateTimeout ?? DEFAULT_TERMINATE_TIMEOUT_MS, "terminateTimeout"),
+      ],
+      [
+        DEFAULT_KILL_SIGNAL,
+        timeoutValue(options.killTimeout ?? DEFAULT_KILL_TIMEOUT_MS, "killTimeout"),
+      ],
+    ] as const) {
+      if (signal !== DEFAULT_KILL_SIGNAL && timeout === 0) continue;
+      if (!child.kill(signal)) return;
+      try {
+        await sleep(timeout, exited.signal);
+      } catch (error) {
+        if (exited.signal.aborted) return;
+        throw error;
+      }
+    }
+    logger.warn("process still running after kill timeout", { pid: child.pid });
+  } finally {
+    child.off("exit", onExit);
+  }
 }
 
 function terminateProcesses(

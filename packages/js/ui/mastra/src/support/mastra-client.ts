@@ -90,6 +90,13 @@ export class MastraChatRequestError extends Error {
 /** One memory thread returned by the native Mastra client. */
 export type MastraMemoryThread = ListMemoryThreadsResponse["threads"][number];
 
+/** Mastra rejects a thread delete this way when the thread was never saved or memory is off. */
+function hasNothingStored(error: unknown): boolean {
+  if (!(error instanceof Error) || !("status" in error)) return false;
+  if (error.status === 404) return true;
+  return error.status === 400 && error.message.includes("Memory is not initialized");
+}
+
 /**
  * `@mastra/client-js` `MastraClient` extended with the Mastra plugin's
  * custom routes. One client drives everything the chat UI needs:
@@ -593,12 +600,16 @@ export class MastraPluginClient extends MastraClient {
     threadId: string;
     signal?: AbortSignal;
   }): Promise<void> {
-    await this.#requestClient({ threadId: options.threadId }, options.signal)
-      .getMemoryThread({
-        threadId: options.threadId,
-        agentId: options.agentId ?? this.defaultAgent,
-      })
-      .delete();
+    try {
+      await this.#requestClient({ threadId: options.threadId }, options.signal)
+        .getMemoryThread({
+          threadId: options.threadId,
+          agentId: options.agentId ?? this.defaultAgent,
+        })
+        .delete();
+    } catch (error) {
+      if (!hasNothingStored(error)) throw error;
+    }
   }
 
   /** List the caller's conversations through Mastra's native memory API. */

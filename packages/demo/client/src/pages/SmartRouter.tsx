@@ -106,6 +106,7 @@ const SmartRouter = () => {
   }>();
   const [statuses, setStatuses] = useState<Record<string, ChatStatus>>({});
   const [clearArmed, setClearArmed] = useState(false);
+  const [clearFailed, setClearFailed] = useState(false);
   const controllers = useRef(new Map<string, PaneController>());
   const recentPrompts = useRef<string[]>([]);
   const restoredContextTimer = useRef<number | undefined>(undefined);
@@ -249,7 +250,10 @@ const SmartRouter = () => {
     recentPrompts.current = [];
     regenerateAfterResponse.current = false;
     setSuggestions([...FALLBACK_SUGGESTIONS]);
-    void Promise.all([...controllers.current.values()].map((controller) => controller.clear()));
+    setClearFailed(false);
+    void Promise.allSettled([...controllers.current.values()].map(({ clear }) => clear())).then(
+      (results) => setClearFailed(results.some((result) => result.status === "rejected")),
+    );
   };
   const refreshRestoredSuggestions = useCallback(() => {
     if (restoredContextTimer.current !== undefined) {
@@ -263,6 +267,11 @@ const SmartRouter = () => {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2 md:p-4">
+      {clearFailed && (
+        <p role="alert" className="text-sm text-destructive">
+          Some chats could not be cleared. Try again.
+        </p>
+      )}
       {panes.length > 0 ? (
         <div className="flex min-h-0 flex-1 snap-x snap-proximity scroll-px-2 gap-2 overflow-x-auto overscroll-x-contain pb-1 touch-pan-x [-webkit-overflow-scrolling:touch] md:scroll-px-3 md:gap-3">
           {panes.map((pane) => (

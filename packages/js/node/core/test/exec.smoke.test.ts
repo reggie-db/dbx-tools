@@ -634,6 +634,43 @@ process.stdout.write(String(child.signalCode));`,
     assert.equal(result.exitCode, 0);
   });
 
+  it(
+    "still stops a child that ignores SIGTERM when ps is unavailable",
+    { skip: process.platform !== "darwin" },
+    async () => {
+      let ready!: () => void;
+      const started = new Promise<void>((resolve) => {
+        ready = resolve;
+      });
+      const child = exec.spawn(
+        process.execPath,
+        [
+          "-e",
+          "process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000)",
+        ],
+        {
+          ...QUIET_STDIO,
+          stdout: { capture: false, onLine: () => ready() },
+        },
+      );
+      const path = process.env.PATH;
+      try {
+        await smokeDeadline(started, "unlisted process startup");
+        process.env.PATH = "/nonexistent";
+        await smokeDeadline(
+          child.shutdown({ terminateTimeout: 25, killTimeout: 1_000 }),
+          "unlisted process shutdown",
+        );
+        assert.equal(child.signalCode, "SIGKILL");
+      } finally {
+        if (path === undefined) delete process.env.PATH;
+        else process.env.PATH = path;
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+        await child;
+      }
+    },
+  );
+
   it("snapshots and gracefully stops a child and its descendants", async () => {
     const { child, started } = processTreeFixture("graceful");
     let descendantPid: number | undefined;

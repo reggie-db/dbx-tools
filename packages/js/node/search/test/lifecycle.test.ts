@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { ApiError } from "@databricks/sdk-experimental";
 import { SearchClient } from "../src/client.ts";
 import {
   DEFAULT_MODE,
@@ -9,7 +8,8 @@ import {
   resolveSearchConfig,
 } from "../src/config.ts";
 
-const apiError = (status: number, code: string) => new ApiError(code, code, status, {}, []);
+const apiError = (statusCode: number, code: string) =>
+  Object.assign(new Error(code), { statusCode });
 
 // A minimal fake of the pieces of the SDK workspace client the lifecycle
 // helpers touch, recording the requests they build so we can assert the

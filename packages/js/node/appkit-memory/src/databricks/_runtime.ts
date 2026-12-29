@@ -38,14 +38,15 @@ export class DatabricksMemoryRuntime {
   async available(actorId: string, signal?: AbortSignal): Promise<boolean> {
     const request = this.requestClient(actorId);
     const workspace = await request.workspaceClient.getHost();
-    const probe = getOrSet(
-      accessCache,
-      JSON.stringify([workspace.toString(), request.cacheKey]),
-      () => request.client.available(AbortSignal.timeout(ACCESS_PROBE_TIMEOUT_MS)),
-      // Only a 403 or 404 means "no access". Other failures must not select the fallback.
-      { throwErrors: true },
-    );
-    return (await untilAborted(() => probe, signal)) ?? false;
+    const probe = () =>
+      getOrSet(
+        accessCache,
+        JSON.stringify([workspace.toString(), request.cacheKey]),
+        () => request.client.available(AbortSignal.timeout(ACCESS_PROBE_TIMEOUT_MS)),
+        // Only a 403 or 404 means "no access". Other failures must not select the fallback.
+        { throwErrors: true },
+      );
+    return (await untilAborted(probe, signal)) ?? false;
   }
 
   async remember(

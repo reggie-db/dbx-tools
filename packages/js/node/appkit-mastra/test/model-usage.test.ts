@@ -133,7 +133,7 @@ describe("Mastra model usage events", () => {
     try {
       await toolEntered.promise;
       const history = await memory.recall({ threadId: "thread", resourceId: "owner" });
-      const user = history.messages.findLast((message) => message.role === "user");
+      const user = [...history.messages].reverse().find((message) => message.role === "user");
       const part = user?.content.parts.find((part) => part.type === MODEL_ROUTE_PART_TYPE);
       const route = ModelRoutePartDataSchema.parse(part && "data" in part ? part.data : undefined);
       assert.equal(route.runId, runId);

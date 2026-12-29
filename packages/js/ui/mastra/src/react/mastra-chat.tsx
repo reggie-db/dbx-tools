@@ -1442,14 +1442,8 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
    */
   const handleClear = useCallback(async () => {
     const threadId = activeKey;
-    try {
-      await mastraClient.clearHistory({ agentId, threadId: activeThreadId });
-      logger.info("history cleared", { threadId });
-    } catch (error) {
-      logger.error("history clear error", {
-        error: toError(error),
-      });
-    }
+    await mastraClient.clearHistory({ agentId, threadId: activeThreadId });
+    logger.info("history cleared", { threadId });
     resetSession(threadId, true);
     if (activeThreadId) {
       setOptimisticThreads((prev) => {

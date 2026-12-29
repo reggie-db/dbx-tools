@@ -8,7 +8,7 @@ import {
   Spinner,
   cn,
 } from "@databricks/appkit-ui/react";
-import { errorMessage } from "@dbx-tools/shared-core";
+import { errorMessage, log, toError } from "@dbx-tools/shared-core";
 import { ConfirmDialog, IconTooltipButton } from "@dbx-tools/ui/react";
 import type { FileUIPart } from "ai";
 import {
@@ -155,13 +155,18 @@ type ClearConversationActionProps = {
 const ClearConversationAction = ({ onClear, isLoadingHistory }: ClearConversationActionProps) => {
   const [open, setOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const handleConfirm = async () => {
     if (clearing) return;
     setClearing(true);
+    setFailed(false);
     try {
       await onClear();
       setOpen(false);
+    } catch (error) {
+      setFailed(true);
+      log.logger("ui-mastra/chat").error("history clear error", { error: toError(error) });
     } finally {
       setClearing(false);
     }
@@ -172,7 +177,10 @@ const ClearConversationAction = ({ onClear, isLoadingHistory }: ClearConversatio
       <IconTooltipButton
         tooltip="Clear chat history for this thread"
         variant="outline"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setFailed(false);
+          setOpen(true);
+        }}
         disabled={isLoadingHistory}
         className="rounded-full [&_svg]:size-3"
         aria-label="Clear conversation"
@@ -183,7 +191,13 @@ const ClearConversationAction = ({ onClear, isLoadingHistory }: ClearConversatio
         open={open}
         onOpenChange={setOpen}
         title="Clear this conversation?"
-        description="This permanently deletes the chat history for this thread. This can't be undone."
+        description={
+          failed ? (
+            <span role="alert">The chat history could not be cleared. Try again.</span>
+          ) : (
+            "This permanently deletes the chat history for this thread. This can't be undone."
+          )
+        }
         cancelProps={{ disabled: clearing }}
         confirmLabel={
           <>

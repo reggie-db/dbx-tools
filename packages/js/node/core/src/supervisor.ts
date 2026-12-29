@@ -147,7 +147,8 @@ export function superviseProcessForever(
     await terminateChild();
   };
   const onProcessExit = () => {
-    void terminateChild();
+    // The exit event cannot wait for asynchronous tree discovery.
+    if (child && child.exitCode === null && child.signalCode === null) child.kill();
   };
   process.once("exit", onProcessExit);
   const stopParentSignal = onParentTerminationSignal(() => {
