@@ -442,6 +442,137 @@ describe("Databricks OpenCode provider plugin", () => {
     await cleanup?.();
   });
 
+  it("binds opted-in native aliases to one profile with fresh auth and Responses transport", async () => {
+    let credential = "Bearer initial";
+    const nativeAuth = {
+      ...auth("SECONDARY", "https://secondary.invalid", credential),
+      headers: async () => ({
+        authorization: credential,
+        "x-databricks-workspace-id": "secondary-workspace",
+      }),
+    };
+    createAuthClient.mockImplementation(async ({ profile } = {}) =>
+      profile === "SECONDARY"
+        ? nativeAuth
+        : auth("PRIMARY", "https://primary.invalid", "Bearer primary"),
+    );
+    const primaryEndpoints = [endpoint("shared"), endpoint("primary-only")];
+    const secondaryEndpoints = [endpoint("shared")];
+    createModelClient.mockImplementation(async ({ authClient } = {}) =>
+      modelClient(
+        authClient!.profile!,
+        authClient!.profile === "PRIMARY" ? primaryEndpoints : secondaryEndpoints,
+      ),
+    );
+    const standard = {
+      ...Model.Info.default(Provider.ID.make("databricks"), Model.ID.make("system.ai.gpt-shared")),
+      package: "@opencode/ai/providers/anthropic-compatible",
+      capabilities: { tools: true, input: ["text"], output: ["text"], freeform: [] },
+      modelID: Model.ID.make("databricks-gpt-shared"),
+      body: { service_tier: "priority" },
+      variants: [{ id: "low" as Model.VariantID, settings: { reasoningEffort: "low" } }],
+      settings: { baseURL: "https://primary.invalid/wrong", apiKey: "stale" },
+    } as Model.Info;
+    const missing = {
+      ...standard,
+      id: Model.ID.make("system.ai.gpt-primary-only"),
+      modelID: Model.ID.make("system.ai.gpt-primary-only"),
+    };
+    const disabled = {
+      ...standard,
+      id: Model.ID.make("system.ai.disabled"),
+      modelID: Model.ID.make("system.ai.gpt-shared"),
+      enabled: false,
+    };
+    const custom = { ...standard, id: Model.ID.make("my-custom-route") };
+    const source: Model.Info[] = [standard, missing, disabled, custom];
+    const models: Model.Info[] = [];
+    const hooks = new Map<string, (event: never) => Promise<void>>();
+    let refresh!: Parameters<Plugin.Context["provider"]["transform"]>[0];
+    const cleanup = await plugin.setup({
+      location,
+      options: { profiles: ["PRIMARY", "SECONDARY"], nativeProfile: "SECONDARY" },
+      provider: {
+        transform: async (callback: typeof refresh) => {
+          refresh = callback;
+          callback(providerEditor(models, source));
+          return registration();
+        },
+      },
+      session: {
+        hook: async (name: string, hook: (event: never) => Promise<void>) => {
+          hooks.set(name, hook);
+          return registration();
+        },
+      },
+    } as unknown as Plugin.Context);
+    try {
+      const native = models.find(({ id }) => id === standard.id)!;
+      assert.equal(native.modelID, "system.ai.gpt-shared");
+      assert.equal(native.package, "@opencode/ai/providers/openai-compatible/responses");
+      assert.equal(native.settings?.baseURL, "https://secondary.invalid/ai-gateway/mlflow/v1");
+      assert.equal(native.body, standard.body);
+      assert.equal(native.variants, standard.variants);
+      assert.equal(models.find(({ id }) => id === missing.id)!.enabled, false);
+      assert.equal(
+        models.find(({ id }) => id === disabled.id),
+        disabled,
+      );
+      assert.equal(models.find(({ id }) => id === custom.id)?.package, custom.package);
+      const ref = { providerID: Provider.ID.make("databricks"), id: native.id };
+      const event = {
+        model: ref,
+        baseURL: "https://primary.invalid/wrong",
+        headers: { Authorization: "stale" } as Record<string, string>,
+      };
+      await hooks.get("model.request")!(event as never);
+      assert.equal(event.baseURL, "https://secondary.invalid/ai-gateway/mlflow/v1");
+      assert.deepEqual(event.headers, {
+        authorization: "Bearer initial",
+        "x-databricks-workspace-id": "secondary-workspace",
+      });
+      credential = "Bearer renewed";
+      const request = new Request(`${event.baseURL}/responses`, {
+        method: "POST",
+        headers: { authorization: "stale", "content-type": "application/json" },
+        body: JSON.stringify({ model: "system.ai.gpt-shared", input: [] }),
+      });
+      await hooks.get("http.request")!({ model: ref, request } as never);
+      assert.equal(request.headers.get("authorization"), "Bearer renewed");
+      assert.equal(request.headers.get("x-databricks-workspace-id"), "secondary-workspace");
+      const unavailable = { ...event, model: { ...ref, id: missing.id } };
+      await assert.rejects(
+        hooks.get("model.request")!(unavailable as never),
+        /unavailable in nativeProfile SECONDARY/,
+      );
+      await assert.rejects(
+        hooks.get("http.request")!({ model: unavailable.model, request } as never),
+        /unavailable in nativeProfile SECONDARY/,
+      );
+      const otherProvider = {
+        ...event,
+        model: { ...ref, providerID: Provider.ID.make("other") },
+        headers: { authorization: "preserve" },
+      };
+      await hooks.get("model.request")!(otherProvider as never);
+      assert.equal(otherProvider.headers.authorization, "preserve");
+      source[0] = { ...standard, modelID: Model.ID.make("system.ai.unavailable") };
+      refresh(providerEditor(models, source));
+      assert.equal(models.find(({ id }) => id === native.id)!.enabled, false);
+      await assert.rejects(
+        hooks.get("model.request")!(event as never),
+        /unavailable in nativeProfile SECONDARY/,
+      );
+      source[0] = standard;
+      refresh(providerEditor(models, source));
+      assert.equal(models.find(({ id }) => id === native.id)!.enabled, true);
+      await hooks.get("model.request")!(event as never);
+      assert.equal(event.headers.authorization, "Bearer renewed");
+    } finally {
+      await cleanup?.();
+    }
+  });
+
   it("derives native service aliases from catalog modelID on every registry refresh", async () => {
     createAuthClient.mockResolvedValue(
       auth("PRIMARY", "https://primary.invalid", "Bearer primary"),
@@ -471,6 +602,7 @@ describe("Databricks OpenCode provider plugin", () => {
     const inventory: Model.Info[] = [regular, quick, direct, custom];
     const models: Model.Info[] = [];
     let refresh!: Parameters<Plugin.Context["provider"]["transform"]>[0];
+    const hooks = new Map<string, (event: never) => Promise<void>>();
     const transform: Plugin.Context["provider"]["transform"] = async (callback) => {
       refresh = callback;
       callback(providerEditor(models, inventory));
@@ -480,9 +612,28 @@ describe("Databricks OpenCode provider plugin", () => {
       location,
       options: { profiles: ["PRIMARY"] },
       provider: { transform },
-      session: { hook: async () => registration() },
+      session: {
+        hook: async (name: string, hook: (event: never) => Promise<void>) => {
+          hooks.set(name, hook);
+          return registration();
+        },
+      },
     } as unknown as Plugin.Context);
 
+    const nativeEvent = {
+      model: { providerID: direct.providerID, id: direct.id },
+      baseURL: "https://configured.invalid",
+      headers: { authorization: "configured" },
+    };
+    await hooks.get("model.request")!(nativeEvent as never);
+    assert.equal(nativeEvent.baseURL, "https://configured.invalid");
+    assert.equal(nativeEvent.headers.authorization, "configured");
+    const nativeRequest = new Request("https://configured.invalid/responses", {
+      method: "POST",
+      headers: { authorization: "configured" },
+    });
+    await hooks.get("http.request")!({ model: nativeEvent.model, request: nativeRequest } as never);
+    assert.equal(nativeRequest.headers.get("authorization"), "configured");
     assert.deepEqual(models[0], { ...regular, modelID: "system.ai.catalog-base" });
     assert.deepEqual(models[1], { ...quick, modelID: "system.ai.catalog-base" });
     assert.equal(models[1]!.body, quick.body);

@@ -20,6 +20,7 @@ import {
 import { aiDecideReady, registerLiveDatabricksRoutingCatalog } from "./live-models.ts";
 import {
   DATABRICKS_PROVIDER_PREFIX,
+  DATABRICKS_RESPONSES_DRIVER,
   databricksProviderModels,
   type DatabricksProviderModel,
 } from "./registry.ts";
@@ -52,7 +53,20 @@ const databricksModelProviderPlugin = Plugin.define({
     const config = resolveDatabricksProviderConfig(ctx.options);
     const profiles = config.profiles?.length ? [...new Set(config.profiles)] : [""];
     const prefixes = profileModelPrefixes(profiles);
-    const discoveredModels = new Set<string>();
+    const managedModels = new Map<
+      string,
+      { runtime: ProviderRuntime; model: DatabricksProviderModel }
+    >();
+    const managedModel = (ref: Pick<Model.Info, "providerID" | "id">) => {
+      if (ref.providerID !== DATABRICKS_PROVIDER_PREFIX) return;
+      const binding = managedModels.get(ref.id);
+      if (!binding && config.nativeProfile && ref.id.startsWith("system.ai.")) {
+        throw new Error(
+          `Native Databricks model ${ref.id} is unavailable in nativeProfile ${config.nativeProfile}.`,
+        );
+      }
+      return binding;
+    };
     const events = new OpenCodeEvents();
     const watching = new AbortController();
     const liveCatalog = registerLiveDatabricksRoutingCatalog(ctx.location, events);
@@ -221,8 +235,42 @@ const databricksModelProviderPlugin = Plugin.define({
             models: new Map(modelEntries),
             definitions,
           });
-          discoveredModels.clear();
-          for (const model of additions) discoveredModels.add(model.id);
+          managedModels.clear();
+          const added = new Set(additions.map(({ id }) => id));
+          for (const runtime of runtimes) {
+            for (const model of runtime.models) {
+              if (added.has(model.info.id)) {
+                managedModels.set(model.info.id, { runtime, model });
+              }
+            }
+          }
+          const nativeRuntime = config.nativeProfile
+            ? runtimes[profiles.indexOf(config.nativeProfile)]
+            : undefined;
+          const retained = existing.map((model) => {
+            if (
+              !nativeRuntime ||
+              !model.id.startsWith("system.ai.") ||
+              !model.enabled ||
+              model.status !== "active" ||
+              !model.capabilities.tools ||
+              !model.capabilities.input.includes("text") ||
+              !model.capabilities.output.includes("text")
+            ) {
+              return model;
+            }
+            const route = nativeRuntime.models.find(({ service }) => service === model.modelID);
+            // Never use a different profile when this native service is unavailable.
+            if (!route) return { ...model, enabled: false };
+            const info: Model.Info = {
+              ...model,
+              package: DATABRICKS_RESPONSES_DRIVER,
+              compatibility: route.info.compatibility,
+              settings: { ...model.settings, ...route.info.settings },
+            };
+            managedModels.set(info.id, { runtime: nativeRuntime, model: { ...route, info } });
+            return info;
+          });
           if (config.includeSelectors && !aiDecideReady(ctx.location)) {
             editor.models.set(DATABRICKS_PROVIDER_PREFIX, []);
             return;
@@ -230,7 +278,7 @@ const databricksModelProviderPlugin = Plugin.define({
           editor.update(DATABRICKS_PROVIDER_PREFIX, (provider) => {
             provider.activation = "enabled";
           });
-          const combined = [...existing, ...additions];
+          const combined = [...retained, ...additions];
           const real = combined.filter((model) => modelEntries.some(([id]) => id === model.id));
           const selectorStubs =
             config.includeSelectors && real.length > 0
@@ -244,40 +292,18 @@ const databricksModelProviderPlugin = Plugin.define({
       );
       registrations.push(
         await ctx.session.hook("model.request", async (event) => {
-          if (
-            event.model.providerID !== DATABRICKS_PROVIDER_PREFIX ||
-            !discoveredModels.has(event.model.id)
-          ) {
-            return;
-          }
-          const runtime = runtimes.find(({ models }) =>
-            models.some(({ info }) => info.id === event.model.id),
-          );
-          if (!runtime) throw new Error("Databricks model has no profile runtime.");
-          const model = runtime.models.find(({ info }) => info.id === event.model.id);
-          if (!model) {
-            throw new Error("Databricks inference model is outside the provider registry.");
-          }
+          const binding = managedModel(event.model);
+          if (!binding) return;
+          const { runtime } = binding;
           event.baseURL = runtime.baseUrl;
           replaceAuthHeaders(event.headers, await runtime.auth.headers({ login: false }));
         }),
       );
       registrations.push(
         await ctx.session.hook("http.request", async (event) => {
-          if (
-            event.model.providerID !== DATABRICKS_PROVIDER_PREFIX ||
-            !discoveredModels.has(event.model.id)
-          ) {
-            return;
-          }
-          const runtime = runtimes.find(({ models }) =>
-            models.some(({ info }) => info.id === event.model.id),
-          );
-          if (!runtime) throw new Error("Databricks model has no profile runtime.");
-          const model = runtime.models.find(({ info }) => info.id === event.model.id);
-          if (!model) {
-            throw new Error("Databricks outbound model is outside the provider registry.");
-          }
+          const binding = managedModel(event.model);
+          if (!binding) return;
+          const { runtime, model } = binding;
           const validated = await validateResponsesRequest(
             event.request,
             runtime.baseUrl,

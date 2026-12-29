@@ -16,6 +16,26 @@ describe("Databricks OpenCode provider identities", () => {
     );
   });
 
+  it("requires the native profile to be explicitly included in profiles", () => {
+    assert.equal(resolveDatabricksProviderConfig({}).nativeProfile, undefined);
+    assert.equal(
+      resolveDatabricksProviderConfig({
+        profiles: ["PRIMARY", "SECONDARY"],
+        nativeProfile: "SECONDARY",
+      }).nativeProfile,
+      "SECONDARY",
+    );
+    for (const options of [
+      { nativeProfile: "PRIMARY" },
+      { profiles: ["PRIMARY"], nativeProfile: "SECONDARY" },
+    ]) {
+      assert.throws(
+        () => resolveDatabricksProviderConfig(options),
+        /nativeProfile must name one of the configured profiles/,
+      );
+    }
+  });
+
   it("uses no prefix for one profile and dash-cased model prefixes for several", () => {
     assert.equal(profileModelPrefixes(["E2-DOGFOOD"]).get("E2-DOGFOOD"), "");
     assert.deepEqual(

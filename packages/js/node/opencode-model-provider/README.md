@@ -102,6 +102,31 @@ longer tool definition. The provider gives out-of-range names a stable short
 label only in the outgoing history. Tool definitions, call IDs, arguments,
 results, and the stored session are unchanged.
 
+## Authenticate retained native model IDs
+
+To use native `system.ai.*` picker entries with profile-managed authentication,
+set `nativeProfile` to one of the explicitly configured `profiles`:
+
+```json
+{
+  "profiles": ["PRIMARY", "SECONDARY"],
+  "nativeProfile": "SECONDARY"
+}
+```
+
+Place these options on the provider plugin, not the AI Decide plugin. Matching
+active, tool-capable text models retain their public IDs, variants, and mode
+bodies, while using the selected profile's live discovered service, Unified
+Responses transport, and refreshed authentication headers on each request.
+This also replaces a family-native driver that would otherwise send a different
+authentication format to the Responses endpoint.
+
+Native services absent from that profile's allowed live inventory are disabled;
+stale requests fail explicitly instead of using another profile or saved key.
+Registry refreshes update these bindings. Custom IDs and disabled models remain
+unchanged. Without `nativeProfile`, retained models keep their configured
+transport and credential ownership.
+
 ## Select a profile-scoped model
 
 With the example configuration, select one profile explicitly.

@@ -19,6 +19,9 @@ export const DatabricksProviderConfigSchema = DatabricksAuthOptionsSchema.pick({
       .optional()
       .meta({ env: "DATABRICKS_PROFILES" })
       .describe("Databricks CLI profiles exposed as profile-scoped Databricks models."),
+    nativeProfile: ProfileSchema.optional().describe(
+      "Explicit profile from profiles used to authenticate retained system.ai native model IDs through Unified Responses. Without this opt-in, native models keep their configured transport and credentials.",
+    ),
     includeSelectors: z
       .boolean()
       .default(false)
@@ -52,6 +55,9 @@ export function resolveDatabricksProviderConfig(options: unknown): DatabricksPro
     scope: [],
     prefix: undefined,
   });
+  if (config.nativeProfile && !config.profiles?.includes(config.nativeProfile)) {
+    throw new Error("nativeProfile must name one of the configured profiles.");
+  }
   if (!config.profiles?.length) return config;
   // A selected profile supplies its own host and credentials. Ambient values
   // must not become explicit overrides of a different profile.
