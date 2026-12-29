@@ -159,6 +159,9 @@ if those files are already gone, sign in with email and enroll a new passkey.
 - The deployed Linux x64 demo uses the slides runtime's `sparticuz` browser.
   The first render extracts it from `@sparticuz/chromium` into temporary storage.
   Keep `DBX_SLIDES_CACHE_DIR` under the app so the runtime can find that package.
+  `AWS_LAMBDA_JS_RUNTIME` makes the package unpack the NSS libraries that the
+  Apps image lacks. After changing browser settings, stop and start the app:
+  a redeployment keeps the browser already unpacked in `/tmp`.
 - The Lakebox plugin creates at most one Lakebox for the app. Each authenticated
   user receives a separate non-sudo account and service route.
 - Graphiti starts only when an explicit memory operation cannot use Databricks

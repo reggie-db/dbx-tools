@@ -112,6 +112,9 @@ resources:
             value: .dbx-tools/slides-runtime
           - name: TURBOSLIDE_CHROME
             value: sparticuz
+          # Apps images lack NSS. This makes @sparticuz/chromium unpack its own copy.
+          - name: AWS_LAMBDA_JS_RUNTIME
+            value: nodejs22.x
           - name: TURBOSLIDE_INSTALL_BROWSER
             value: "true"
           - name: TURBOSLIDE_WEB_SECURITY
