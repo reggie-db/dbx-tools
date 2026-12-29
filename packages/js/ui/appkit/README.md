@@ -282,6 +282,45 @@ show a filter in its header:
 A `filterFn` on the column or in `defaultColumn` replaces the `multi-select` and
 `number` behavior. Clearing a filter shows all rows again.
 
+### Load rows in pages
+
+Pass `onLoadMore` and `hasMore` when the server holds more rows than `data`.
+The table calls `onLoadMore` as the user nears the last loaded row. Append the
+page to `data` and return a promise that settles when it is loaded:
+
+```tsx
+<DataTable
+  id="journal"
+  data={rows}
+  columns={columns}
+  getRowId={(row) => row.id}
+  hasMore={rows.length < total}
+  totalRows={total}
+  onLoadMore={async () => {
+    const page = await fetchJournal({ offset: rows.length });
+    setRows((current) => [...current, ...page]);
+  }}
+/>
+```
+
+- Give the table a bounded height. In a container that grows with its content,
+  the end is always in view and every page loads.
+- Only one `onLoadMore` call runs at a time. Set `loading` while you replace the
+  rows, for example after a new server search, to pause paging.
+- Appending rows keeps the scroll position. Rows count as appended when the
+  earlier rows are the same objects. Pass `getRowId` if you rebuild them.
+- A rejected promise shows a Retry button. The table does not retry by itself.
+- A Load more rows button follows the last row. After a page that adds no
+  visible rows, the table waits for that button instead of requesting another.
+  If you used the button, it stays as All rows loaded after the last page.
+- Sorting and header filters apply to the loaded rows. For the full result, use
+  `sorting` and `columnFilters` with their change callbacks and query the
+  server.
+
+While more rows exist, the default summary says how many are loaded, such as
+`100 of 600000 rows loaded`, or `100 rows loaded` without `totalRows`. Pass
+`summary` to replace it, or `summary={null}` to hide it.
+
 ## Package exports
 
 - `./react`, `./styles.css`: common AppKit UI foundation.

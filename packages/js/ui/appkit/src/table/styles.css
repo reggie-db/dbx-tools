@@ -290,6 +290,24 @@
   height: 1px;
 }
 
+.dbx-data-table__more {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  overflow-anchor: none;
+}
+
+.dbx-data-table__more [aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .dbx-data-table__cell {
   align-self: stretch;
   padding: 10px 12px;

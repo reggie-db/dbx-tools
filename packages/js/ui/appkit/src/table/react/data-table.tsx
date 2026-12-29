@@ -10,7 +10,7 @@ import {
   Input,
   cn,
 } from "@databricks/appkit-ui/react";
-import { toLabel, toNumber } from "@dbx-tools/shared-core";
+import { deepEqual, log, toLabel, toNumber } from "@dbx-tools/shared-core";
 import {
   flexRender,
   functionalUpdate,
@@ -66,6 +66,8 @@ import {
   type DataTablePersistence,
   type DataTableStateSnapshot,
 } from "./data-table-state.ts";
+
+const logger = log.logger("client/data-table");
 
 /** A choice shown in a multi-select header filter. */
 export interface DataTableFilterOption {
@@ -153,7 +155,10 @@ export interface DataTableProps<TData extends RowData> {
   defaultColumn?: Partial<ColumnDef<TData, unknown>>;
   /** Stable row id resolver. */
   getRowId?: TableOptions<TData>["getRowId"];
-  /** Rendered toolbar summary. Defaults to the filtered row count. */
+  /**
+   * Toolbar summary. Defaults to the filtered row count, or to the loaded count while more
+   * rows exist than the table holds. Pass `null` to hide it.
+   */
   summary?: ReactNode | ((table: Table<TData>) => ReactNode);
   /** Secondary toolbar state or provenance. */
   description?: ReactNode | ((table: Table<TData>) => ReactNode);
@@ -177,6 +182,17 @@ export interface DataTableProps<TData extends RowData> {
   initialRowCount?: number;
   /** Rows added for each lazy-scroll expansion. */
   rowBatchSize?: number;
+  /**
+   * Append the next page to `data`. Called as the user nears the last loaded row while
+   * `hasMore` is true, and never again until the returned promise settles. A rejection
+   * offers a retry.
+   */
+  onLoadMore?: () => Promise<unknown>;
+  /** Whether rows exist beyond `data`. */
+  hasMore?: boolean;
+  /** Number of rows available to load, when known. Used by the default summary. */
+  totalRows?: number;
+  /** Return to the top when sorting, filters, or the rows change. Appended rows never do. */
   resetScrollOnStateChange?: boolean;
   onRowClick?: (value: TData, row: Row<TData>) => void;
   isRowSelected?: (value: TData, row: Row<TData>) => boolean;
@@ -184,6 +200,12 @@ export interface DataTableProps<TData extends RowData> {
   getColumnLabel?: (column: Column<TData, unknown>) => ReactNode;
   className?: string;
   style?: CSSProperties;
+}
+
+/** The latest page request and the row count it started from. */
+interface LoadAttempt {
+  status: "failed" | "pending" | "settled";
+  rowCount: number;
 }
 
 interface ColumnDropTarget {
@@ -305,6 +327,20 @@ function renderToolbarValue<TData extends RowData>(
   table: Table<TData>,
 ): ReactNode {
   return typeof value === "function" ? value(table) : value;
+}
+
+function defaultSummary(
+  filteredCount: number,
+  loadedCount: number,
+  partial: boolean,
+  total: number | undefined,
+): string {
+  if (!partial) return `${filteredCount} ${filteredCount === 1 ? "row" : "rows"}`;
+  const loaded =
+    total === undefined
+      ? `${loadedCount} ${loadedCount === 1 ? "row" : "rows"} loaded`
+      : `${loadedCount} of ${total} rows loaded`;
+  return filteredCount === loadedCount ? loaded : `${filteredCount} matching, ${loaded}`;
 }
 
 function HeaderFilter<TData extends RowData>({
@@ -486,6 +522,9 @@ export function DataTable<TData extends RowData>({
   lazy = true,
   initialRowCount = 50,
   rowBatchSize = 50,
+  onLoadMore,
+  hasMore = false,
+  totalRows,
   resetScrollOnStateChange = true,
   onRowClick,
   isRowSelected,
@@ -538,9 +577,13 @@ export function DataTable<TData extends RowData>({
   const [draggedColumnId, setDraggedColumnId] = useState<string | null>(null);
   const [columnDropTarget, setColumnDropTarget] = useState<ColumnDropTarget | null>(null);
   const [visibleRowCount, setVisibleRowCount] = useState(initialRowCount);
+  const [loadAttempt, setLoadAttempt] = useState<LoadAttempt>();
+  // Keeps a used Load more button mounted after the last page, so it does not drop focus.
+  const [usedLoadButton, setUsedLoadButton] = useState(false);
   const [hydratedPersistenceKey, setHydratedPersistenceKey] = useState<string>();
   const scrollRef = useRef<HTMLDivElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
+  const loadInFlightRef = useRef(false);
   const persistenceHydrationRef = useRef({
     availableColumnIds,
     controlledColumnFilters,
@@ -667,12 +710,79 @@ export function DataTable<TData extends RowData>({
     getFacetedUniqueValues: getFacetedUniqueValues(),
   });
   const rows = table.getRowModel().rows;
+  const loadedRows = table.getCoreRowModel().rows;
+  const view = {
+    columnFilters,
+    firstRow: loadedRows[0],
+    initialRowCount,
+    lastRow: loadedRows.at(-1),
+    loadedCount: loadedRows.length,
+    rowCount: rows.length,
+    sorting,
+  };
+  const viewRef = useRef<typeof view>(undefined);
+  const viewVersionRef = useRef(0);
   useEffect(() => {
+    const previous = viewRef.current;
+    viewRef.current = view;
+    if (previous) {
+      const isSameRow = (before: Row<TData> | undefined, after: Row<TData> | undefined) =>
+        before?.original === after?.original ||
+        (getRowId !== undefined && before?.id === after?.id);
+      const appended =
+        view.loadedCount > previous.loadedCount &&
+        (previous.loadedCount === 0 ||
+          (isSameRow(previous.firstRow, view.firstRow) &&
+            isSameRow(previous.lastRow, loadedRows[previous.loadedCount - 1])));
+      if (
+        (view.rowCount === previous.rowCount || appended) &&
+        initialRowCount === previous.initialRowCount &&
+        deepEqual(columnFilters, previous.columnFilters) &&
+        deepEqual(sorting, previous.sorting)
+      ) {
+        return;
+      }
+    }
+    viewVersionRef.current += 1;
+    setLoadAttempt((current) => (current?.status === "pending" ? current : undefined));
+    setUsedLoadButton(false);
     setVisibleRowCount(initialRowCount);
     if (resetScrollOnStateChange) scrollRef.current?.scrollTo({ top: 0 });
-  }, [columnFilters, initialRowCount, resetScrollOnStateChange, rows.length, sorting]);
+  });
+
   useEffect(() => {
-    if (!lazy || visibleRowCount >= rows.length) return;
+    // Replacing the rows forgets how the last page ended, even when the row count is the same.
+    // A pending request is kept, so `loading` that also covers paging cannot cause a retry loop.
+    if (loading) setLoadAttempt((current) => (current?.status === "pending" ? current : undefined));
+  }, [loading]);
+
+  const loadingMore = loadAttempt?.status === "pending";
+  const canLoadMore = hasMore && onLoadMore !== undefined && !loading && !loadingMore;
+  // A page that failed or added no visible rows waits for the button, so an empty page or a
+  // filter that hides every new row cannot request the whole result.
+  const autoLoadMore = canLoadMore && (!loadAttempt || rows.length > loadAttempt.rowCount);
+  const loadFailed = loadAttempt?.status === "failed";
+  const revealMore = lazy && visibleRowCount < rows.length;
+  const loadMore = async () => {
+    if (!canLoadMore || loadInFlightRef.current) return;
+    loadInFlightRef.current = true;
+    const viewVersion = viewVersionRef.current;
+    const rowCount = rows.length;
+    let status: LoadAttempt["status"] = "settled";
+    setLoadAttempt({ status: "pending", rowCount });
+    try {
+      await onLoadMore();
+    } catch (error) {
+      status = "failed";
+      logger.error("loading more rows failed", { id, error });
+    }
+    loadInFlightRef.current = false;
+    setLoadAttempt(viewVersion === viewVersionRef.current ? { status, rowCount } : undefined);
+  };
+  const loadMoreCallbackRef = useRef(loadMore);
+  loadMoreCallbackRef.current = loadMore;
+  useEffect(() => {
+    if (!revealMore && !autoLoadMore) return;
     const root = scrollRef.current;
     const sentinel = loadMoreRef.current;
     if (!root || !sentinel || typeof IntersectionObserver === "undefined") {
@@ -681,15 +791,18 @@ export function DataTable<TData extends RowData>({
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (revealMore) {
           setVisibleRowCount((current) => Math.min(rows.length, current + rowBatchSize));
+        } else {
+          void loadMoreCallbackRef.current();
         }
       },
       { root, rootMargin: "400px 0px" },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [lazy, rowBatchSize, rows.length, visibleRowCount]);
+  }, [autoLoadMore, revealMore, rowBatchSize, rows.length, visibleRowCount]);
 
   const reorderColumn = useCallback(
     (sourceId: string, targetId: string, position: ColumnDropTarget["position"]) => {
@@ -819,9 +932,20 @@ export function DataTable<TData extends RowData>({
   const visibleRows = lazy ? rows.slice(0, visibleRowCount) : rows;
   const tableWidth = `max(100%, ${table.getTotalSize()}px)`;
   const filteredCount = table.getFilteredRowModel().rows.length;
+  const loadedCount = loadedRows.length;
+  const knownTotal = totalRows !== undefined && totalRows > loadedCount ? totalRows : undefined;
+  const partial = hasMore || knownTotal !== undefined;
+  // -1 tells assistive technology that the number of rows is unknown.
+  const reportedRowCount = !partial
+    ? rows.length
+    : filteredCount === loadedCount && knownTotal !== undefined
+      ? knownTotal
+      : -1;
+  const requestedSummary = renderToolbarValue(summary, table);
   const summaryContent =
-    renderToolbarValue(summary, table) ??
-    `${filteredCount} ${filteredCount === 1 ? "row" : "rows"}`;
+    requestedSummary === undefined
+      ? defaultSummary(filteredCount, loadedCount, partial, knownTotal)
+      : requestedSummary;
   const descriptionContent = renderToolbarValue(description, table);
 
   const renderRow = (row: Row<TData>) => {
@@ -890,7 +1014,9 @@ export function DataTable<TData extends RowData>({
     >
       <div className="dbx-data-table__toolbar">
         <div className="dbx-data-table__summary">
-          <strong>{summaryContent}</strong>
+          {summaryContent === null || summaryContent === false ? null : (
+            <strong>{summaryContent}</strong>
+          )}
           {descriptionContent === undefined || descriptionContent === null ? null : (
             <span>{descriptionContent}</span>
           )}
@@ -947,7 +1073,7 @@ export function DataTable<TData extends RowData>({
         <div
           className="dbx-data-table__table"
           role="table"
-          aria-rowcount={rows.length}
+          aria-rowcount={reportedRowCount}
           style={{ width: tableWidth }}
         >
           <div className="dbx-data-table__header" role="rowgroup">
@@ -1047,16 +1173,38 @@ export function DataTable<TData extends RowData>({
           </div>
           <div className="dbx-data-table__body" role="rowgroup">
             {visibleRows.map((row) => renderRow(row))}
-            {visibleRows.length < rows.length ? (
+            {revealMore || autoLoadMore ? (
               <div className="dbx-data-table__sentinel" ref={loadMoreRef} aria-hidden="true" />
             ) : null}
-            {rows.length === 0 ? (
+            {rows.length === 0 && !(loadFailed && loadedRows.length === 0) ? (
               <div className="dbx-data-table__empty" role="status">
-                {loading ? loadingContent : empty}
+                {loading || loadingMore || autoLoadMore ? loadingContent : empty}
               </div>
             ) : null}
           </div>
         </div>
+        {onLoadMore && (hasMore || usedLoadButton) ? (
+          <div className="dbx-data-table__more">
+            {loadFailed ? <span>Could not load more rows.</span> : null}
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-disabled={!canLoadMore}
+              onClick={() => {
+                setUsedLoadButton(true);
+                void loadMore();
+              }}
+            >
+              {loadingMore
+                ? "Loading more rows"
+                : !hasMore
+                  ? "All rows loaded"
+                  : loadFailed
+                    ? "Retry"
+                    : "Load more rows"}
+            </Button>
+          </div>
+        ) : null}
       </div>
     </section>
   );
