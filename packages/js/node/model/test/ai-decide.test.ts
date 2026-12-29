@@ -631,6 +631,26 @@ describe("selectWithAiDecide", () => {
     assert.ok(captured && aiDecideInputBytes(captured) <= AI_DECIDE_INPUT_BUDGET_BYTES);
   });
 
+  it("keeps whole code points at the current request's UTF-8 limit", async () => {
+    const prefix = "x".repeat(11_997);
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: `${prefix}\u{20000}` }] },
+        candidates: [candidate("databricks-balanced", "advanced")],
+      },
+      {
+        invoke: (_client, request) => {
+          const state = request.state[0]?.type === "json" ? request.state[0].data : undefined;
+          assert.ok(state && !Array.isArray(state));
+          assert.equal(state.current_request, prefix);
+          assert.equal(state.excerpts_truncated, true);
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+  });
+
   it("enforces the combined UTF-8 budget with multilingual context", async () => {
     let captured: AiDecideRequest | undefined;
     await selectWithAiDecide(

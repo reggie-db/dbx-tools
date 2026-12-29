@@ -997,16 +997,9 @@ function safeJson(value: unknown): string {
 }
 
 function truncateUtf8(value: string, maxBytes: number): { text: string; truncated: boolean } {
-  const encoder = new TextEncoder();
-  if (encoder.encode(value).length <= maxBytes) return { text: value, truncated: false };
-  let low = 0;
-  let high = value.length;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (encoder.encode(value.slice(0, middle)).length <= maxBytes) low = middle;
-    else high = middle - 1;
-  }
-  return { text: value.slice(0, low), truncated: true };
+  // encodeInto stops before a partial code point and reports UTF-16 units consumed.
+  const { read } = new TextEncoder().encodeInto(value, new Uint8Array(maxBytes));
+  return { text: value.slice(0, read), truncated: read < value.length };
 }
 
 function eligibleCandidates(
