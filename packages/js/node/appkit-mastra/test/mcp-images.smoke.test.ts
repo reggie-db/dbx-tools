@@ -65,7 +65,12 @@ async function renderer(): Promise<MastraMcpProvider> {
 }
 
 /** Run turns that each render once and answer, returning every prompt the model received. */
-async function run(backgroundTurns: boolean, inputs: string[] | undefined, turns: number) {
+async function run(
+  backgroundTurns: boolean,
+  inputs: string[] | undefined,
+  turns: number,
+  selected = "databricks-gpt-6-astra",
+) {
   const provider = await renderer();
   const prompts: Array<Array<{ role: string; content: unknown }>> = [];
   const model = new MastraLanguageModelV2Mock({
@@ -123,7 +128,7 @@ async function run(backgroundTurns: boolean, inputs: string[] | undefined, turns
     requestContext.set(MASTRA_THREAD_ID_KEY, "thread");
     if (inputs) {
       requestContext.set(MASTRA_MODEL_ROUTE_KEY, {
-        model: "selected",
+        model: selected,
         selection: "explicit",
         catalog: { modalities: { input: inputs, output: ["text"] } },
       });
@@ -163,8 +168,14 @@ describe.each([false, true])("images from MCP tools (backgroundTurns: %s)", (bac
   it("omits images for a selected model that accepts only text", async () => {
     const prompts = await run(backgroundTurns, ["text"], 1);
     expect(toolOutputs(prompts[1]!)[0]).not.toContain(IMAGE);
-    expect(toolOutputs(prompts[1]!)[0]).toContain("does not accept images");
+    expect(toolOutputs(prompts[1]!)[0]).toContain("cannot view images");
     expect(toolOutputs(prompts[1]!)[0]).toContain("slide.png");
+  });
+
+  it("omits images for a Chat-protocol model, which rejects them in tool messages", async () => {
+    const prompts = await run(backgroundTurns, ["text", "image"], 1, "databricks-gemini-3-5-flash");
+    expect(toolOutputs(prompts[1]!)[0]).not.toContain(IMAGE);
+    expect(toolOutputs(prompts[1]!)[0]).toContain("cannot view images");
   });
 
   it("keeps images for a host-supplied model", async () => {
