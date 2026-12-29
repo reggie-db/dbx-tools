@@ -366,6 +366,10 @@ export type ChatViewProps = {
   streamingThreadIds?: string[];
   /** True while the initial thread list is loading (drives a sidebar spinner). */
   isLoadingThreads?: boolean;
+  /** Last conversation list failure. Previously loaded rows remain selectable. */
+  threadsError?: Error | null;
+  /** Request another conversation list fetch after a failure. */
+  onRetryThreads?: () => void;
   /**
    * Switch the conversation to `threadId`. The handler reloads that
    * thread's history and points subsequent turns at it. Providing this

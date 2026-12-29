@@ -13,7 +13,7 @@ export interface ThoughtSource {
   streaming?: boolean;
   /** Explicit native failed/cancelled thought outcome, when the producer supplies one. */
   terminalStatus?: Extract<ActivityStatus, "error" | "cancelled" | "warning">;
-  /** Answer text ends automatic live disclosure. */
+  /** Answer text ends the live thought indicator without collapsing the row. */
   answerStarted?: boolean;
 }
 

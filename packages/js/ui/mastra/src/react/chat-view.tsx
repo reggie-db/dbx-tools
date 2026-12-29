@@ -68,6 +68,8 @@ export const ChatView = ({
   activeThreadId,
   streamingThreadIds = [],
   isLoadingThreads = false,
+  threadsError,
+  onRetryThreads,
   onSelectThread,
   onNewThread,
   onDeleteThread,
@@ -134,6 +136,8 @@ export const ChatView = ({
       activeThreadId={activeThreadId}
       streamingThreadIds={streamingThreadIds}
       isLoadingThreads={isLoadingThreads}
+      threadsError={threadsError}
+      onRetryThreads={onRetryThreads}
       onSelectThread={onSelectThread}
       onNewThread={startNewThread}
       onDeleteThread={onDeleteThread}

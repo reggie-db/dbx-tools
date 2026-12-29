@@ -32,6 +32,8 @@ type ChatThreadLayoutProps = {
   activeThreadId: ChatViewProps["activeThreadId"];
   streamingThreadIds: NonNullable<ChatViewProps["streamingThreadIds"]>;
   isLoadingThreads: NonNullable<ChatViewProps["isLoadingThreads"]>;
+  threadsError?: ChatViewProps["threadsError"];
+  onRetryThreads?: ChatViewProps["onRetryThreads"];
   onSelectThread: ChatViewProps["onSelectThread"];
   onNewThread: ChatViewProps["onNewThread"];
   onDeleteThread: ChatViewProps["onDeleteThread"];
@@ -101,6 +103,8 @@ export const ChatThreadLayout = ({
   activeThreadId,
   streamingThreadIds,
   isLoadingThreads,
+  threadsError,
+  onRetryThreads,
   onSelectThread,
   onNewThread,
   onDeleteThread,
@@ -146,25 +150,17 @@ export const ChatThreadLayout = ({
     ...(activeThreadId ? { activeThreadId } : {}),
     streamingThreadIds,
     isLoading: isLoadingThreads,
-    showActivePreview: true,
+    error: threadsError,
+    onRetry: onRetryThreads,
+    showActivePreview: !tabbedThreads,
     onSelect: (id) => onSelectThread?.(id),
     ...(onNewThread ? { onNew: onNewThread } : {}),
     ...(onDeleteThread ? { onDelete: onDeleteThread } : {}),
     ...(onRenameThread ? { onRename: onRenameThread } : {}),
     ...(onCancelThread ? { onCancel: onCancelThread } : {}),
-    ...(threadSidebarHeaderActions ? { headerActions: threadSidebarHeaderActions } : {}),
-  };
-  const threadTabListProps: Omit<ThreadSidebarProps, "onHide" | "side" | "className"> = {
-    threads: threadListProps.threads,
-    ...(threadListProps.activeThreadId ? { activeThreadId: threadListProps.activeThreadId } : {}),
-    streamingThreadIds: threadListProps.streamingThreadIds,
-    isLoading: threadListProps.isLoading,
-    showActivePreview: false,
-    onSelect: threadListProps.onSelect,
-    ...(threadListProps.onNew ? { onNew: threadListProps.onNew } : {}),
-    ...(threadListProps.onDelete ? { onDelete: threadListProps.onDelete } : {}),
-    ...(threadListProps.onRename ? { onRename: threadListProps.onRename } : {}),
-    ...(threadListProps.onCancel ? { onCancel: threadListProps.onCancel } : {}),
+    ...(!tabbedThreads && threadSidebarHeaderActions
+      ? { headerActions: threadSidebarHeaderActions }
+      : {}),
   };
 
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
@@ -201,11 +197,14 @@ export const ChatThreadLayout = ({
     ) {
       return;
     }
-    setOpenTabIds((previous) => syncThreadTabs(previous, threads ?? [], activeThreadId));
+    setOpenTabIds((previous) =>
+      syncThreadTabs(previous, threadsError ? undefined : threads, activeThreadId),
+    );
     setReconciledTabStorageKey(threadTabsStorageKey ?? "session");
   }, [
     tabbedThreads,
     threads,
+    threadsError,
     activeThreadId,
     isLoadingThreads,
     threadTabsStorageKey,
@@ -279,7 +278,7 @@ export const ChatThreadLayout = ({
           <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
             {tabbedThreads && (
               <ThreadTabs
-                {...threadTabListProps}
+                {...threadListProps}
                 openThreadIds={openTabIds}
                 onCloseTab={closeTab}
                 onCloseTabsToSide={closeTabsToSide}

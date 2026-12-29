@@ -21,6 +21,29 @@ describe("Markdown layout", () => {
     }
   });
 
+  it("gives plain fenced code the theme foreground without overriding token colors", async () => {
+    const stylesheet = new URL("../src/styles.css", import.meta.url);
+    const compiler = await compile(await readFile(stylesheet, "utf8"), {
+      base: fileURLToPath(new URL(".", stylesheet)),
+      onDependency: () => undefined,
+    });
+    for (const Component of [AssistantMarkdown, ToolMarkdown]) {
+      const html = renderToStaticMarkup(
+        createElement(Component, { children: "```text\nPaste into Genie Code\n```" }),
+      );
+      const classes = html.match(/^<div class="([^"]+)"/)?.[1]?.split(" ") ?? [];
+      assert.ok(classes.includes("prose"));
+      assert.match(html, /<pre\b[^>]*><code\b.*--sdm-c:inherit.*Paste into Genie Code/);
+      // The named `text-foreground` variant is missing from some host builds.
+      assert.ok(classes.includes("prose-pre:text-[var(--foreground)]"));
+      const css = compiler.build(classes);
+      assert.match(
+        css,
+        /\.prose-pre\\:text-[^{]+:where\(pre\)[^{]*\{\s*color: var\(--foreground\);/,
+      );
+    }
+  });
+
   it("compiles paragraph and heading rhythm from the published stylesheet", async () => {
     const stylesheet = new URL("../src/styles.css", import.meta.url);
     const compiler = await compile(await readFile(stylesheet, "utf8"), {

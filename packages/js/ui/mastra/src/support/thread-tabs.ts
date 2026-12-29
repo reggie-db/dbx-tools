@@ -83,11 +83,12 @@ export async function storeThreadTabs(
  */
 export function syncThreadTabs(
   openIds: string[],
-  threads: ThreadSummary[],
+  threads: ThreadSummary[] | undefined,
   activeThreadId?: string,
 ): string[] {
-  const known = new Set(threads.map((thread) => thread.id));
-  let next = openIds.filter((id) => known.has(id) || id === activeThreadId);
+  // A failed list is unknown. Only a successful load can confirm a deletion.
+  const known = threads && new Set(threads.map((thread) => thread.id));
+  let next = known ? openIds.filter((id) => known.has(id) || id === activeThreadId) : openIds;
   if (activeThreadId && !next.includes(activeThreadId)) next = [...next, activeThreadId];
   const unchanged = next.length === openIds.length && next.every((id, i) => id === openIds[i]);
   return unchanged ? openIds : next;

@@ -412,6 +412,11 @@ show/hide toggle. Below 768px of chat width the panel becomes an overlay drawer
 on the same edge, so the transcript never loses room. The drawer is
 session-scoped and starts closed, and closes itself after a selection.
 
+If the conversation list fails to load, select **Retry** in the sidebar, drawer,
+or history menu. Previously loaded conversations remain available during a
+refresh. For a controlled `ChatView`, pass `threadsError` and `onRetryThreads`
+to provide the same recovery action.
+
 The composer accepts images from the upload action, drag and drop, or clipboard
 paste. Oversized images use the same client-side resize path before submission.
 

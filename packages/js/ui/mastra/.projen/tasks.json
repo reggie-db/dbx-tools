@@ -175,6 +175,7 @@
             "./test/suggestions.test.ts",
             "./test/thoughts-disclosure.test.ts",
             "./test/thread-labels.test.ts",
+            "./test/thread-list-error.test.ts",
             "./test/thread-persistence.test.ts",
             "./test/thread-sessions.test.ts",
             "./test/thread-tabs.test.ts",

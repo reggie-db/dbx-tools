@@ -1960,6 +1960,8 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           ...(activeThreadId ? { activeThreadId } : {}),
           streamingThreadIds,
           isLoadingThreads,
+          threadsError,
+          onRetryThreads: refreshThreads,
           onSelectThread: selectThread,
           onNewThread: newThread,
           onDeleteThread: deleteThread,

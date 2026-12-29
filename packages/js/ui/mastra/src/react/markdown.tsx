@@ -184,8 +184,10 @@ const MARKDOWN_LINK_CLASSES = cn(
   "[&_[data-streamdown=link]]:focus-visible:ring-2 [&_[data-streamdown=link]]:focus-visible:ring-ring [&_[data-streamdown=link]]:focus-visible:ring-offset-2",
 );
 
+// Some host builds omit named prose color variants. Reference the AppKit token
+// directly on pre so uncolored code inherits it and Shiki still owns its spans.
 const MARKDOWN_THEME_CLASSES = cn(
-  "prose-headings:text-foreground prose-code:text-foreground",
+  "prose-headings:text-foreground prose-code:text-foreground prose-pre:text-[var(--foreground)]",
   "prose-blockquote:text-muted-foreground prose-blockquote:border-border prose-hr:border-border",
   "prose-ul:list-outside prose-ol:list-outside",
 );
