@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-14T21:00:49Z'
-updated_date: '2026-12-29T01:29:35Z'
+updated_date: '2026-12-29T01:31:54Z'
 labels:
   - performance
   - infrastructure
@@ -89,6 +89,8 @@ Decisions: archives and compiled output are never reused between attempts, so th
 Validation run on the final code: projen unit tests plus the two root policy tests, 196 pass and 1 fail; all projen smoke tests, 172 pass and 0 fail; ESLint, Prettier, production TypeScript, docs:link-check and docs:check-readme-policy pass. Two failures also occur at b41707671 and are outside this task: shared-core usage reports options.DatabricksProfileListSchema as unused, and test TypeScript reports packed-consumer.smoke.test.ts(109,22).
 
 Not run or measured: real registry uploads and their latency, a release, a deployment, the GitHub Actions release workflow, Linux, and hosts below the 12 GiB threshold (the single-compiler path was measured through DBX_TOOLS_SEQUENTIAL_VALIDATION=1). Repeating a Python upload against a non-volatile devpi index was not tested. Research docs 395 and 398 were left unchanged and still describe the state before this work.
+
+Integrated verification at b51b4a90a: release, local-publish, publish, CLI dependency and shared-core usage checks all passed (96/96). The scanner failure from the isolated benchmark checkout was fixed and regression-tested in TASK-90.10.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

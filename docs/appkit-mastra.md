@@ -1275,8 +1275,9 @@ MLflow reporting, OTel tracing, or the official AI SDK chat route.
 `observability.buildObservability()` wires Mastra tracing when OTLP export is
 configured. `feedbackMode` is the only feedback setting:
 
-- `auto` prefers direct Genie feedback when Genie Agent Mode and a space are
-  available, otherwise MLflow when tracing is configured, otherwise none.
+- `auto` enables Genie feedback when Genie Agent Mode and a space are available,
+  and MLflow feedback when an experiment and trace exporter are configured. A
+  response with both a Genie message and a trace can receive both assessments.
 - `genie` or `mlflow` selects that destination and fails startup when it is not
   available.
 - `none` disables feedback.
@@ -1324,6 +1325,12 @@ mastra({
 In Genie Agent Mode, the UI sends Rating and Comment to the originating Genie
 message and displays the original Request in the feedback dialog. In MLflow
 mode, `mlflow.logFeedback()` logs a human assessment against the active trace.
+In Databricks Apps, the app service principal writes the assessment. Grant it
+write access to the experiment. The forwarded email or user ID identifies the
+human in `source_id`. Neither `genieIdentity` nor `modelWorkspaceClient` selects
+this credential. Enabling the destination checks the tracing configuration;
+MLflow checks write permissions when the user submits feedback.
+
 On Apps UC traces it reads the experiment's
 `mlflow.experiment.databricksTraceDestinationPath` tag (or the spans-table tag)
 so the assessment URI matches the row the experiment UI shows. The response
