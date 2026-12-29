@@ -51,7 +51,7 @@ export function resolveApprovalContinuation(
   };
 }
 
-/** Resume an approval-gated tool call and remove its pending UI state. */
+/** Resume a tool call paused for approval or a fresh credential and clear its pending UI state. */
 export function useChatApprovals({
   activeKey,
   agentId,
@@ -93,30 +93,20 @@ export function useChatApprovals({
         };
       });
 
-      logger.info(decision.approved ? "approved" : "denied", {
+      const reauthorized = decision.approved && decision.reauthorized === true;
+      logger.info(reauthorized ? "continued" : decision.approved ? "approved" : "denied", {
         tool: toolName,
         toolCallId,
         runId,
       });
       const streamThreadId = activeKey === DEFAULT_THREAD_SESSION_KEY ? undefined : activeKey;
-      await driveStream(activeKey, assistantId, (signal) =>
-        decision.approved
-          ? mastraClient.approveToolCallStream(agentId, {
-              runId,
-              toolCallId,
-              threadId: streamThreadId,
-              requestContext,
-              signal,
-            })
-          : mastraClient.declineToolCallStream(agentId, {
-              runId,
-              toolCallId,
-              threadId: streamThreadId,
-              reason: decision.reason,
-              requestContext,
-              signal,
-            }),
-      );
+      await driveStream(activeKey, assistantId, (signal) => {
+        const params = { runId, toolCallId, threadId: streamThreadId, requestContext, signal };
+        if (reauthorized) return mastraClient.continueToolCallStream(agentId, params);
+        return decision.approved
+          ? mastraClient.approveToolCallStream(agentId, params)
+          : mastraClient.declineToolCallStream(agentId, { ...params, reason: decision.reason });
+      });
     },
     [activeKey, agentId, driveStream, getSession, mastraClient, updateSession],
   );

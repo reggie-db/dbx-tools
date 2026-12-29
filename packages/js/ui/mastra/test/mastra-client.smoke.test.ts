@@ -281,6 +281,17 @@ describe("MastraPluginClient AI SDK transport", () => {
     const body = await received.json();
     assert.deepEqual(body.resumeData, { approved: true });
     assert.deepEqual(body.requestContext, { storeId: "store-1" });
+
+    const continued = await client.continueToolCallStream("support", {
+      runId: "run-2",
+      toolCallId: "tool-2",
+      threadId: "thread-1",
+    });
+    await continued.stream.cancel();
+    const continuation = await received.json();
+    assert.equal(continuation.runId, "run-2");
+    assert.equal(continuation.toolCallId, "tool-2");
+    assert.deepEqual(continuation.resumeData, { reauthorized: true });
   });
 
   it("forwards a native tool-decline reason", async () => {

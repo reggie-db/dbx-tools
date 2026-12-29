@@ -47,5 +47,7 @@ Approval cards show one compact title row with a spinner while their description
 loads and hide decision controls until ready. Once ready, keep the short approval
 title separate from the softer description below it; raw request details remain
 collapsed. Do not put the full explanation into the warning-colored title.
+Render a native reauthorization suspension with Continue only. A continuation
+must target the original run and call and must never send an approval decision.
 
 Durable replay and run-persistence rules are in [`packages/js/node/appkit-mastra/AGENTS.md`](../../node/appkit-mastra/AGENTS.md).

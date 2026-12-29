@@ -37,6 +37,7 @@ import {
   readBrowserMessageTimestamps,
   type BrowserMessageTimestamps,
 } from "../support/browser-transcript.ts";
+import { isPendingReauthPart } from "../support/reauthorization.ts";
 
 const BOTTOM_THRESHOLD_PX = 24;
 const TOP_LOAD_MORE_THRESHOLD_PX = 120;
@@ -56,7 +57,8 @@ const assistantMessageHasVisibleContent = (
       isToolUIPart(part) ||
       (part.type === AGENT_STATUS_PART_TYPE &&
         AgentStatusPartDataSchema.safeParse(part.data).success) ||
-      part.type === "data-tool-call-approval",
+      part.type === "data-tool-call-approval" ||
+      isPendingReauthPart(part),
   ) ||
     Boolean(events?.length));
 

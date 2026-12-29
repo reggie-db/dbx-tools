@@ -487,6 +487,8 @@ export type ApprovalDecision =
        */
       runId?: string;
       input: unknown;
+      /** Set by Continue on a tool waiting for a fresh user credential. */
+      reauthorized?: true;
     }
   | {
       approved: false;
@@ -500,7 +502,7 @@ export type ApprovalDecision =
     };
 
 /**
- * One approval-gated tool call paused mid-turn. `runId` is the
+ * One tool call paused mid-turn for an approval or a fresh user credential. `runId` is the
  * Mastra workflow id needed to resume; it's always present when the
  * card came from a live approval part or native suspended-run storage.
  * It remains optional for controlled transports that cannot provide it.
@@ -512,5 +514,7 @@ export type PendingApproval = {
   runId?: string;
   /** Optional human-readable display copy supplied by the tool or host. */
   summary?: string;
+  /** The tool needs the user's current credential, not an approval decision. */
+  reauthorize?: true;
   input: unknown;
 };

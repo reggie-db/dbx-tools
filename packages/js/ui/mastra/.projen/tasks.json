@@ -151,6 +151,7 @@
             "./test/chat-approvals.test.ts",
             "./test/chat-diagnostics.test.ts",
             "./test/chat-feedback.test.ts",
+            "./test/chat-history-reauthorization.test.ts",
             "./test/chat-prompt-style.test.ts",
             "./test/chat-stream.test.ts",
             "./test/chat-thread-layout.test.ts",

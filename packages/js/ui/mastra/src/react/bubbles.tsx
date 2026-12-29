@@ -62,6 +62,7 @@ import {
 import { readBrowserMessageTimestamps } from "../support/browser-transcript.ts";
 import type { ExportFormat } from "../support/export.ts";
 import { assistantTextSections, lastToolPartIndex } from "../support/message-text.ts";
+import { isPendingReauthPart } from "../support/reauthorization.ts";
 import { mergeToolEvents, toolEventsFromParts } from "../support/tool-events.ts";
 
 // User / assistant message bubbles plus the inline approval card and
@@ -167,6 +168,8 @@ const ApprovalPreview = ({ input }: { input: unknown }) => {
   );
 };
 
+const REAUTH_MESSAGE = "Your Databricks sign-in needs to be refreshed before this step can run.";
+
 /**
  * Inline approval prompt rendered when a `requireApproval: true` tool is
  * paused in the agent loop. Approve / deny flows through
@@ -179,6 +182,7 @@ const ToolApprovalCard = ({
   runId,
   input,
   providedMessage,
+  reauthorize = false,
   onResolve,
   summarizeApproval,
   disabled,
@@ -189,6 +193,8 @@ const ToolApprovalCard = ({
   runId?: string;
   input: unknown;
   providedMessage?: string;
+  /** Waits for the user's current credential, so Continue replaces approve and deny. */
+  reauthorize?: boolean;
   onResolve?: (decision: ApprovalDecision) => void | Promise<void>;
   summarizeApproval?: (toolName: string, input: unknown, signal?: AbortSignal) => Promise<string>;
   disabled?: boolean;
@@ -196,7 +202,9 @@ const ToolApprovalCard = ({
   const [pending, setPending] = useState(false);
   const [decision, setDecision] = useState<"approved" | "denied" | null>(null);
   const [expired, setExpired] = useState(false);
-  const providedSummary = providedMessage?.trim() || approvalDisplayText(input);
+  const providedSummary = reauthorize
+    ? REAUTH_MESSAGE
+    : providedMessage?.trim() || approvalDisplayText(input);
   const [generatedSummary, setGeneratedSummary] = useState<string>();
   const [summaryLoading, setSummaryLoading] = useState(
     !providedSummary && !asEmailInput(input) && Boolean(summarizeApproval),
@@ -226,7 +234,15 @@ const ToolApprovalCard = ({
     setDecision(approved ? "approved" : "denied");
     Promise.resolve(
       approved
-        ? onResolve({ approved: true, messageId, toolName, toolCallId, runId, input })
+        ? onResolve({
+            approved: true,
+            messageId,
+            toolName,
+            toolCallId,
+            runId,
+            input,
+            ...(reauthorize ? { reauthorized: true } : {}),
+          })
         : onResolve({
             approved: false,
             messageId,
@@ -255,12 +271,15 @@ const ToolApprovalCard = ({
         ) : (
           <MessageSquareIcon className="size-3.5 shrink-0" />
         )}
-        <span>Approval needed: {humanizeToolName(toolName)}</span>
+        <span>
+          {reauthorize ? "Paused" : "Approval needed"}: {humanizeToolName(toolName)}
+        </span>
       </div>
       {!summaryLoading && summary ? (
         <p className="mt-2 text-sm leading-relaxed break-words text-muted-foreground">{summary}</p>
       ) : null}
       {!summaryLoading &&
+        !reauthorize &&
         (asEmailInput(input) ? (
           <div className="mt-2">
             <EmailApprovalPreview email={asEmailInput(input)!} />
@@ -271,7 +290,7 @@ const ToolApprovalCard = ({
       {expired ? (
         <div className="mt-3 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <MessageSquareIcon className="size-3.5" />
-          <span>This approval is no longer available.</span>
+          <span>This {reauthorize ? "step" : "approval"} is no longer available.</span>
         </div>
       ) : decision ? (
         <div className="mt-3 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -283,8 +302,12 @@ const ToolApprovalCard = ({
           <span>
             {decision === "approved"
               ? pending
-                ? "Approving…"
-                : "Approved"
+                ? reauthorize
+                  ? "Continuing…"
+                  : "Approving…"
+                : reauthorize
+                  ? "Continued"
+                  : "Approved"
               : pending
                 ? "Denying…"
                 : "Denied"}
@@ -299,19 +322,21 @@ const ToolApprovalCard = ({
             disabled={disabled || pending || !onResolve}
             onClick={() => handle(true)}
           >
-            <CheckIcon className="size-3" />
-            Approve
+            {!reauthorize && <CheckIcon className="size-3" />}
+            {reauthorize ? "Continue" : "Approve"}
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={disabled || pending || !onResolve}
-            onClick={() => handle(false)}
-          >
-            <XIcon className="size-3" />
-            Deny
-          </Button>
+          {!reauthorize && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={disabled || pending || !onResolve}
+              onClick={() => handle(false)}
+            >
+              <XIcon className="size-3" />
+              Deny
+            </Button>
+          )}
           {!onResolve && (
             <span className="ml-1 text-[11px] text-muted-foreground">
               (approval handler not wired on this page)
@@ -324,8 +349,8 @@ const ToolApprovalCard = ({
 };
 
 /**
- * Pull every approval-pending tool call out of an assistant message's
- * `data-tool-call-approval` parts.
+ * Pull every tool call waiting for an approval or a fresh credential out of an
+ * assistant message's native suspension parts.
  */
 const collectPendingApprovals = (parts: UIMessage["parts"]): PendingApproval[] => {
   const resolvedToolCallIds = new Set<string>();
@@ -340,7 +365,8 @@ const collectPendingApprovals = (parts: UIMessage["parts"]): PendingApproval[] =
   const out: PendingApproval[] = [];
   for (const part of parts ?? []) {
     const type = (part as { type?: unknown }).type;
-    if (type !== "data-tool-call-approval") continue;
+    const reauthorize = isPendingReauthPart(part as { type: string; data?: unknown });
+    if (type !== "data-tool-call-approval" && !reauthorize) continue;
     const data = (part as { data?: unknown }).data;
     if (!data || typeof data !== "object") continue;
     const d = data as {
@@ -365,6 +391,7 @@ const collectPendingApprovals = (parts: UIMessage["parts"]): PendingApproval[] =
             ? d.description
             : undefined,
       input: d.args,
+      ...(reauthorize ? { reauthorize } : {}),
     });
   }
   return out;
@@ -709,6 +736,7 @@ export const AssistantBubble = ({
             runId={p.runId}
             input={p.input}
             providedMessage={p.summary}
+            reauthorize={p.reauthorize}
             onResolve={onResolveToolApproval}
             summarizeApproval={summarizeApproval}
           />

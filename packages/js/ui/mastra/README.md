@@ -549,6 +549,9 @@ The UI understands the extra events produced by
   short explanation through the plugin's configured fast-model resolver, with
   unchanged arguments collapsed under Request details. Controlled `ChatView`
   hosts can provide `summarizeApproval` to use the same flow.
+- A tool paused for a fresh user credential becomes a card with only Continue.
+  Continuing sends a new authenticated request for the same run and tool call; it
+  never approves anything. The card returns after a reload.
 - Native tool-call and tool-result payloads remain complete. Event previews
   bound large strings and collections without modifying the native payload.
   Genie keeps a trailing, initially closed Details row after its semantic

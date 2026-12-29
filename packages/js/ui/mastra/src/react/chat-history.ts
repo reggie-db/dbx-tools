@@ -10,6 +10,7 @@ import type {
 } from "./chat-sessions.ts";
 import type { PendingApproval, MessageFeedback } from "./types.ts";
 import type { MastraPluginClient } from "../support/mastra-client.ts";
+import { isReauthSuspension } from "../support/reauthorization.ts";
 import { isSessionRunning } from "../support/thread-sessions.ts";
 
 const HISTORY_PAGE_SIZE = 20;
@@ -43,7 +44,7 @@ interface UseChatHistoryOptions {
 type SuspendedRuns = Awaited<ReturnType<MastraPluginClient["suspendedRuns"]>>["runs"];
 
 /** Recover actionable approval cards from Mastra's persisted suspended runs. */
-function pendingApprovals(
+export function pendingApprovals(
   messages: UIMessage[],
   runs: SuspendedRuns,
 ): Record<string, PendingApproval[]> {
@@ -51,7 +52,9 @@ function pendingApprovals(
   const assistantMessages = messages.filter((message) => message.role === "assistant");
   for (const run of runs) {
     for (const toolCall of run.toolCalls) {
-      if (!toolCall.requiresApproval || !toolCall.toolCallId || !toolCall.toolName) continue;
+      const reauthorize = isReauthSuspension(toolCall.suspendPayload);
+      if (!toolCall.requiresApproval && !reauthorize) continue;
+      if (!toolCall.toolCallId || !toolCall.toolName) continue;
       const owner =
         [...assistantMessages]
           .reverse()
@@ -68,6 +71,7 @@ function pendingApprovals(
           toolCallId: toolCall.toolCallId,
           toolName: toolCall.toolName,
           input: toolCall.args,
+          ...(reauthorize ? { reauthorize } : {}),
         },
       ];
     }

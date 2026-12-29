@@ -18,6 +18,29 @@ afterEach(() => {
 });
 
 describe("approval explanation", () => {
+  it("offers only Continue for a credential suspension", () => {
+    const message = {
+      id: "answer",
+      role: "assistant",
+      parts: [
+        {
+          type: "data-tool-call-suspended",
+          data: {
+            runId: "r",
+            toolCallId: "call",
+            toolName: "lookup",
+            suspendPayload: { reason: "reauth-required", trigger: "expiring" },
+          },
+        },
+      ],
+    } as UIMessage;
+    const markup = renderToStaticMarkup(
+      createElement(AssistantBubble, { message, isLast: true, status: "ready" }),
+    );
+    assert.match(markup, />Continue</);
+    assert.doesNotMatch(markup, /Approve|Deny|Decline|Approval needed/);
+  });
+
   it("uses component-provided copy without generating text, and keeps raw details collapsed", () => {
     const message = {
       id: "answer",

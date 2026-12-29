@@ -1,5 +1,5 @@
 import { usePluginClientConfig } from "@databricks/appkit-ui/react";
-import { toError } from "@dbx-tools/shared-core";
+import { type ReauthResumeData, toError } from "@dbx-tools/shared-core";
 import {
   type Chart,
   type DefaultModelResponse,
@@ -396,7 +396,19 @@ export class MastraPluginClient extends MastraClient {
       signal?: AbortSignal;
     },
   ): Promise<MastraStreamResponse> {
-    return this.#toolApprovalStream(agentId, true, params);
+    return this.#toolApprovalStream(agentId, { approved: true }, params);
+  }
+
+  /**
+   * Continue a tool that paused for a fresh user credential. This request
+   * carries the credential; the body only confirms the user's action.
+   */
+  async continueToolCallStream(
+    agentId: string,
+    params: Parameters<MastraPluginClient["approveToolCallStream"]>[1],
+  ): Promise<MastraStreamResponse> {
+    const resumeData: ReauthResumeData = { reauthorized: true };
+    return this.#toolApprovalStream(agentId, resumeData, params);
   }
 
   /**
@@ -413,17 +425,17 @@ export class MastraPluginClient extends MastraClient {
       signal?: AbortSignal;
     },
   ): Promise<MastraStreamResponse> {
-    return this.#toolApprovalStream(agentId, false, params);
+    const resumeData = { approved: false, ...(params.reason ? { reason: params.reason } : {}) };
+    return this.#toolApprovalStream(agentId, resumeData, params);
   }
 
   async #toolApprovalStream(
     agentId: string,
-    approved: boolean,
+    resumeData: Record<string, unknown>,
     params: {
       runId: string;
       toolCallId: string;
       threadId?: string;
-      reason?: string;
       requestContext?: RequestContext;
       signal?: AbortSignal;
     },
@@ -433,10 +445,7 @@ export class MastraPluginClient extends MastraClient {
       chatId: params.threadId ?? params.runId,
       messages: [],
       body: {
-        resumeData: {
-          approved,
-          ...(!approved && params.reason ? { reason: params.reason } : {}),
-        },
+        resumeData,
         runId: params.runId,
         toolCallId: params.toolCallId,
         ...(params.requestContext ? { requestContext: params.requestContext } : {}),
@@ -641,7 +650,7 @@ export class MastraPluginClient extends MastraClient {
       .deleteMessages(messageIds);
   }
 
-  /** Discover approval-gated runs persisted for a conversation. */
+  /** Discover runs persisted while waiting for an approval or a fresh credential. */
   async suspendedRuns(
     agentId: string,
     threadId: string,
