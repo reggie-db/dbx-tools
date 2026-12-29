@@ -302,6 +302,56 @@ describe("superviseProcessForever", () => {
     }
   });
 
+  it("observes the rejected promise of a child that cannot start", async () => {
+    const failure = new Error("spawn EACCES");
+    const logged = Promise.withResolvers<unknown>();
+    const supervisor = superviseProcessForever({
+      name: "test-client",
+      logger: {
+        ...logger("test:supervisor"),
+        warn: (message: string, fields?: { error?: unknown }) => {
+          if (message === "test-client process failed") logged.resolve(fields?.error);
+        },
+      } as ReturnType<typeof logger>,
+      retryDelaysMs: [60_000],
+      start: () => {
+        const rejected = Promise.reject(failure);
+        return Object.assign(new FakeChild(), {
+          then: rejected.then.bind(rejected),
+          catch: rejected.catch.bind(rejected),
+        }) as unknown as ChildProcessResult;
+      },
+    });
+    try {
+      assert.equal(await logged.promise, failure);
+    } finally {
+      await supervisor.stop();
+    }
+  });
+
+  it("honors a restart requested by the retrying state listener", async () => {
+    const children: FakeChild[] = [];
+    const started = Promise.withResolvers<void>();
+    const supervisor = superviseProcessForever({
+      name: "test-client",
+      logger: logger("test:supervisor"),
+      retryDelaysMs: [60_000],
+      start: () => startChild(children),
+      onStateChange: ({ phase }) => {
+        if (phase === "retrying") void supervisor.restart();
+        if (phase === "running") started.resolve();
+      },
+    });
+    try {
+      await started.promise;
+      children[0]!.emit("exit", 1, null);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.equal(children.length, 2);
+    } finally {
+      await supervisor.stop();
+    }
+  });
+
   it("restarts the active child on request without waiting for backoff", async () => {
     const children: FakeChild[] = [];
     const supervisor = superviseProcessForever({

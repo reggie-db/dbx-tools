@@ -967,6 +967,8 @@ async function readLines(stream: Readable, onLine: LineHandler): Promise<void> {
     for await (const line of rl) onLine(line);
   } finally {
     rl.close();
+    // A failed callback stops readline. Drain the pipe so the child can still exit.
+    if (!stream.readableEnded) stream.resume();
   }
 }
 
@@ -1271,6 +1273,8 @@ export function spawn(...args: SpawnArgs<ExecOptions>): ChildProcessResult {
   const reads: Promise<void>[] = [];
   queueLineReads(reads, proc.stdout, stdoutHandler);
   queueLineReads(reads, proc.stderr, stderrHandler);
+  // Observe pipe errors immediately, even if the process is still running.
+  const io = Promise.allSettled([stdinWrite, ...reads]);
 
   const completion = (async (): Promise<ExecResult> => {
     try {
@@ -1278,19 +1282,21 @@ export function spawn(...args: SpawnArgs<ExecOptions>): ChildProcessResult {
       let commandNotFoundError: NodeJS.ErrnoException | undefined;
       try {
         exitCode = await waitForExit(proc);
-        await Promise.all([stdinWrite, ...reads]);
       } catch (err) {
         if (!isCommandNotFoundError(err)) {
-          await Promise.allSettled([stdinWrite, ...reads]);
+          await io;
           throw err;
         }
         proc.stdin?.destroy();
         proc.stdout?.destroy();
         proc.stderr?.destroy();
         await Promise.allSettled([stdinWrite]);
-        for (const read of reads) void read.catch(() => undefined);
         commandNotFoundError = err;
         exitCode = COMMAND_NOT_FOUND_EXIT_CODE;
+      }
+      if (!commandNotFoundError) {
+        const failure = (await io).find((result) => result.status === "rejected");
+        if (failure) throw failure.reason;
       }
 
       const result = createExecResult(exitCode, stdoutLines, stderrLines, trim);

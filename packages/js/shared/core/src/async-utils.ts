@@ -261,6 +261,7 @@ export function tieAbortSignal(child: AbortController, parent?: AbortSignal): vo
   }
   parent.addEventListener("abort", () => child.abort(parent.reason), {
     once: true,
+    signal: child.signal,
   });
 }
 
@@ -288,6 +289,25 @@ export function combineAbortSignals(
   const present = signals.filter((signal): signal is AbortSignal => signal !== undefined);
   if (present.length <= 1) return present[0];
   return AbortSignal.any(present);
+}
+
+/**
+ * Stop waiting for work that cannot itself be cancelled, such as an SDK
+ * authentication hook. An already aborted signal prevents the work from starting.
+ */
+export async function untilAborted<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return run();
+  signal.throwIfAborted();
+  let abort!: () => void;
+  const cancelled = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+  try {
+    return await Promise.race([run(), cancelled]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
 }
 
 /**

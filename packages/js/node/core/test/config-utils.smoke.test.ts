@@ -278,6 +278,27 @@ describe("schema-driven option resolution", () => {
     );
   });
 
+  it("skips file lookups for explicit-only options and runs transforms once", async () => {
+    let transforms = 0;
+    const explicitOnly = z.object({
+      name: z
+        .string()
+        .transform((name) => `${name}-${++transforms}`)
+        .optional()
+        .meta({ env: [] }),
+    });
+    const options: ConfigOptions = {
+      sources: "bundle",
+      get bundleData(): never {
+        throw new Error("unexpected bundle read");
+      },
+    };
+    assert.deepEqual(resolveOpts(explicitOnly, undefined, options), {});
+    assert.deepEqual(await resolveOptsAsync(explicitOnly, undefined, options), {});
+    assert.equal(resolveOpts(explicitOnly, { name: "item" }, options).name, "item-1");
+    assert.equal((await resolveOptsAsync(explicitOnly, { name: "item" }, options)).name, "item-2");
+  });
+
   it("throws on invalid values with the field, key, and source but not the value", () => {
     assert.throws(
       () => resolveOpts(schema, null, data({ TIMEOUT_MS: "secret-looking" })),

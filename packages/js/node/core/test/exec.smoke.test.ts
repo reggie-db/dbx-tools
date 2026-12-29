@@ -348,6 +348,19 @@ describe("live process handle", () => {
     assert.equal(viaThen, "hi");
   });
 
+  it("propagates line handler failures even when their code is ENOENT", async () => {
+    const failure = Object.assign(new Error("missing input file"), { code: "ENOENT" });
+    const child = exec.spawn(process.execPath, ["-e", "console.log('ready')"], {
+      ...QUIET_STDIO,
+      stdout: {
+        onLine: () => {
+          throw failure;
+        },
+      },
+    });
+    await assert.rejects(child, (error) => error === failure);
+  });
+
   it("streams lines without retaining them when capture is disabled", async () => {
     const lines: string[] = [];
     const result = await exec.spawn(process.execPath, ["-e", "console.log('hi')"], {

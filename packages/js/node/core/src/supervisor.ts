@@ -165,6 +165,11 @@ export function superviseProcessForever(
         await options.prepare?.(controller.signal);
         if (controller.signal.aborted) break;
         child = options.start();
+        // Restarts follow the child's events; its promise also rejects when it cannot start, and
+        // an unobserved rejection ends a Node supervisor.
+        void Promise.resolve(child).catch((error: unknown) =>
+          options.logger.warn(`${options.name} process failed`, { error: toError(error) }),
+        );
         stopping = undefined;
         report({ phase: "running", pid: child.pid, startedAt });
         // A restart requested while preparing applies to the child just started.
@@ -190,15 +195,15 @@ export function superviseProcessForever(
       report({ phase: "retrying", outcome, delayMs });
       const retryController = new AbortController();
       wakeRetry = () => retryController.abort();
-      const onAbort = () => retryController.abort();
-      controller.signal.addEventListener("abort", onAbort, { once: true });
       try {
-        await sleep(delayMs, retryController.signal);
+        // A state listener may have requested restart or stop before wakeRetry existed.
+        if (!restartRequested) {
+          await sleep(delayMs, AbortSignal.any([controller.signal, retryController.signal]));
+        }
       } catch {
         // Woken by restart() or stop(); the loop condition decides which.
       } finally {
         wakeRetry = undefined;
-        controller.signal.removeEventListener("abort", onAbort);
       }
       if (restartRequested) {
         restartRequested = false;

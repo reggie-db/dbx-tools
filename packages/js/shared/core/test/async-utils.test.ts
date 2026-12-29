@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { describe, it } from "node:test";
 
 import { asyncUtils } from "../index.ts";
@@ -68,6 +69,29 @@ describe("asyncUtils.mapConcurrent", () => {
       asyncUtils.mapConcurrent([1], async (value) => value, { concurrency: 0 }),
       /concurrency must be a positive integer/,
     );
+  });
+});
+
+describe("asyncUtils.tieAbortSignal", () => {
+  it("releases the parent's listener when a poll ends early", async () => {
+    const parent = new AbortController();
+    for await (const signal of asyncUtils.poll<AbortSignal>(({ signal }) => signal, {
+      intervalMs: 1000,
+      signal: parent.signal,
+    })) {
+      assert.equal(signal.aborted, false);
+      break;
+    }
+    assert.equal(parent.signal.aborted, false);
+    assert.equal(getEventListeners(parent.signal, "abort").length, 0);
+  });
+
+  it("forwards the parent's cancellation reason", () => {
+    const parent = new AbortController();
+    const child = new AbortController();
+    asyncUtils.tieAbortSignal(child, parent.signal);
+    parent.abort(new Error("cancelled"));
+    assert.equal(child.signal.reason, parent.signal.reason);
   });
 });
 

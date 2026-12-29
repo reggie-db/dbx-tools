@@ -327,6 +327,7 @@ function values(input: ConfigKey, options: ConfigOptions = {}): Sequence<ConfigL
   const sources = configSources(options);
   return sequence({
     *[Symbol.iterator](): Generator<ConfigLookup> {
+      if (candidates.length === 0) return;
       for (const source of sources) {
         if (source === "secret") {
           yield* secretValues(candidates, options);
@@ -542,19 +543,21 @@ function parseResolvedOpts<S extends z.ZodObject>(
   const input: Record<string, unknown> = {};
   fields.forEach((field, index) => {
     const value = resolved[index];
-    if (value === undefined) return;
-    const fieldSchema = schema.shape[field.key] as z.ZodType | undefined;
-    const parsed = fieldSchema?.safeParse(value.value);
-    if (parsed && !parsed.success) throw invalidOptError(field, value, parsed.error);
-    input[field.key] = value.value;
+    if (value !== undefined) input[field.key] = value.value;
   });
-  return schema.parse(input) as z.output<S>;
-}
-
-function invalidOptError(field: OptionField, value: ResolvedOptField, error: z.ZodError): Error {
-  const origin = value.source === "explicit" ? "explicit option" : `${value.key} (${value.source})`;
-  const issues = error.issues.map((issue) => issue.message).join("; ");
-  return new Error(`Invalid ${field.key} from ${origin}: ${issues}`);
+  const parsed = schema.safeParse(input);
+  if (parsed.success) return parsed.data as z.output<S>;
+  for (const [index, field] of fields.entries()) {
+    const value = resolved[index];
+    if (!value) continue;
+    const issues = parsed.error.issues.filter((issue) => issue.path[0] === field.key);
+    if (!issues.length) continue;
+    const origin =
+      value.source === "explicit" ? "explicit option" : `${value.key} (${value.source})`;
+    const detail = issues.map((issue) => issue.message).join("; ");
+    throw new Error(`Invalid ${field.key} from ${origin}: ${detail}`);
+  }
+  throw parsed.error;
 }
 
 /**

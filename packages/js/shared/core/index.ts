@@ -24,7 +24,7 @@ export * as predicate from "./src/predicate.ts";
 export * as reauthorization from "./src/reauthorization.ts";
 export * as stringUtils from "./src/string-utils.ts";
 export * as token from "./src/token.ts";
-export { mapConcurrent, boundedRetryDelay, poll, tieAbortSignal, combineAbortSignals, sleep } from "./src/async-utils.ts";
+export { mapConcurrent, boundedRetryDelay, poll, tieAbortSignal, combineAbortSignals, untilAborted, sleep } from "./src/async-utils.ts";
 export type { ConcurrentErrorMode, MapConcurrentOptions, PollContext, PollProducer, PollOptions } from "./src/async-utils.ts";
 export { logActiveLevel, logLevelEnabled } from "./src/bindings.ts";
 export { BrandFontFormatSchema, BrandRemoteWebFontSchema, BrandEmbeddedWebFontSchema, BrandWebFontSchema, MAX_BRAND_FONT_FACES, BrandFontStyleSchema, BrandFontWeightRangeSchema, BrandFontEmbeddingSchema, BrandRemoteFontFaceSchema, BrandEmbeddedFontFaceSchema, BrandFontFaceSchema, BrandColorRoleSchema, BrandAppearanceColorsSchema, BrandAppearancesSchema, BrandChartEncodingSchema, BrandChartRoleSchema, MAX_BRAND_CHART_CATEGORIES, BrandChartColorsSchema, BrandTypographySchema, BrandDensitySchema, DEFAULT_BRAND_ASSETS, BRAND_ASSET_PRESENT_STATUSES, BRAND_ASSET_MISSING_STATUSES, BrandAssetVariantStatusSchema, BrandAssetVariantEvidenceSchema, BrandAssetSetSchema, BrandColorsSchema, BrandVoiceSchema, BrandContextSchema, brandFontLoads, selectBrandAsset, parseBrandContext, defaultBrandContext } from "./src/brand-utils.ts";
