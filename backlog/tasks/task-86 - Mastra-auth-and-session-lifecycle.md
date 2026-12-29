@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@opencode'
 created_date: '2026-12-11T22:47:02Z'
-updated_date: '2026-12-29T01:32:58Z'
+updated_date: '2026-12-29T03:12:47Z'
 labels: []
 dependencies: []
 documentation:
@@ -44,4 +44,6 @@ December 23, 2026 backlog review: The first slice (fb59f4be7) shipped in v0.11.7
 Recovered from branch task-86-mastra-auth-session (recorded December 14, 2026, before the December 23 review): Progress note: Identity and server context tests pass (18/18). Phase 1 correctness (model SP fallback rules, Genie auth check, token payload logging) and Phase 2 memoization remain tracked in doc-71.
 
 73a9e27cc, c1a52b9b3, 6dde1322b and 9f7d67017 addressed thread-list errors with Retry, MLflow deadlines, per-identity probes, current-token catalog refresh, step-budget client priority and redundant demo workspaces. Local chat and durable tool replay verified against FEVM. Deployed dbx-tools-demo currently reports CRASHED; logs at 2026-12-22T22:17:30Z show unexpected PostgreSQL termination. An actual forwarded-user expiry/resume test remains outstanding.
+
+Merged task-86-identity (e1ce9da88..6e444f866) after reviewing the caller resolver, resume checks and workflow run ownership. Full test and compile passed on main; smoke suites passed for appkit, appkit-mastra, appkit-generator, appkit-web-search, appkit-slides and ui/mastra. Known gaps: no toolCallId idempotency (writes fail instead of repeating); a Genie question accepted before a rejected credential is not picked up again; workspace file tools and Code Mode do not pause on a 401 partway through; model calls have no lifetime check. The deployed demo crash was an unhandled pg pool error on the Mastra-owned pool; fixed with handlePoolDisconnects and a test that fails without it. Deployed checks follow the next release.
 <!-- SECTION:NOTES:END -->
