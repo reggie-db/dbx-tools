@@ -273,8 +273,12 @@ export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProvide
         await work();
       } catch (reason) {
         if (reason instanceof SlidesActionFailure && reason.stale) {
-          await loadDecks().catch(() => undefined);
-          setActionError("That presentation changed elsewhere. The list is current; try again.");
+          const refreshed = await loadDecks().catch(() => undefined);
+          setActionError(
+            refreshed
+              ? "That presentation changed elsewhere. The list is current; try again."
+              : "That presentation changed elsewhere. Could not refresh the list. Reload the page.",
+          );
         } else {
           setActionError(failureMessage(reason, "Could not complete that action."));
         }

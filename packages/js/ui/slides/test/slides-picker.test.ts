@@ -48,7 +48,7 @@ const originalFetch = globalThis.fetch;
 let browser: Window;
 let decks: Deck[];
 let calls: Array<{ action: string; deck: string | null; body: Record<string, unknown> }>;
-let failNext: { status: number; message: string } | undefined;
+let failNext: { status: number; message: string; failRefresh?: boolean } | undefined;
 let root: import("react-dom/client").Root;
 let container: HTMLElement;
 let react: typeof import("react");
@@ -71,9 +71,9 @@ function installFetch() {
     const action = url.pathname.split("/").pop()!;
     const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
     calls.push({ action, deck: url.searchParams.get("deck"), body });
-    if (failNext && action !== "deck.list") {
+    if (failNext && (action !== "deck.list" || failNext.status === 503)) {
       const { status, message } = failNext;
-      failNext = undefined;
+      failNext = failNext.failRefresh ? { status: 503, message: "Unavailable" } : undefined;
       return Response.json({ error: { message, status } }, { status });
     }
     const find = () => decks.find((candidate) => candidate.id === (body.id as string))!;
@@ -325,6 +325,16 @@ describe("host-owned deck picker", () => {
     expect(rowButton("Lakebase pitch")).toBeTruthy();
   });
 
+  it("does not claim the list is current when conflict recovery fails", async () => {
+    await mount();
+    await openPicker();
+    failNext = { status: 409, message: "Stale revision", failRefresh: true };
+    await openRowMenu("Lakebase pitch");
+    await click(byText('[role="menuitem"]', "Make a copy"));
+    expect(document.body.textContent).toContain("Could not refresh the list");
+    expect(document.body.textContent).not.toContain("list is current");
+  });
+
   it("waits for the editor to save before switching and stays when it cannot", async () => {
     const changes: string[] = [];
     await mount({ deckId: "q4", onDeckChange: (id: string) => changes.push(id) });
@@ -349,36 +359,36 @@ describe("host-owned deck picker", () => {
       error: null,
       revision: 4,
     });
-    const send = (data: unknown) =>
-      react.act(async () => {
-        window.dispatchEvent(
-          new MessageEvent("message", {
-            data,
-            origin: window.location.origin,
-            source: frameWindow,
-          }),
-        );
-      });
+    const send = (data: unknown) => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data,
+          origin: window.location.origin,
+          source: frameWindow,
+        }),
+      );
+    };
     Object.defineProperty(frameWindow, "postMessage", {
       configurable: true,
       value: (message: { id: string; method: string; type: string }) => {
         if (message.type !== "request") return;
         requests.push({ id: message.id, method: message.method });
-        queueMicrotask(
-          () =>
-            void send({
-              channel: "dbx-slides",
-              version: 1,
-              scope,
-              type: "response",
-              id: message.id,
-              status: reply,
-              state: state(reply === "blocked"),
-            }),
+        queueMicrotask(() =>
+          send({
+            channel: "dbx-slides",
+            version: 1,
+            scope,
+            type: "response",
+            id: message.id,
+            status: reply,
+            state: state(reply === "blocked"),
+          }),
         );
       },
     });
-    await send({ channel: "dbx-slides", version: 1, scope, type: "ready", state: state(true) });
+    await react.act(async () =>
+      send({ channel: "dbx-slides", version: 1, scope, type: "ready", state: state(true) }),
+    );
     expect(container.querySelector('[role="status"]')?.textContent).toContain("Saving");
 
     await openPicker();
