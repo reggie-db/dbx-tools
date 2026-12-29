@@ -164,6 +164,7 @@
             "./test/object.test.ts",
             "./test/options.test.ts",
             "./test/pattern.test.ts",
+            "./test/reauthorization.test.ts",
             "./test/string-utils.test.ts",
             "./test/token.test.ts"
           ]

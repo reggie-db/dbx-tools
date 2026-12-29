@@ -196,6 +196,37 @@ outside the destination schema are changed. Unlike the best-effort
 `createApp.lakebaseProvisionTargets` pass, this operation can run in a deployed
 app and does not resolve a second database identity.
 
+## Choose whose credential a tool uses
+
+`withCaller` runs one tool call with the credential its policy allows and opens
+AppKit's caller scope around it, so AppKit plugins inside see the same user:
+
+```ts
+import { withCaller } from "@dbx-tools/appkit";
+
+const warehouses = await withCaller(
+  toolContext,
+  { tool: "list_warehouses", policy: "obo-required" },
+  ({ client }) => listWarehouses(client),
+);
+```
+
+`toolContext` is the context your agent host passes to the tool, and
+`listWarehouses` stands for your own function.
+
+| Policy              | Credential                                                   |
+| ------------------- | ------------------------------------------------------------ |
+| `obo-required`      | The signed-in user. Fails when the request has none.         |
+| `obo-preferred`     | The signed-in user, or the app when the request has no user. |
+| `service-principal` | The app.                                                     |
+
+A user credential that expires or is rejected is never replaced by the app's.
+Inside a host that can suspend tools, such as
+[AppKit Mastra](../../../../docs/appkit-mastra.md#user-credentials-in-long-runs),
+the call pauses until the user continues. Elsewhere it throws
+`ReauthRequiredError`. Outside an agent host, pass `undefined` as the context to
+use AppKit's current caller.
+
 ## Choose native AppKit or this package
 
 Use native AppKit when required environment values already exist before

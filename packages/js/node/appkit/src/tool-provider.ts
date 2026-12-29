@@ -10,6 +10,8 @@ import {
   type ToolRegistry,
 } from "@databricks/appkit/beta";
 
+import type { ToolCallerOptions } from "./caller.ts";
+
 /** MCP metadata capability identifying tools that emit progress before their final result. */
 export const STREAMING_TOOL_META_KEY = "dbx.tools/streaming";
 
@@ -38,15 +40,19 @@ export interface AgentToolExecutionContext {
 /** Model-facing projection retained by dbx-tools toolkit adapters. */
 export type AgentToolModelOutput = (output: unknown) => unknown;
 
-/** AppKit definition extended with a model-only output projection. */
-export type ModelOutputAgentToolDefinition = AgentToolDefinition & {
+/** Fields dbx-tools hosts read in addition to AppKit's native tool contract. */
+export interface AgentToolHostOptions {
+  /** Model-only output projection. */
   readonly toModelOutput?: AgentToolModelOutput;
-};
+  /** Credential policy and lifetime budget enforced by the agent host. */
+  readonly caller?: ToolCallerOptions;
+}
 
-/** Native registry entry extended with a model-only output projection. */
-export type ModelOutputToolEntry = ToolEntry & {
-  readonly toModelOutput?: AgentToolModelOutput;
-};
+/** AppKit definition extended with dbx-tools host options. */
+export type ModelOutputAgentToolDefinition = AgentToolDefinition & AgentToolHostOptions;
+
+/** Native registry entry extended with dbx-tools host options. */
+export type ModelOutputToolEntry = ToolEntry & AgentToolHostOptions;
 
 /**
  * Implements AppKit's `ToolProvider` contract from one native tool registry.
@@ -74,6 +80,7 @@ export abstract class ToolRegistryPlugin<TConfig extends BasePluginConfig = Base
         ...(typeof entry.toModelOutput === "function"
           ? { toModelOutput: entry.toModelOutput }
           : {}),
+        ...(entry.caller ? { caller: entry.caller } : {}),
       };
     });
   }
