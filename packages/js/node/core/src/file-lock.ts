@@ -41,8 +41,6 @@ export async function withFileLock<T>(
     // Loqkit otherwise derives the namespace from the working directory, so processes
     // started in different directories would take different locks.
     namespace: "@dbx-tools/core",
-    // Keep polling with loqkit 1.1.1 processes during the rolling upgrade.
-    scope: { flock: false },
   });
   return result.value as T;
 }

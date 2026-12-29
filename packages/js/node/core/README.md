@@ -408,16 +408,11 @@ await fileLock.withFileLock(["cache", name], async () => {
 ```
 
 `withFileLock()` serializes processes on the same machine or shared filesystem.
-[loqkit](https://github.com/regbo/lfp-common/tree/main/packages/js/loqkit) provides
-the lock: Bun and Node share its polling file protocol, with heartbeats and
-stale-lock reclamation. Set `timeout` in milliseconds to throw instead of waiting
-indefinitely. Processes sharing a key must use the same writable, absolute
-`lockDirectory`. `LOQKIT_LOCK_DIR` sets the default directory. Native `flock`
-stays disabled during the rolling upgrade from loqkit 1.1.1.
-
-Releases through 0.11.106 used a different lock file. Stop processes running
-those releases, including installed services, before starting a newer one against
-the same state, because the two do not wait for each other.
+It uses [loqkit](https://github.com/regbo/lfp-common/tree/main/packages/js/loqkit)'s
+defaults: a shared polling lock plus native `flock` when available. Set `timeout`
+in milliseconds to limit how long acquisition waits. Processes sharing a key
+must use the same writable, absolute `lockDirectory`. `LOQKIT_LOCK_DIR` sets
+the default directory.
 
 Use `processLock.withProcessLock()` when only threads in one process compete,
 `fileLock.withFileLock()` when local processes compete, and Postgres advisory
