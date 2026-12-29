@@ -46,3 +46,15 @@ export function editBrandHistory(
       : entry,
   );
 }
+
+/** Combine two saved lists, newest first. An entry already in `current` wins over the same id. */
+export function mergeBrandHistory(
+  current: readonly BrandHistoryEntry[],
+  added: readonly BrandHistoryEntry[],
+  limit: number,
+): BrandHistoryEntry[] {
+  const ids = new Set(current.map(({ id }) => id));
+  return [...current, ...added.filter(({ id }) => !ids.has(id))]
+    .sort((left, right) => Date.parse(right.generatedAt) - Date.parse(left.generatedAt))
+    .slice(0, limit);
+}

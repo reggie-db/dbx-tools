@@ -438,6 +438,10 @@ export function BrandGenerator({
                 : "loading"
             }
             disabled={!historyLoaded}
+            onOpenChange={(open) => {
+              // Chat can save brands while this page is open.
+              if (open) void refreshHistory();
+            }}
             onValueChange={(value) => {
               if (value === BUILT_IN_BRAND_VALUE) {
                 selectBuiltInBrand();

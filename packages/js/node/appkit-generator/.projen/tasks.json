@@ -167,6 +167,17 @@
             "./test/palette.test.ts",
             "./test/presentation.test.ts"
           ]
+        },
+        {
+          "execArgs": [
+            "bunx",
+            "vitest",
+            "run",
+            "--testTimeout=0",
+            "--hookTimeout=0",
+            "test/brand-history-route.test.ts",
+            "test/brand-history-scope.test.ts"
+          ]
         }
       ]
     },

@@ -20,6 +20,7 @@ import {
   requestUserEmail,
   requestUserId,
   require,
+  runAsServicePrincipal,
   type HeaderBearing,
   writeEvent,
   type AgentToolExecutionContext,
@@ -78,7 +79,7 @@ import { MASTRA_RESOURCE_ID_KEY, RequestContext } from "@mastra/core/request-con
 import { getWorkflowStepOutput } from "@mastra/core/workflows";
 import { z } from "zod";
 import { repairBrandArtwork } from "./artwork.ts";
-import { editBrandHistory, updateBrandHistory } from "./brand-history.ts";
+import { editBrandHistory, mergeBrandHistory, updateBrandHistory } from "./brand-history.ts";
 import {
   resolveGeneratorConfig,
   type GeneratorPluginConfig,
@@ -115,6 +116,9 @@ interface EmbeddedDataMetadata {
 }
 
 /** Tools that read or update app-owned storage without the user's Databricks credential. */
+/** Owner of brands saved without a forwarded user, which only happens in local development. */
+const LOCAL_BRAND_USER = "development";
+
 const STORAGE_TOOLS: ReadonlySet<string> = new Set([
   "list_brands",
   "get_brand",
@@ -184,7 +188,12 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
     const mutation = { effect: "write" as const, destructive: true, requiresUserContext: true };
     const read = { effect: "read" as const, requiresUserContext: true };
     const userKey = (): string => {
-      const identity = getCurrentActorId() ?? context?.applicationUserId ?? context?.resourceId;
+      // A null application user is local anonymous use, which the page stores as development.
+      const applicationUser =
+        context?.applicationUserId === null && process.env.NODE_ENV === "development"
+          ? LOCAL_BRAND_USER
+          : context?.applicationUserId;
+      const identity = getCurrentActorId() ?? applicationUser ?? context?.resourceId;
       if (!identity) throw new Error("Brand tools require an authorized caller identity.");
       return identity;
     };
@@ -533,10 +542,11 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
       method: "get",
       path: GENERATOR_ROUTES.brandHistory,
       handler: async (req, res) => {
+        const userKey = this.brandHistoryUser(req);
+        // Reading in the caller's scope also recovers brands chat saved there.
+        const reader = req.header("x-forwarded-access-token") ? this._asUserScoped(req) : this;
         res.json(
-          BrandHistoryResponseSchema.parse({
-            brands: await this.readBrandHistory(this.brandHistoryUser(req)),
-          }),
+          BrandHistoryResponseSchema.parse({ brands: await reader.readBrandHistory(userKey) }),
         );
       },
     });
@@ -835,8 +845,16 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
 
   private brandHistoryUser(request: HeaderBearing): string {
     return (
-      getCurrentActorId() ?? requestUserId(request) ?? requestUserEmail(request) ?? "development"
+      getCurrentActorId() ?? requestUserId(request) ?? requestUserEmail(request) ?? LOCAL_BRAND_USER
     );
+  }
+
+  /**
+   * AppKit prefixes cache keys with the active caller. Chat tools run in the
+   * user's scope and page routes do not, so both build the key in the app's scope.
+   */
+  private appBrandHistoryKey(userKey: string): string {
+    return runAsServicePrincipal(() => this.brandHistoryKey(userKey));
   }
 
   private brandHistoryKey(userKey: string): string {
@@ -847,8 +865,23 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
   }
 
   private async readBrandHistory(userKey: string): Promise<BrandHistoryEntry[]> {
+    // Chat tools once saved under the caller's own cache key, out of the page's reach.
+    if (getCurrentActorId()) {
+      const callerKey = this.brandHistoryKey(userKey);
+      const stranded = await this.loadBrandHistory(callerKey);
+      if (stranded.length) {
+        const brands = await this.writeBrandHistory(userKey, (current) =>
+          mergeBrandHistory(current, stranded, BRAND_HISTORY_LIMIT),
+        );
+        await CacheManager.getInstanceSync().delete(callerKey);
+        return brands;
+      }
+    }
+    return this.loadBrandHistory(this.appBrandHistoryKey(userKey));
+  }
+
+  private async loadBrandHistory(key: string): Promise<BrandHistoryEntry[]> {
     const cache = CacheManager.getInstanceSync();
-    const key = this.brandHistoryKey(userKey);
     const value = await cache.get<unknown>(key);
     const cached = BrandHistoryResponseSchema.safeParse(value);
     if (cached.success) return cached.data.brands;
@@ -876,12 +909,11 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
       .catch(() => undefined)
       .then(async () => {
         const cache = CacheManager.getInstanceSync();
-        const brands = update(await this.readBrandHistory(userKey));
-        await cache.set(
-          this.brandHistoryKey(userKey),
-          BrandHistoryResponseSchema.parse({ brands }),
-          { ttl: BRAND_HISTORY_TTL_SECONDS },
-        );
+        const key = this.appBrandHistoryKey(userKey);
+        const brands = update(await this.loadBrandHistory(key));
+        await cache.set(key, BrandHistoryResponseSchema.parse({ brands }), {
+          ttl: BRAND_HISTORY_TTL_SECONDS,
+        });
         return brands;
       });
     this.brandHistoryWrites.set(userKey, write);

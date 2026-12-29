@@ -390,8 +390,9 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
       "zod",
     ],
     // Redistributable OFL font fixtures for verified font-face tests.
-    devCatalogDeps: ["@fontsource/dm-sans", "@types/express", "express"],
+    devCatalogDeps: ["vitest", "@fontsource/dm-sans", "@types/express", "express"],
     deps: ["icojs@^1.0.2"],
+    vitestFiles: ["test/brand-history-scope.test.ts", "test/brand-history-route.test.ts"],
   },
   {
     identifier: "postgres",

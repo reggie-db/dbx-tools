@@ -318,6 +318,7 @@
         "@types/node": "catalog:",
         "express": "catalog:",
         "typescript": "^5.9.3",
+        "vitest": "catalog:",
       },
     },
     "packages/js/node/appkit-lakebox": {

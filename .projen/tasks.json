@@ -1940,7 +1940,7 @@
       },
       "steps": [
         {
-          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error test:smoke:bun test:smoke:vitest:1 test:smoke:vitest:2 test:smoke:vitest:3 test:smoke:vitest:4 test:smoke:vitest:5; else bun run --parallel --no-exit-on-error test:smoke:bun test:smoke:vitest:1 test:smoke:vitest:2 test:smoke:vitest:3 test:smoke:vitest:4 test:smoke:vitest:5; fi",
+          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error test:smoke:bun test:smoke:vitest:1 test:smoke:vitest:3 test:smoke:vitest:4 test:smoke:vitest:5 test:smoke:vitest:6; else bun run --parallel --no-exit-on-error test:smoke:bun test:smoke:vitest:1 test:smoke:vitest:3 test:smoke:vitest:4 test:smoke:vitest:5 test:smoke:vitest:6; fi",
           "shell": [
             "sh",
             "-c"
@@ -1984,8 +1984,8 @@
         }
       ]
     },
-    "test:smoke:vitest:2": {
-      "name": "test:smoke:vitest:2",
+    "test:smoke:vitest:3": {
+      "name": "test:smoke:vitest:3",
       "description": "Run Vitest-owned smoke tests in packages/js/node/appkit-mastra",
       "env": {
         "NODE_ENV": "test"
@@ -2010,8 +2010,8 @@
         }
       ]
     },
-    "test:smoke:vitest:3": {
-      "name": "test:smoke:vitest:3",
+    "test:smoke:vitest:4": {
+      "name": "test:smoke:vitest:4",
       "description": "Run Vitest-owned smoke tests in packages/js/node/appkit-model-gateway",
       "env": {
         "NODE_ENV": "test"
@@ -2030,8 +2030,8 @@
         }
       ]
     },
-    "test:smoke:vitest:4": {
-      "name": "test:smoke:vitest:4",
+    "test:smoke:vitest:5": {
+      "name": "test:smoke:vitest:5",
       "description": "Run Vitest-owned smoke tests in packages/js/node/appkit-slides",
       "env": {
         "NODE_ENV": "test"
@@ -2050,8 +2050,8 @@
         }
       ]
     },
-    "test:smoke:vitest:5": {
-      "name": "test:smoke:vitest:5",
+    "test:smoke:vitest:6": {
+      "name": "test:smoke:vitest:6",
       "description": "Run Vitest-owned smoke tests in packages/js/node/appkit-tunnel",
       "env": {
         "NODE_ENV": "test"
@@ -2078,7 +2078,7 @@
       },
       "steps": [
         {
-          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error test:unit:bun test:unit:vitest:1 test:unit:vitest:2 test:unit:vitest:3 test:unit:vitest:6; else bun run --parallel --no-exit-on-error test:unit:bun test:unit:vitest:1 test:unit:vitest:2 test:unit:vitest:3 test:unit:vitest:6; fi",
+          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error test:unit:bun test:unit:vitest:1 test:unit:vitest:2 test:unit:vitest:3 test:unit:vitest:4 test:unit:vitest:7; else bun run --parallel --no-exit-on-error test:unit:bun test:unit:vitest:1 test:unit:vitest:2 test:unit:vitest:3 test:unit:vitest:4 test:unit:vitest:7; fi",
           "shell": [
             "sh",
             "-c"
@@ -2127,6 +2127,27 @@
     },
     "test:unit:vitest:2": {
       "name": "test:unit:vitest:2",
+      "description": "Run Vitest-owned unit tests in packages/js/node/appkit-generator",
+      "env": {
+        "NODE_ENV": "test"
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bunx",
+            "vitest",
+            "run",
+            "--testTimeout=0",
+            "--hookTimeout=0",
+            "test/brand-history-scope.test.ts",
+            "test/brand-history-route.test.ts"
+          ],
+          "cwd": "packages/js/node/appkit-generator"
+        }
+      ]
+    },
+    "test:unit:vitest:3": {
+      "name": "test:unit:vitest:3",
       "description": "Run Vitest-owned unit tests in packages/js/node/appkit-mastra",
       "env": {
         "NODE_ENV": "test"
@@ -2145,8 +2166,8 @@
         }
       ]
     },
-    "test:unit:vitest:3": {
-      "name": "test:unit:vitest:3",
+    "test:unit:vitest:4": {
+      "name": "test:unit:vitest:4",
       "description": "Run Vitest-owned unit tests in packages/js/node/appkit-model-gateway",
       "env": {
         "NODE_ENV": "test"
@@ -2166,8 +2187,8 @@
         }
       ]
     },
-    "test:unit:vitest:6": {
-      "name": "test:unit:vitest:6",
+    "test:unit:vitest:7": {
+      "name": "test:unit:vitest:7",
       "description": "Run Vitest-owned unit tests in packages/js/node/search",
       "env": {
         "NODE_ENV": "test"
