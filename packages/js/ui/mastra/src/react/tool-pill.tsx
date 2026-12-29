@@ -1038,13 +1038,24 @@ const ToolStatusProgressDetails = ({ event }: { event: ToolEvent }) => {
  * a row whose only content is the question stays non-expandable.
  */
 const hasExpandableDetails = (event: ToolEvent): boolean => {
-  if (!askGenieQuestion(event) && event.input !== undefined) return true;
+  if (event.input !== undefined && !isEmptyToolObject(event.input)) {
+    if (
+      !isRecord(event.input) ||
+      !askGenieQuestion(event) ||
+      Object.keys(event.input).some((key) => key !== "question")
+    )
+      return true;
+  }
   if (event.output !== undefined) return true;
-  return (event.progress ?? []).some(
-    (progress) =>
-      progress.type === "query" ||
-      progress.type === "error" ||
-      (progress.type === "tool_status" && Boolean(progress.groupId || progress.detail?.trim())),
+  // Other progress records already have their own entries under Events.
+  return (
+    event.progress?.some(
+      (progress) =>
+        progress.type === "tool_status" &&
+        (progress.status === "search" ||
+          progress.status === "result" ||
+          Boolean(progress.detail?.trim())),
+    ) ?? false
   );
 };
 
@@ -1063,8 +1074,7 @@ export const ToolCallDetails = ({
     event.output !== undefined &&
     !isEmptyToolObject(event.input) &&
     !isEmptyToolObject(event.output);
-  const inputPresentation =
-    "input" in event ? toolInputPresentation(event.toolName, event.input) : undefined;
+  const inputPresentation = toolInputPresentation(event.toolName, event.input);
   const outputPresentation =
     event.toolName === "execute_typescript" && "output" in event
       ? toolOutputPresentation(event.toolName, boundedToolPayload(event.output).value)
@@ -1072,7 +1082,7 @@ export const ToolCallDetails = ({
   const input =
     inputPresentation && !raw ? (
       <ToolInputSource presentation={inputPresentation} />
-    ) : "input" in event ? (
+    ) : event.input !== undefined ? (
       <RawToolPayload
         label="Request"
         value={event.input}

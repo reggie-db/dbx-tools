@@ -37,7 +37,16 @@ describe("tool activity adapter", () => {
     assert.equal(item.title, "Ask Genie");
     assert.equal(item.status, "running");
     assert.equal(item.renderDetails, undefined);
-    assert.equal(item.children, undefined);
+    assert.equal(item.getChildren, undefined);
+    const call = { id: "tool-2", toolName: "lookup", status: "running" } as const;
+    for (const input of [{}, { question: "Why?" }]) {
+      assert.equal(toolActivityItem({ ...call, input }).renderDetails, undefined);
+    }
+    const details = toolActivityItem({
+      ...call,
+      input: { question: "Why?", region: "West" },
+    }).renderDetails;
+    assert.match(renderToStaticMarkup(createElement("div", {}, details?.())), /West/);
   });
 
   it("preserves question context and every native progress event", () => {
