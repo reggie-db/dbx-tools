@@ -967,7 +967,7 @@ it("opens Genie semantic rows before lazily mounting raw inspection in live and 
       );
       assert.ok(container.querySelector('[data-slot="code-copy"]'));
       await click("Show structured value");
-      assert.equal(container.querySelector("pre"), null);
+      assert.ok(toolbar?.querySelector('button[aria-label="Show raw JSON"]'));
       await click("Details");
       assert.doesNotMatch(container.textContent ?? "", /REQUEST_ONLY|RESPONSE_ONLY/);
       await click("Expand all activity details");
