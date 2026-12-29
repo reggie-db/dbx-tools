@@ -368,7 +368,7 @@ describe("chat thread layout", () => {
     assert.doesNotMatch(html, /animate-spin/);
   });
 
-  it("leaves active conversation progress to the transcript", () => {
+  it("shows a spinner on the open conversation while it works", () => {
     const html = renderToStaticMarkup(
       createElement(ThreadSidebar, {
         threads: [{ id: "active", title: "Selected" }],
@@ -378,7 +378,7 @@ describe("chat thread layout", () => {
       }),
     );
 
-    assert.doesNotMatch(html, /aria-label="Streaming"/);
+    assert.match(html, /aria-label="Streaming"/);
   });
 
   it("keeps compact sidebar history rows to one line", () => {
