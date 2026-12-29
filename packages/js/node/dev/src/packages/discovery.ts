@@ -84,6 +84,7 @@ function groupValue(
 function normalizedDiscovery(options?: PackageDiscoveryOptionsInput): NormalizedDiscovery {
   const resolved = configUtils.resolveOpts(PackageDiscoveryOptionsSchema, options);
   const roots = sortedUnique(resolved.root.map(expandHome));
+  const cacheDirectory = expandHome(resolved.cacheDirectory);
   const settings: ResultSettings = {
     version: PACKAGE_DISCOVERY_CACHE_VERSION,
     profileVersion: PACKAGE_DISCOVERY_PROFILE_VERSION,
@@ -102,10 +103,10 @@ function normalizedDiscovery(options?: PackageDiscoveryOptionsInput): Normalized
   };
   const settingsHash = createHash("sha256").update(toStableKey(settings)).digest("hex");
   return {
-    options: { ...resolved, root: roots },
+    options: { ...resolved, root: roots, cacheDirectory },
     settings,
     settingsHash,
-    cachePath: join(expandHome(resolved.cacheDirectory), settingsHash, "index.json"),
+    cachePath: join(cacheDirectory, settingsHash, "index.json"),
   };
 }
 

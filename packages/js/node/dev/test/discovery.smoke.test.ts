@@ -46,6 +46,28 @@ afterEach(() => {
 });
 
 describe("package discovery", () => {
+  it("keeps the snapshot and its locks under one expanded home directory", () => {
+    const home = temp("dev-package-home-");
+    const root = temp("dev-packages-");
+    manifest(root, "package", { name: "package" });
+    const module = resolve(import.meta.dirname, "../src/packages/discovery.ts");
+    // Bun reads HOME once at startup, so isolate it in a child process.
+    const child = Bun.spawnSync({
+      cmd: [
+        process.execPath,
+        "-e",
+        `import { discoverPackages } from ${JSON.stringify(module)};
+         await discoverPackages({ root: ["."], cacheDirectory: "~/cache" });`,
+      ],
+      cwd: root,
+      env: { ...process.env, HOME: home },
+      stderr: "pipe",
+    });
+    assert.equal(child.exitCode, 0, child.stderr.toString());
+    assert.equal(existsSync(join(root, "~")), false);
+    assert.equal(existsSync(join(home, "cache/.locks")), true);
+  });
+
   it("uses a ten-second cache freshness default", () => {
     assert.equal(PACKAGE_DISCOVERY_REFRESH_INTERVAL_MS, 10_000);
   });

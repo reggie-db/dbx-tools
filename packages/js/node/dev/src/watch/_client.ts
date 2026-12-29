@@ -111,7 +111,7 @@ function render(state: DevLoopState): void {
     return;
   }
   if (state.phase === "exited") {
-    show("Backend exited; press r in the terminal to restart");
+    show("Backend exited; start the development command again");
     return;
   }
   if (state.pending.length > 0) {
