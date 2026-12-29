@@ -15,7 +15,7 @@ import { createWorkspaceClient, MASTRA_AUTH_MODE_KEY, MASTRA_USER_KEY } from "@d
 import { GeneratorPlugin } from "@dbx-tools/appkit-generator";
 import { buildAgents, MASTRA_APPLICATION_USER_KEY } from "@dbx-tools/appkit-mastra";
 import { deckBuilder, SlidesPlugin } from "@dbx-tools/appkit-slides";
-import { log } from "@dbx-tools/shared-core";
+import { errorMessage, log } from "@dbx-tools/shared-core";
 import { SLIDES_USER_HEADER } from "@dbx-tools/shared-slides";
 import { start } from "@dbx-tools/slides";
 import { Mastra } from "@mastra/core/mastra";
@@ -188,7 +188,7 @@ try {
       }
     }
     if (chunk.type === "error") {
-      console.log(seconds(), "error", String(chunk.payload.error).slice(0, 600));
+      console.log(seconds(), "error", errorMessage(chunk.payload.error).slice(0, 600));
     }
     if (chunk.type === "is-task-complete") {
       console.log(seconds(), "check", chunk.payload.passed ? "passed" : chunk.payload.reason);

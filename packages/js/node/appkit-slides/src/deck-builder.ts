@@ -21,8 +21,8 @@ const DIRECT_TOOLS = [
   `${SLIDES_PLUGIN_NAME}_deck_sheet`,
 ];
 
-/** Short waits before a rate-limited step moves to the next model. */
-const RATE_LIMIT_RETRIES = 2;
+/** Short waits before a failed step moves to the next model. */
+const STEP_RETRIES = 2;
 const RATE_LIMIT_MAX_WAIT_MS = 15_000;
 
 /**
@@ -38,8 +38,8 @@ const LAST_MODEL = "databricks-gpt-6-1-sol";
 const REVIEW_ROUNDS = 2;
 
 const INSTRUCTIONS = [
-  "You build new slide decks and make large edits to existing ones — adding sections, combining or",
-  "splitting decks, reordering sections, or updating many slides — from a request and attached files.",
+  "You build new slide decks and make large edits to existing ones from a request and any attached",
+  "files: adding sections, combining or splitting decks, reordering sections, updating many slides.",
   "Nobody can answer questions while you work, so decide and carry on until the deck is done.",
   "",
   "1. In one program read the native slides MCP skills you need with get_skill: dbx-slides-authoring,",
@@ -60,8 +60,9 @@ const INSTRUCTIONS = [
   "5. Render the new or changed slides (plus one neighbor on each side when editing an existing deck)",
   "   in one appearance, and fix overlaps, clipped text, empty space and weak layouts. Render again",
   "   only the slides you changed, and stop after two rounds of fixes.",
-  "6. Lint the deck. Fix every severity 3 finding and every copy/empty-placeholder finding.",
-  `7. Reply with the deck title, a line "${DECK_ID_LINE}", and what was built or changed (one line per slide or section).`,
+  "6. After the last write, lint the deck. Return only severity 3 and copy/empty-placeholder findings",
+  "   from the program, since the full list can be hundreds of kilobytes, and fix every one.",
+  `7. Reply with the deck title, a line "${DECK_ID_LINE}", and one line per slide or section you built or changed.`,
   "",
   "A design reviewer then looks at the slides. When it reports problems, fix exactly those, render the",
   "slides you changed, and reply again in the same form.",
@@ -108,10 +109,12 @@ export function deckBuilder(overrides: Partial<MastraAgentDefinition> = {}): Mas
       models: [DESIGN_MODEL, LAST_MODEL],
       rounds: REVIEW_ROUNDS,
     }),
-    defaultOptions: { maxSteps: 80, maxProcessorRetries: RATE_LIMIT_RETRIES },
+    defaultOptions: { maxSteps: 80, maxProcessorRetries: STEP_RETRIES },
     errorProcessors: [
       new StreamErrorRetryProcessor({
-        maxRetries: RATE_LIMIT_RETRIES,
+        maxRetries: STEP_RETRIES,
+        // A run is long, and one dropped call would end it before the deck is checked.
+        retryUnknownErrors: true,
         maxRetryAfterMs: RATE_LIMIT_MAX_WAIT_MS,
       }),
     ],
