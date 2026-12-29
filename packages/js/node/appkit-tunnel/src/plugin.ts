@@ -12,12 +12,7 @@ import {
 import { getBrandContext, instance, type PluginContextLike } from "@dbx-tools/appkit";
 import { type PasswordlessAuthRuntime, resolveAuthStorageConfig } from "@dbx-tools/auth-gate";
 import { handlePoolDisconnects } from "@dbx-tools/postgres";
-import {
-  AUTH_BASE_PATH,
-  AUTH_GATE_PLUGIN_NAME,
-  type AuthGateClientConfig,
-  authGateClientConfigSchema,
-} from "@dbx-tools/shared-auth";
+import { AUTH_GATE_PLUGIN_NAME, type authGateClientConfigSchema } from "@dbx-tools/shared-auth";
 import { log } from "@dbx-tools/shared-core";
 import {
   authOrigin,
@@ -35,6 +30,7 @@ import {
 import type { Application } from "express";
 import { Pool } from "pg";
 import type { Plugin as VitePlugin } from "vite";
+import type { z } from "zod";
 import { mountGate } from "./gate.ts";
 import { signingKey } from "./signing-key.ts";
 
@@ -140,6 +136,9 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
       // before mounting the gate. Request-scoped `asUser` context cannot change
       // the storage identity after this point.
       this.context?.onLifecycle("setup:complete", async () => {
+        // AppKit logs a failed lifecycle hook and still starts the server, so mount
+        // first: without an auth runtime the gate denies every tunnel request.
+        this.mountGateRoutes();
         try {
           const database = instance(this.context, lakebase)?.exports();
           if (database && this.resolved.storage !== "sqlite") {
@@ -156,7 +155,6 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
             this.config.sendCode,
           );
           for (const [hostname, runtime] of runtimes) this.runtimes.set(hostname, runtime);
-          this.mountGateRoutes();
           if (!this.config.sendCode) await ensureEmailAvailable();
         } catch (error) {
           await this.shutdown();
@@ -217,9 +215,8 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
   }
 
   /** Publish gate availability so browser clients probe status only when mounted. */
-  override clientConfig(): AuthGateClientConfig {
-    const enabled = this.resolved ? !this.resolved.insecure : !this.config.insecure;
-    return authGateClientConfigSchema.parse({ enabled, basePath: AUTH_BASE_PATH });
+  override clientConfig(): z.input<typeof authGateClientConfigSchema> {
+    return { enabled: !this.resolved.insecure };
   }
 
   override exports(): AuthGateApi {

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { getRequestTags } from "@dbx-tools/appkit";
-import { AUTH_BASE_PATH, AUTH_GATE_PLUGIN_NAME, SESSION_COOKIE_NAME } from "@dbx-tools/shared-auth";
+import {
+  AUTH_BASE_PATH,
+  AUTH_GATE_PLUGIN_NAME,
+  resolveAuthGateBasePath,
+  SESSION_COOKIE_NAME,
+} from "@dbx-tools/shared-auth";
 import {
   isTunnelHost,
   loginPageHtml,
@@ -446,12 +452,45 @@ describe("gate middleware", () => {
     }
   });
 
-  it("publishes browser clientConfig matching whether the gate is mounted", () => {
+  it("publishes browser clientConfig matching whether the gate is mounted", async () => {
     assert.equal(AuthGatePlugin.manifest.name, AUTH_GATE_PLUGIN_NAME);
-    const enabled = new AuthGatePlugin({});
-    assert.deepEqual(enabled.clientConfig(), { enabled: true, basePath: AUTH_BASE_PATH });
-    const insecure = new AuthGatePlugin({ insecure: true });
-    assert.deepEqual(insecure.clientConfig(), { enabled: false, basePath: AUTH_BASE_PATH });
+    for (const insecure of [false, true]) {
+      const plugin = new AuthGatePlugin({ insecure, publicDomain: PUBLIC_DOMAIN });
+      await plugin.setup();
+      assert.deepEqual(plugin.clientConfig(), { enabled: !insecure });
+      assert.equal(
+        resolveAuthGateBasePath(plugin.clientConfig()),
+        insecure ? undefined : AUTH_BASE_PATH,
+      );
+    }
+  });
+
+  it("denies tunnel requests when the auth runtime fails to start", async () => {
+    const mounted = new Map<string, RequestHandler>();
+    let setupComplete: (() => Promise<void>) | undefined;
+    const plugin = new AuthGatePlugin({
+      publicDomain: PUBLIC_DOMAIN,
+      storage: "sqlite",
+      // A path below a file cannot be created, so the auth storage never opens.
+      sqlitePath: join(import.meta.path, "auth.sqlite"),
+      sendCode: async () => undefined,
+    });
+    Object.assign(plugin, {
+      context: {
+        getPlugins: () => new Map(),
+        addMiddleware: (path: string, handler: RequestHandler) => mounted.set(path, handler),
+        onLifecycle: (_event: string, fn: () => Promise<void>) => (setupComplete = fn),
+      },
+    });
+    await plugin.setup();
+    // AppKit logs this rejection and starts the server anyway.
+    await assert.rejects(setupComplete!());
+
+    const res = makeRes();
+    let passed = false;
+    await mounted.get("/")!(makeReq(PUBLIC_DOMAIN, "/api/private"), res, () => (passed = true));
+    assert.equal(passed, false);
+    assert.equal(res.statusCode, 401);
   });
 });
 
