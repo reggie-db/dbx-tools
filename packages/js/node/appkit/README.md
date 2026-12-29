@@ -22,6 +22,18 @@ In development, `createApp()` silences Vite output unless `LOG_LEVEL=debug`.
 Debug logging leaves the application's Vite logger configuration unchanged.
 This policy does not change backend logging or standalone Vite builds.
 
+## Wait for Lakebase at startup
+
+When auto-configuration resolves a Lakebase host, AppKit waits for a PostgreSQL
+connection and a successful `SELECT 1` before provisioning grants or starting
+plugins. The first connection can wake an `IDLE` endpoint. AppKit retries failed
+probes for up to 120 seconds and stops early if the endpoint reports a terminal
+state.
+
+Set `DBX_TOOLS_APPKIT_LAKEBASE_READY_TIMEOUT_MS` in the environment or `.env`
+to change the total wait in milliseconds. Set it to `0` to skip the readiness
+check. This setting does not change the native plugin's connection timeout.
+
 ## Deliver a Lakebase connection to a sidecar
 
 Enable the authenticated connection endpoint on the existing native AppKit server:

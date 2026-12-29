@@ -12,11 +12,10 @@
  * This module owns the readiness policy from doc-63: before AppKit boots, one
  * real PostgreSQL connection attempt is retried on a backoff until it
  * succeeds, a terminal endpoint state fails fast, or a hard startup budget
- * expires. Cancellation unwinds the wait and closes any partial probe pool.
- * Failure errors carry the endpoint resource path, host, last observed
- * `current_state` / `pending_state`, and the failed phase, so an endpoint
- * that accepts TLS but never advances to PostgreSQL authentication is
- * diagnosable instead of surfacing only the pool timeout.
+ * expires. Cancellation unwinds the wait and starts closing any partial probe
+ * pool. Failure errors carry the endpoint resource path, host, last observed
+ * `current_state` / `pending_state`, and the failed phase instead of surfacing
+ * only the pool timeout.
  *
  * Dependencies are injected so the wait loop is deterministic under test; the
  * production defaults build a native one-shot probe pool and read endpoint
@@ -44,6 +43,9 @@ const logger = log.logger("lakebase-readiness");
  */
 const DEFAULT_READY_BUDGET_MS = 120_000;
 
+/** Largest delay a JavaScript timer accepts. */
+const MAX_TIMER_MS = 2_147_483_647;
+
 /** Base delay between probe attempts; the shared poll backoff grows from here. */
 const READY_POLL_BASE_MS = 2_000;
 
@@ -54,6 +56,9 @@ const READY_POLL_BASE_MS = 2_000;
  * the budget.
  */
 const PROBE_CONNECT_TIMEOUT_MS = 15_000;
+
+/** Upper bound on one endpoint state lookup between probes. */
+const STATE_LOOKUP_TIMEOUT_MS = 5_000;
 
 /** Logical config key; configUtils adds the `DBX_TOOLS_` prefix. */
 const READY_TIMEOUT_CONFIG_KEY = "APPKIT_LAKEBASE_READY_TIMEOUT_MS";
@@ -89,6 +94,8 @@ export interface LakebaseReadinessDependencies {
   delay?(attempt: number, signal?: AbortSignal): Promise<void>;
   /** Clock in milliseconds; defaults to `Date.now`. */
   now?(): number;
+  /** Deadline signal factory; defaults to `AbortSignal.timeout`. */
+  timeout?(ms: number): AbortSignal;
 }
 
 /** Bounds for the readiness wait. */
@@ -161,13 +168,13 @@ export function lakebaseReadyBudgetMs(): number {
  * Wait until the endpoint accepts a PostgreSQL connection, or fail with a
  * state-carrying error.
  *
- * Each attempt opens one real connection; TCP and TLS succeed against an
- * idle endpoint, so only a completed handshake and query prove the compute
- * woke. Between attempts the endpoint state is refreshed for diagnostics and
- * terminal states fail fast.
+ * Each attempt opens one real connection, and only a completed handshake and
+ * query prove the compute woke. Between attempts the endpoint state is
+ * refreshed for diagnostics and terminal states fail fast.
  *
- * `signal` cancels the wait, the inter-attempt delays, and the in-flight
- * probe. The caller's own abort reason propagates unchanged.
+ * `signal` cancels the wait, the inter-attempt delays, and the in-flight probe
+ * or state lookup. The caller's own abort reason propagates unchanged. Neither
+ * cancellation nor the budget waits for a dependency that ignores its signal.
  */
 export async function waitUntilLakebaseConnectable(
   context: {
@@ -191,21 +198,26 @@ export async function waitUntilLakebaseConnectable(
   if (!Number.isFinite(probeTimeoutMs) || probeTimeoutMs <= 0) {
     throw new Error(`Lakebase probe timeout must be positive; received ${probeTimeoutMs}`);
   }
+  const timeout = dependencies.timeout ?? ((ms: number) => AbortSignal.timeout(ms));
   const deadline = now() + budgetMs;
+  const budget = timeout(Math.ceil(Math.min(budgetMs, MAX_TIMER_MS)));
+  const waitSignal = signal ? AbortSignal.any([signal, budget]) : budget;
   let attempts = 0;
   let lastState: LakebaseEndpointState | undefined;
   let lastError: unknown;
   for (;;) {
     signal?.throwIfAborted();
     const remainingMs = deadline - now();
-    if (remainingMs <= 0) {
-      throw readinessError("budget", { budgetMs, attempts, context, state: lastState });
-    }
-    const attemptTimeout = AbortSignal.timeout(Math.min(probeTimeoutMs, remainingMs));
-    const attemptSignal = signal ? AbortSignal.any([signal, attemptTimeout]) : attemptTimeout;
+    if (budget.aborted || remainingMs <= 0) break;
+    const attemptSignal = AbortSignal.any([
+      waitSignal,
+      timeout(Math.ceil(Math.min(probeTimeoutMs, MAX_TIMER_MS))),
+    ]);
     attempts += 1;
     try {
-      await dependencies.probe(attemptSignal);
+      await abortable(dependencies.probe(attemptSignal), attemptSignal);
+      attemptSignal.throwIfAborted();
+      if (now() >= deadline) break;
       if (attempts > 1) {
         logger.info("Lakebase endpoint accepted a connection", { attempts });
       }
@@ -214,8 +226,11 @@ export async function waitUntilLakebaseConnectable(
       if (signal?.aborted) throw signal.reason;
       lastError = attemptSignal.aborted ? attemptSignal.reason : error;
     }
-    const stateTimeout = AbortSignal.timeout(Math.min(5_000, Math.max(1, deadline - now())));
-    lastState = await refreshState(dependencies, lastState, stateTimeout);
+    const stateRemainingMs = deadline - now();
+    if (budget.aborted || stateRemainingMs <= 0) break;
+    const stateSignal = AbortSignal.any([waitSignal, timeout(STATE_LOOKUP_TIMEOUT_MS)]);
+    lastState = await refreshState(dependencies, lastState, stateSignal);
+    signal?.throwIfAborted();
     if (
       lastState?.currentState &&
       TERMINAL_ENDPOINT_STATES.has(lastState.currentState.toUpperCase())
@@ -228,25 +243,22 @@ export async function waitUntilLakebaseConnectable(
       pendingState: lastState?.pendingState,
       error: toError(lastError),
     });
-    const delayRemainingMs = deadline - now();
-    if (delayRemainingMs <= 0) continue;
-    const delayTimeout = AbortSignal.timeout(delayRemainingMs);
-    const delaySignal = signal ? AbortSignal.any([signal, delayTimeout]) : delayTimeout;
+    if (budget.aborted || now() >= deadline) break;
     try {
-      await delay(attempts - 1, delaySignal);
+      await abortable(delay(attempts - 1, waitSignal), waitSignal);
     } catch (error) {
-      if (signal?.aborted) throw signal.reason;
-      if (!delaySignal.aborted || delaySignal.reason !== delayTimeout.reason) throw error;
-      // The hard budget expired while waiting; the next loop emits the
-      // state-carrying readiness error instead of leaking TimeoutError.
+      signal?.throwIfAborted();
+      if (!budget.aborted) throw error;
     }
   }
+  signal?.throwIfAborted();
+  throw readinessError("budget", { budgetMs, attempts, context, state: lastState });
 }
 
 /**
  * Build the production readiness dependencies: a one-shot native probe pool
  * against the resolved connection, and endpoint state through the Postgres
- * SDK. The probe closes its pool on every path, including cancellation.
+ * SDK. The probe starts closing its pool on every path, including cancellation.
  */
 export function defaultLakebaseReadinessDependencies(
   resolved: LakebaseConnection,
@@ -255,9 +267,11 @@ export function defaultLakebaseReadinessDependencies(
 ): LakebaseReadinessDependencies {
   return {
     async probe(signal) {
-      const workspaceClient = await createWorkspaceClient(
-        bundleProfile ? { profile: bundleProfile } : {},
+      const workspaceClient = await abortable(
+        createWorkspaceClient(bundleProfile ? { profile: bundleProfile } : {}),
+        signal,
       );
+      signal.throwIfAborted();
       const pool = createLakebasePool(
         postgresConnectionOptions({
           endpoint: resolved.endpoint,
@@ -270,23 +284,27 @@ export function defaultLakebaseReadinessDependencies(
           max: 1,
         }),
       );
-      let client: { query(text: string): Promise<unknown>; release(): void } | undefined;
       try {
-        const connect = pool.connect() as unknown as Promise<{
-          query(text: string): Promise<unknown>;
-          release(): void;
-        }>;
-        void connect.then(
-          (lateClient) => {
-            if (signal.aborted) lateClient.release();
-          },
-          () => undefined,
-        );
-        client = await abortable(connect, signal);
-        await abortable(client.query("SELECT 1"), signal);
+        const connect = pool.connect();
+        // A checkout can finish after the caller has stopped waiting for it.
+        const client = await abortable(connect, signal).catch((error: unknown) => {
+          if (signal.aborted) {
+            void connect.then(
+              (late) => late.release(true),
+              () => undefined,
+            );
+          }
+          throw error;
+        });
+        try {
+          signal.throwIfAborted();
+          await abortable(client.query("SELECT 1"), signal);
+        } finally {
+          client.release(signal.aborted);
+        }
       } finally {
-        client?.release();
-        await pool.end().catch(() => undefined);
+        // `end()` waits for in-flight connections, so it must not hold startup.
+        void pool.end().catch(() => undefined);
       }
     },
     async endpointState(signal) {
@@ -356,15 +374,14 @@ function readinessError(
   ]
     .filter(Boolean)
     .join(", ");
-  const phase =
-    "PostgreSQL connection (TCP and TLS succeeded; the handshake or authentication did not complete)";
+  const phase = "PostgreSQL connection (handshake and SELECT 1 not confirmed)";
   const message =
     kind === "budget"
       ? `Lakebase endpoint did not accept a PostgreSQL connection within ${options.budgetMs}ms ` +
         `after ${options.attempts} attempt(s): ${where}` +
         (state ? ` (${state})` : "") +
-        `. Failed phase: ${phase}. The endpoint may be stuck waking from IDLE, or the platform may be accepting TLS ` +
-        `without advancing to PostgreSQL authentication. Check the endpoint in the Lakebase ` +
+        `. Failed phase: ${phase}. The endpoint may still be waking from IDLE, or credentials, ` +
+        `the network, TLS or authentication may be failing. Check the endpoint in the Lakebase ` +
         `console, or raise DBX_TOOLS_APPKIT_LAKEBASE_READY_TIMEOUT_MS to wait longer.`
       : `Lakebase endpoint is not connectable: ${where}` +
         (state ? ` (${state})` : "") +
@@ -382,7 +399,10 @@ function readinessError(
 }
 
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason);
+  if (signal.aborted) {
+    void promise.catch(() => undefined);
+    return Promise.reject(signal.reason);
+  }
   return new Promise<T>((resolve, reject) => {
     const onAbort = (): void => reject(signal.reason);
     signal.addEventListener("abort", onAbort, { once: true });
@@ -406,7 +426,7 @@ async function refreshState(
 ): Promise<LakebaseEndpointState | undefined> {
   if (!dependencies.endpointState) return previous;
   try {
-    const state = await dependencies.endpointState(signal);
+    const state = await abortable(dependencies.endpointState(signal), signal);
     return state ?? previous;
   } catch (error) {
     logger.debug("Lakebase endpoint state lookup failed", {
