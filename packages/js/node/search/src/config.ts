@@ -89,7 +89,7 @@ export const SearchIngestConfigSchema = z
     documents: z.array(searchDocumentSchema).describe("The document set to keep in the index."),
   })
   .describe(
-    "Keep a document set in the default index. Written after the server listens, and only when the documents changed since the last successful ingest.",
+    "Keep a document set in the default index. Written in the background after setup, and only when the documents changed since the last successful ingest.",
   );
 
 /** Background document ingest for the plugin's default index. */

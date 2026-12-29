@@ -123,6 +123,33 @@ describe("search readiness while ingest is pending", () => {
     );
   });
 
+  it("starts the ingest once AppKit setup completes", async () => {
+    const hooks = new Map<string, () => void>();
+    const written = Promise.withResolvers<SearchDocument[]>();
+    const instance = new SearchPlugin({
+      index: "main.docs.lifecycle",
+      ingest: { documents: DOCS },
+    });
+    Object.assign(instance, {
+      context: { onLifecycle: (event: string, fn: () => void) => hooks.set(event, fn) },
+      resolveProviderBackend: () => ({
+        supportsLifecycle: false,
+        requiresUserContext: false,
+        search: async (index: string, query: string) => ({ index, query, hits: [], count: 0 }),
+        addDocuments: async (_index: string, documents: SearchDocument[]) => {
+          written.resolve(documents);
+          // A failed write records no state file.
+          throw new Error("write refused");
+        },
+      }),
+    });
+    await instance.setup();
+    // AppKit emits only these two events, so the ingest must hang off one of them.
+    assert.deepEqual([...hooks.keys()], ["setup:complete"]);
+    hooks.get("setup:complete")!();
+    assert.deepEqual(await written.promise, DOCS);
+  });
+
   it("explains a failed ingest instead of returning empty results", () => {
     const error = new SearchNotReadyError({ state: "failed", error: "boom" });
     assert.match(error.message, /ingest failed: boom/);

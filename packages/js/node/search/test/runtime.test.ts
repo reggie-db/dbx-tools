@@ -44,7 +44,7 @@ describe("search plugin runtime ownership", () => {
     assert.equal(secondResult.index, "main.second.docs");
     assert.equal(secondResult.hits[0]?.fields.owner, "lakebase");
 
-    first.shutdown();
+    first.abortActiveOperations();
     const afterShutdown = await second.exports().search({ query: "still active" });
     assert.equal(afterShutdown.hits[0]?.fields.owner, "lakebase");
     assert.deepEqual(calls, [

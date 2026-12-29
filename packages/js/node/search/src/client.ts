@@ -29,7 +29,7 @@ import {
 } from "@dbx-tools/databricks";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { invoke, selection, modelCatalog } from "@dbx-tools/model";
-import { log, parseRecord, poll, trimToEmpty, trimToNull } from "@dbx-tools/shared-core";
+import { log, parseRecord, poll, toError, trimToEmpty, trimToNull } from "@dbx-tools/shared-core";
 import type {
   IndexInfo,
   SearchDocument,
@@ -43,6 +43,7 @@ import {
   DEFAULT_MODE,
   DEFAULT_PAGE_SIZE,
   DEFAULT_TIMEOUT_MS,
+  indexConfigFor,
   resolveIndexName,
   type ResolvedSearchConfig,
 } from "./config.ts";
@@ -254,8 +255,7 @@ export class SearchClient {
 
   /** A handle bound to one index (by full UC name or configured alias). */
   index(reference: string): SearchIndex {
-    const name = resolveIndexName(this.config, reference) ?? reference;
-    return new SearchIndex(name, this);
+    return new SearchIndex(this.exactIndexName(reference) ?? reference, this);
   }
 
   /**
@@ -317,12 +317,23 @@ export class SearchClient {
     const hits = settled
       .flatMap((outcome, i) => {
         if (outcome.status === "fulfilled") return outcome.value;
-        logger.warn("universal-index-failed", { index: names[i] });
+        logger.warn("universal-index-failed", { index: names[i], error: toError(outcome.reason) });
         return [];
       })
       .sort((a, b) => b.score - a.score);
 
     return { query: text, hits, count: hits.length };
+  }
+
+  /**
+   * The index a caller named: a configured alias, the name as given, or the
+   * default when blank. Unlike a search, a write or delete aimed at an unknown
+   * name must not land on the default index.
+   */
+  private exactIndexName(reference: string): string | null {
+    const name = trimToNull(reference);
+    if (name === null) return this.config.defaultIndex ?? null;
+    return indexConfigFor(this.config, name)?.name ?? name;
   }
 
   /**
@@ -334,7 +345,7 @@ export class SearchClient {
    * `ENDPOINT_NOT_FOUND` instead of naming the real problem.
    */
   private requireIndexName(reference: string, operation: string): string {
-    const name = trimToNull(resolveIndexName(this.config, reference) ?? reference);
+    const name = this.exactIndexName(reference);
     if (name === null) {
       throw new ExecutionError(
         `search: no index configured; set a default index or pass one to ${operation}`,
@@ -546,18 +557,22 @@ export class SearchClient {
         { context: { operation: "createIndex" } },
       );
     }
-    const dimension =
-      options.embeddingDimension ?? (await this.embeddingDimension(embeddingModel, options.signal));
-
     const schema = {
       [primaryKey]: "string",
       [sourceColumn]: "string",
       ...(options.schema ?? {}),
     };
 
-    const directSpec = {
+    const directSpec = direct && {
       direct_access_index_spec: {
-        embedding_vector_columns: [{ name: vectorColumn, embedding_dimension: dimension }],
+        embedding_vector_columns: [
+          {
+            name: vectorColumn,
+            embedding_dimension:
+              options.embeddingDimension ??
+              (await this.embeddingDimension(embeddingModel, options.signal)),
+          },
+        ],
         schema_json: JSON.stringify({ ...schema, [vectorColumn]: `array<float>` }),
       },
     };

@@ -39,6 +39,7 @@ import {
   type CreateIndexRequest,
   type SyncIndexRequest,
 } from "@dbx-tools/shared-search";
+import { z, ZodError } from "zod";
 import { toSearchOptions, toUniversalSearchOptions } from "./_search-options.ts";
 import { SEARCH_CONFIG_SCHEMA, resolveSearchConfig, type SearchPluginConfig } from "./config.ts";
 import { toCreateIndexOptions } from "./index-options.ts";
@@ -205,10 +206,10 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
     if (config.ensureOnSetup && readBackend.supportsLifecycle) {
       this.ensureDone = this.runEnsureOnSetup(config);
     }
-    // Ingest waits for the listener so a slow write never delays first response.
-    // Hosts without AppKit lifecycle events start it right away.
+    // Ingest runs in the background once every plugin is set up. Hosts without
+    // AppKit lifecycle events start it right away.
     if (config.ingest) {
-      if (this.context) this.context.onLifecycle("server:ready", () => this.startIngest());
+      if (this.context) this.context.onLifecycle("setup:complete", () => this.startIngest());
       else this.startIngest();
     }
   }
@@ -222,11 +223,9 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
     const ingest = this.runtime.config.ingest;
     const index = trimToNull(ingest?.index) ?? this.runtime.config.defaultIndex;
     if (!ingest || !index) {
-      this.ingestStatus = {
-        state: "failed",
-        error: "no index name (set `ingest.index` or the plugin `index`)",
-      };
-      logger.warn("ingest-skipped", { reason: this.ingestStatus.state });
+      const error = "no index name (set `ingest.index` or the plugin `index`)";
+      this.ingestStatus = { state: "failed", error };
+      logger.warn("ingest-skipped", { reason: error });
       return;
     }
     const { signal } = this.backgroundAbort;
@@ -350,11 +349,6 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
     return schema;
   }
 
-  /** Release this plugin's instance-owned runtime. */
-  shutdown(): void {
-    return;
-  }
-
   override abortActiveOperations(): void {
     this.backgroundAbort.abort(new DOMException("search plugin is shutting down", "AbortError"));
     super.abortActiveOperations();
@@ -434,11 +428,8 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
   /**
    * Run a route body, turning a failure into a JSON error response.
    *
-   * AppKit's `route()` registers the handler as-is, so a rejection escapes as
-   * an unhandled promise rejection and takes the whole process down rather than
-   * failing the one request. Every route here goes through this, so a bad index
-   * name or a Vector Search API error returns 500 with a message instead of
-   * killing the server.
+   * AppKit's error handler hides messages it does not own. This keeps the search
+   * reason in the body, and reports invalid input as 400 and a pending ingest as 503.
    */
   private async respond(
     res: Parameters<Parameters<IAppRouter["post"]>[1]>[1],
@@ -451,6 +442,10 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
       const message = errorMessage(cause);
       if (cause instanceof SearchNotReadyError) {
         res.status(503).json({ error: message, state: cause.status.state });
+        return;
+      }
+      if (cause instanceof ZodError) {
+        res.status(400).json({ error: z.prettifyError(cause) });
         return;
       }
       logger.warn("route-failed", {

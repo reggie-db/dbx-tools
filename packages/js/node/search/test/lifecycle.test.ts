@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { SearchClient } from "../src/client.ts";
-import { DEFAULT_MODE, DEFAULT_PAGE_SIZE, DEFAULT_TIMEOUT_MS } from "../src/config.ts";
+import {
+  DEFAULT_MODE,
+  DEFAULT_PAGE_SIZE,
+  DEFAULT_TIMEOUT_MS,
+  resolveSearchConfig,
+} from "../src/config.ts";
 
 // A minimal fake of the pieces of the SDK workspace client the lifecycle
 // helpers touch, recording the requests they build so we can assert the
@@ -80,8 +85,11 @@ describe("search index lifecycle", () => {
   // endpoint. Stub fetch to return a fixed 1024-dim embedding per input so the
   // lifecycle asserts run with no workspace.
   const realFetch = globalThis.fetch;
+  let embedCalls = 0;
   beforeEach(() => {
+    embedCalls = 0;
     globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
+      embedCalls += 1;
       const body = init?.body ? (JSON.parse(init.body) as { input: string[] }) : { input: [] };
       const data = body.input.map(() => ({ embedding: Array.from({ length: 1024 }, () => 0.1) }));
       return { ok: true, status: 200, json: async () => ({ data }) } as Response;
@@ -106,6 +114,8 @@ describe("search index lifecycle", () => {
     assert.equal(spec.source_table as string, "main.docs.source");
     assert.equal(spec.pipeline_type, "TRIGGERED");
     assert.equal(info.name, "main.docs.index");
+    // Databricks embeds a Delta Sync source itself, so no embedding call is needed.
+    assert.equal(embedCalls, 0);
   });
 
   it("creates a direct-access index when given a dimension and no source table", async () => {
@@ -172,6 +182,22 @@ describe("search index lifecycle", () => {
     assert.deepEqual(names, ["a.b.docs", "a.b.tickets"]);
     assert.ok(fake.calls.some((c) => c.op === "syncIndex"));
     assert.ok(fake.calls.some((c) => c.op === "deleteIndex"));
+  });
+
+  it("never redirects a write or delete for an unknown name to the default index", async () => {
+    const fake = fakeClient();
+    const client = new SearchClient(
+      resolveSearchConfig({ index: "main.docs.index", allowWrite: true }),
+      () => fake.client as never,
+    );
+    await client.deleteIndex("typo");
+    await client.index("typo").delete();
+    await client.deleteIndex("index");
+    await client.syncIndex("");
+    assert.deepEqual(
+      fake.calls.map(({ request }) => (request as { index_name: string }).index_name),
+      ["typo", "typo", "main.docs.index", "main.docs.index"],
+    );
   });
 
   it("rejects a blank index reference instead of calling the API", async () => {
