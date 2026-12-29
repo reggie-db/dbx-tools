@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { _resetConfigCache } from "@databricks/appkit-ui/js";
-import { RATE_LIMITED_TEXT } from "@dbx-tools/shared-mastra";
+import { RATE_LIMITED_TEXT, THREAD_TITLE_PART_TYPE } from "@dbx-tools/shared-mastra";
 import { Window } from "happy-dom";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -89,7 +89,8 @@ describe("retrying a failed turn", () => {
               ? { type: "error", errorText: RATE_LIMITED_TEXT }
               : { type: "finish", finishReason: "stop" };
           return new Response(
-            `data: {"type":"start","messageId":"server-answer"}\n\ndata: ${JSON.stringify(answer)}\n\ndata: [DONE]\n\n`,
+            `data: {"type":"start","messageId":"server-answer"}\n\n` +
+              `data: ${JSON.stringify({ type: THREAD_TITLE_PART_TYPE, data: { title: "My Decks" }, transient: true })}\n\ndata: ${JSON.stringify(answer)}\n\ndata: [DONE]\n\n`,
             { headers: { "content-type": "text/event-stream" } },
           );
         }
@@ -134,6 +135,11 @@ describe("retrying a failed turn", () => {
     await act(async () => chat.sendMessage({ text: "List my decks" }));
     await until(() => chat.status === "error");
     assert.equal(turnFailureText(chat.messages.at(-1)!), RATE_LIMITED_TEXT);
+    // The title arrived before the failure, so it does not depend on a finished answer.
+    assert.equal(
+      chat.threads?.find((thread) => thread.id === chat.activeThreadId)?.title,
+      "My Decks",
+    );
 
     await act(async () => chat.regenerate!());
     await until(() => sends === 2 && chat.status === "ready");

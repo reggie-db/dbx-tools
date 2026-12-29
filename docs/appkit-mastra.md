@@ -588,10 +588,11 @@ same as the history and threads routes.
 ## Threads, history, and suggestions
 
 When storage is enabled, Mastra's native `/memory/threads` routes list, read,
-rename, and delete the caller's own conversations. After the first answer, a
-fast model names the thread; if that fails, the title is the start of the first
-message. `genie.collectSpaceSuggestions()` reads starter
-questions from the configured Genie spaces.
+rename, and delete the caller's own conversations. As the first turn starts, a
+fast model names the thread, and the chat shows that title while the answer runs.
+If the model fails, the title is the start of the first message.
+`genie.collectSpaceSuggestions()` reads starter questions from the configured
+Genie spaces.
 
 The plugin resolves the active thread from `x-mastra-thread-id`, `?threadId=`,
 or a per-session fallback cookie. That keeps streaming, history, and clear

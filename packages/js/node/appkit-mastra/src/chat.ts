@@ -19,6 +19,7 @@ import {
   MODEL_ROUTE_PART_TYPE,
   MODEL_USAGE_PART_TYPE,
   RESPONSE_COMPLETE_PART_TYPE,
+  THREAD_TITLE_PART_TYPE,
   TURN_REPLAY_PART_TYPE,
   type TurnReplayPartData,
   isStaleMastraResumeError,
@@ -256,19 +257,40 @@ export function startThreadTitle(options: {
   });
 }
 
-/** Start title persistence after the answer completes without delaying the stream. */
+/**
+ * Name the thread as the turn starts and publish the title when it is ready, so a
+ * long answer does not leave the thread unnamed. The answer never waits for it: a
+ * title that arrives after the finish is saved but not streamed.
+ */
 export function buildThreadTitleTransform(
   startTitle: () => Promise<string | undefined>,
 ): MastraStreamTransform {
   return () => {
     let started = false;
+    let open = true;
     return new TransformStream({
       transform(chunk, controller) {
+        if (chunk.type === "finish") open = false;
         controller.enqueue(chunk);
-        if (!started && chunk.type === RESPONSE_COMPLETE_PART_TYPE) {
-          started = true;
-          void startTitle();
-        }
+        // Mastra has created the thread by the first chunk, so saving cannot race it.
+        if (started) return;
+        started = true;
+        void startTitle().then((title) => {
+          if (!title || !open) return;
+          const part: DataChunkType = {
+            type: THREAD_TITLE_PART_TYPE,
+            data: { title },
+            transient: true,
+          };
+          try {
+            controller.enqueue(part as never);
+          } catch {
+            // The reader left or the turn failed; the saved title appears on the next list read.
+          }
+        });
+      },
+      flush() {
+        open = false;
       },
     });
   };

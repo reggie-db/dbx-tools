@@ -43,7 +43,7 @@ export const readMlflowTracePart = (chunk: UIMessageChunk): string | undefined =
   return parsed.success ? parsed.data.traceId : undefined;
 };
 
-/** Read a generated title synchronized onto the terminal chat stream. */
+/** Read a generated title published while the turn runs. */
 export const readThreadTitlePart = (chunk: UIMessageChunk): string | undefined => {
   if ((chunk as { type?: string }).type !== THREAD_TITLE_PART_TYPE) return undefined;
   const parsed = ThreadTitlePartDataSchema.safeParse((chunk as { data?: unknown }).data);
@@ -146,6 +146,7 @@ interface UseChatStreamOptions {
   getSession: ThreadSessionReader;
   onModelRoute?: (route: ModelRoutePartData) => void;
   onModelUsage?: (usage: ModelUsagePartData) => void;
+  onThreadTitle?: (threadId: string, title: string) => void;
   updateSession: ThreadSessionUpdater;
   writeMessages: ThreadMessageWriter;
 }
@@ -155,6 +156,7 @@ export function useChatStream({
   getSession,
   onModelRoute,
   onModelUsage,
+  onThreadTitle,
   updateSession,
   writeMessages,
 }: UseChatStreamOptions) {
@@ -191,7 +193,6 @@ export function useChatStream({
         let terminalReceived = false;
         let completedAt: string | undefined;
         let completionNotified = false;
-        let threadTitle: string | undefined;
         const existing = getSession(threadId).messages.find(
           (message) => message.id === assistantId,
         );
@@ -234,7 +235,8 @@ export function useChatStream({
               if (modelRoute) onModelRoute?.(modelRoute);
               const modelUsage = readModelUsagePart(chunk);
               if (modelUsage) onModelUsage?.(modelUsage);
-              threadTitle = readThreadTitlePart(chunk) ?? threadTitle;
+              const threadTitle = readThreadTitlePart(chunk);
+              if (threadTitle) onThreadTitle?.(threadId, threadTitle);
               if (isTurnCompletionChunk(chunk)) markTurnComplete();
               const status = chatStatusForChunk(chunk);
               if (!status) return;
@@ -280,18 +282,17 @@ export function useChatStream({
           }
           notifyVisibleComplete();
         }
-        return threadTitle;
       } catch (error) {
-        if (error instanceof StreamAborted || signal.aborted) return undefined;
+        if (error instanceof StreamAborted || signal.aborted) return;
         if (isStaleMastraResumeError(error)) {
           logger.warn("ignored stale mastra resume", {
             error: toError(error),
           });
-          return undefined;
+          return;
         }
         throw error;
       }
     },
-    [getSession, onModelRoute, onModelUsage, updateSession, writeMessages],
+    [getSession, onModelRoute, onModelUsage, onThreadTitle, updateSession, writeMessages],
   );
 }

@@ -497,12 +497,11 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   const toggleSidebar = useCallback(() => setSidebarOpen((prev) => !prev), [setSidebarOpen]);
   // Refresh the conversation list after a turn (a brand-new thread
   // appears, or its auto-generated title lands), a clear, or a delete.
-  // Titles are generated server-side after the turn settles, so a short
-  // delayed second pass picks them up.
+  // A title that was not ready before the turn finished lands later.
   const refreshThreadsSoon = useCallback(() => {
     if (!enableThreads) return;
     refreshThreads();
-    // The server names a new thread with a model after the answer completes.
+    // A short answer can finish before the model has named a new thread.
     window.setTimeout(refreshThreads, 2000);
     window.setTimeout(refreshThreads, 8000);
   }, [enableThreads, refreshThreads]);
@@ -751,10 +750,17 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     [activateThread, moveSession],
   );
 
+  const handleThreadTitle = useCallback((threadId: string, title: string) => {
+    setProvisionalTitles((prev) => ({ ...prev, [threadId]: title }));
+    setOptimisticThreads((prev) =>
+      prev[threadId] ? { ...prev, [threadId]: { ...prev[threadId], title } } : prev,
+    );
+  }, []);
   const processStream = useChatStream({
     getSession,
     onModelRoute: handleModelRoute,
     onModelUsage: handleModelUsage,
+    onThreadTitle: handleThreadTitle,
     updateSession,
     writeMessages,
   });
@@ -827,7 +833,6 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       // The session's key; changes when the server assigns the thread its id.
       let sessionThreadId = threadId;
       let openedStream: MastraStreamResponse | undefined;
-      let streamedTitle: string | undefined;
       let followUpsStarted = false;
       const adoptAssignedThreadId = () => {
         const assigned = openedStream?.threadId?.();
@@ -846,7 +851,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       try {
         try {
           openedStream = await open(controller.signal);
-          streamedTitle = await processStream(
+          await processStream(
             threadId,
             openedStream,
             assistantId,
@@ -885,7 +890,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
               threadId: streamThreadId,
               signal: controller.signal,
             });
-            streamedTitle = await processStream(
+            await processStream(
               threadId,
               stream,
               assistantId,
@@ -898,21 +903,6 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             writeMessages(threadId, messagesBeforeReplay);
             throw reconnectError;
           }
-        }
-        if (streamedTitle) {
-          const title = streamedTitle;
-          setProvisionalTitles((prev) => ({ ...prev, [sessionThreadId]: title }));
-          setOptimisticThreads((prev) =>
-            prev[sessionThreadId]
-              ? {
-                  ...prev,
-                  [sessionThreadId]: {
-                    ...prev[sessionThreadId],
-                    title,
-                  },
-                }
-              : prev,
-          );
         }
         updateSession(sessionThreadId, (session) => {
           if (session.runToken !== token) return session;

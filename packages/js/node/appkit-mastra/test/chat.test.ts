@@ -6,6 +6,7 @@ import {
   MODEL_ROUTE_PART_TYPE,
   MODEL_USAGE_PART_TYPE,
   RESPONSE_COMPLETE_PART_TYPE,
+  THREAD_TITLE_PART_TYPE,
   ModelUsagePartDataSchema,
 } from "@dbx-tools/shared-mastra";
 import { isDurableAgent } from "@mastra/core/agent/durable";
@@ -219,55 +220,56 @@ describe("background chat routes", () => {
     );
   });
 
-  it("starts title persistence after response completion without delaying finish", async () => {
-    let settleTitle!: () => void;
+  it("publishes the thread title while the answer is still running", async () => {
+    let source!: ReadableStreamDefaultController<ChunkType>;
+    let settleTitle!: (title: string) => void;
     let started = 0;
-    const titleSettled = new Promise<string>((resolve) => {
-      settleTitle = () => resolve("Synchronized Title");
-    });
-    const stream = new ReadableStream<ChunkType>({
+    const reader = new ReadableStream<ChunkType>({
       start(controller) {
-        controller.enqueue({
-          type: "step-finish",
-          runId: "run-1",
-          from: ChunkFrom.AGENT,
-          payload: {
-            stepResult: { reason: "stop" },
-            output: {
-              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
-              toolCalls: [],
-            },
-            metadata: {},
-          },
-        });
-        controller.enqueue({
-          type: "finish",
-          runId: "run-1",
-          from: ChunkFrom.AGENT,
-          payload: {
-            stepResult: { reason: "stop" },
-            output: { usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } },
-            metadata: {},
-            messages: { all: [], user: [], nonUser: [] },
-          },
-        });
-        controller.close();
+        source = controller;
       },
     })
-      .pipeThrough(buildResponseCompleteTransform()())
       .pipeThrough(
         buildThreadTitleTransform(() => {
           started += 1;
-          return titleSettled;
+          return new Promise((resolve) => (settleTitle = resolve));
         })(),
-      );
-    const reader = stream.getReader();
+      )
+      .getReader();
 
-    assert.equal((await reader.read()).value?.type, "step-finish");
-    assert.equal((await reader.read()).value?.type, RESPONSE_COMPLETE_PART_TYPE);
+    source.enqueue({ type: "start" } as ChunkType);
+    source.enqueue({ type: "step-start" } as ChunkType);
+    assert.equal((await reader.read()).value?.type, "start");
+    assert.equal((await reader.read()).value?.type, "step-start");
     assert.equal(started, 1);
+
+    settleTitle("Fast Model Routing");
+    assert.deepEqual((await reader.read()).value, {
+      type: THREAD_TITLE_PART_TYPE,
+      data: { title: "Fast Model Routing" },
+      transient: true,
+    });
+    await reader.cancel();
+  });
+
+  it("finishes the answer without waiting for the thread title", async () => {
+    let settleTitle!: (title: string) => void;
+    const reader = new ReadableStream<ChunkType>({
+      start(controller) {
+        controller.enqueue({ type: "start" } as ChunkType);
+        controller.enqueue({ type: "finish" } as ChunkType);
+        controller.close();
+      },
+    })
+      .pipeThrough(
+        buildThreadTitleTransform(() => new Promise((resolve) => (settleTitle = resolve)))(),
+      )
+      .getReader();
+
+    assert.equal((await reader.read()).value?.type, "start");
     assert.equal((await reader.read()).value?.type, "finish");
-    settleTitle();
+    settleTitle("Too Late");
+    assert.equal((await reader.read()).done, true);
   });
 
   for (const [name, generate, expected] of [
