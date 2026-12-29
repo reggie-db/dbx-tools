@@ -119,7 +119,7 @@ describe("resolvePackageTypeScriptExports", () => {
     ]);
   });
 
-  test("uses only the published ui-mastra root and folder barrels", () => {
+  test("uses only the published ui-mastra root and folder barrels, including the router entrypoint", () => {
     const manifest = path.resolve("packages/js/ui/mastra/package.json");
 
     expect(
@@ -130,6 +130,7 @@ describe("resolvePackageTypeScriptExports", () => {
     ).toEqual([
       { subpath: ".", relativeFile: "index.ts" },
       { subpath: "./react", relativeFile: "index.react.ts" },
+      { subpath: "./router", relativeFile: "index.router.ts" },
       { subpath: "./support", relativeFile: "index.support.ts" },
     ]);
   });

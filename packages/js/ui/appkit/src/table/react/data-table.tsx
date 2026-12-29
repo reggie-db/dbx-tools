@@ -10,7 +10,7 @@ import {
   Input,
   cn,
 } from "@databricks/appkit-ui/react";
-import { deepEqual, log, toLabel, toNumber } from "@dbx-tools/shared-core";
+import { deepEqual, log, toError, toLabel, toNumber } from "@dbx-tools/shared-core";
 import {
   flexRender,
   functionalUpdate,
@@ -774,7 +774,7 @@ export function DataTable<TData extends RowData>({
       await onLoadMore();
     } catch (error) {
       status = "failed";
-      logger.error("loading more rows failed", { id, error });
+      logger.error("loading more rows failed", { id, error: toError(error) });
     }
     loadInFlightRef.current = false;
     setLoadAttempt(viewVersion === viewVersionRef.current ? { status, rowCount } : undefined);
