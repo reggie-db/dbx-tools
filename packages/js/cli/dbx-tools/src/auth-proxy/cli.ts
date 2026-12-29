@@ -2,29 +2,21 @@
  * Foreground `dbx auth-proxy` command.
  *
  * Options come from one Zod schema, so flags, environment variables, `.env`
- * values, generated help, and service arguments stay in agreement. A JSON
- * `--config` file supplies routes and host overrides; flags and environment
- * variables override it.
+ * values, generated help, and service arguments stay in agreement.
+ * `@dbx-tools/auth-fetch/server` reads the `--config` file and runs the proxy.
  *
  * @module
  */
 
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { type AuthProxyCliOptions, AuthProxyCliOptionsSchema } from "@dbx-tools/auth-fetch";
 import {
-  type AuthProxyCliOptions,
-  AuthProxyCliOptionsSchema,
-  type DatabricksFetchOptions,
-  DatabricksFetchOptionsSchema,
-  createDatabricksFetchRuntime,
-  decideTarget,
-  resolveBearerToken,
-  resolveDatabricksFetchOptions,
-  verifyUpstreams,
-  type VerificationResult,
-} from "@dbx-tools/auth-fetch";
-import { startAuthProxyServer } from "@dbx-tools/auth-fetch/server";
-import { addArgs, explicitArgs, parseArgs, pickArgs, serializeArgs } from "@dbx-tools/cli-args";
+  type AuthProxyOptionsDependencies,
+  type AuthProxyRunOptions,
+  resolveAuthProxyOptions,
+  runAuthProxy,
+} from "@dbx-tools/auth-fetch/server";
+import { addArgs, explicitArgs, parseArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
   buildServiceCommand,
   type CliServiceCliDependencies,
@@ -32,25 +24,21 @@ import {
   type CliServiceInstallOptions,
 } from "@dbx-tools/cli-service";
 import { defineDatabricksService } from "@dbx-tools/cli-service/databricks";
-import { waitForParentTerminationSignal } from "@dbx-tools/core";
 import { listenClientUrl } from "@dbx-tools/shared-core";
 import { Command } from "commander";
 
 import { PACKAGE_VERSION } from "../../index.ts";
 
 /** Injectable boundaries for CLI tests and embedding. */
-export interface AuthProxyCliDependencies {
+export interface AuthProxyCliDependencies extends AuthProxyOptionsDependencies {
   /** Start the proxy and resolve when it stops. */
   start: typeof runAuthProxy;
-  /** Read the `--config` file. */
-  readConfig?(path: string): Promise<string>;
   /** Service CLI boundary. */
   readonly service?: CliServiceCliDependencies;
 }
 
 const DEFAULT_DEPENDENCIES: AuthProxyCliDependencies = {
   start: runAuthProxy,
-  readConfig: (path) => readFile(path, "utf8"),
 };
 
 /** Build the foreground and service auth-proxy commands without starting a server. */
@@ -110,93 +98,12 @@ export function authProxyServiceDefinition(
   });
 }
 
-/**
- * Merge the config file with explicit flags and environment variables, then
- * validate. Without a file, the parsed values (including `.env` and schema
- * defaults) are used as is.
- */
+/** Parsed options layered over the config file by flags and exact environment names. */
 async function authProxyOptions(
   command: Command,
   dependencies: AuthProxyCliDependencies,
-): Promise<DatabricksFetchOptions & { readonly bearerTokenFile?: string }> {
+): Promise<AuthProxyRunOptions> {
   const parsed: AuthProxyCliOptions = parseArgs(command, AuthProxyCliOptionsSchema);
-  // Flags and exact environment names override the config file; defaults do not.
   const explicit = explicitArgs(command, parsed, ["cli", "env"]) as Partial<AuthProxyCliOptions>;
-  const base = parsed.config
-    ? await readConfigFile(parsed.config, dependencies)
-    : (parsed as Record<string, unknown>);
-  const merged = pickArgs({ ...base, ...explicit }, DatabricksFetchOptionsSchema);
-  const bearerToken = await resolveBearerToken(parsed);
-  if (bearerToken) merged.bearerToken = bearerToken;
-  const validated = DatabricksFetchOptionsSchema.safeParse(merged);
-  if (!validated.success) {
-    const issue = validated.error.issues[0];
-    throw new Error(
-      `Invalid auth-proxy options at ${issue?.path.join(".") || "(root)"}: ${issue?.message}`,
-    );
-  }
-  return {
-    ...(merged as DatabricksFetchOptions),
-    ...(parsed.bearerTokenFile ? { bearerTokenFile: parsed.bearerTokenFile } : {}),
-  };
-}
-
-async function readConfigFile(
-  path: string,
-  dependencies: AuthProxyCliDependencies,
-): Promise<Record<string, unknown>> {
-  const text = await (dependencies.readConfig ?? DEFAULT_DEPENDENCIES.readConfig!)(path);
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch (error) {
-    throw new Error(`Auth-proxy config ${path} is not valid JSON: ${(error as Error).message}`);
-  }
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`Auth-proxy config ${path} must be a JSON object`);
-  }
-  return value as Record<string, unknown>;
-}
-
-/** Start the proxy, print its routes, and stay up until SIGINT or SIGTERM. */
-export async function runAuthProxy(options: DatabricksFetchOptions): Promise<void> {
-  const { bearerTokenFile: _file, ...runtimeOptions } = options as DatabricksFetchOptions & {
-    bearerTokenFile?: string;
-  };
-  const runtime = createDatabricksFetchRuntime(runtimeOptions);
-  const verified = runtime.options.verify ? await verifyUpstreams(runtime) : [];
-  const server = await startAuthProxyServer(runtime);
-  const lines = [`auth-proxy listening on ${server.url}`];
-  for (const upstream of staticUpstreams(runtime.options)) {
-    const decision = decideTarget(new URL(upstream), runtime.decide);
-    const result = verified.find((entry) => entry.upstream === new URL(upstream).origin);
-    lines.push(`  ${upstream} -> ${describeRoute(decision, result)}`);
-  }
-  if (runtime.options.pathHost) {
-    lines.push(`  ${server.url}/<databricks-host>/<path> -> https://<databricks-host>/<path>`);
-  }
-  if (runtime.options.subdomain) {
-    lines.push(`  http://<databricks-host>.localhost:${new URL(server.url).port}/<path>`);
-  }
-  process.stdout.write(`${lines.join("\n")}\n`);
-  await waitForParentTerminationSignal();
-  await server.close();
-}
-
-function staticUpstreams(options: ReturnType<typeof resolveDatabricksFetchOptions>): string[] {
-  const upstreams = options.upstream ? [options.upstream] : [];
-  for (const route of options.routes) if (route.upstream) upstreams.push(route.upstream);
-  return [...new Set(upstreams)];
-}
-
-function describeRoute(
-  decision: ReturnType<typeof decideTarget>,
-  result: VerificationResult | undefined,
-): string {
-  if (decision.action === "reject") return `unresolved: ${decision.reason}`;
-  if (!decision.credentialed) return "no credentials";
-  const parts = [`profile ${decision.profile}`];
-  if (result?.identity) parts.push(`as ${result.identity}`);
-  if (result?.appLink) parts.push(`app permissions ${result.appLink}`);
-  return parts.join(", ");
+  return resolveAuthProxyOptions(parsed, explicit, dependencies);
 }

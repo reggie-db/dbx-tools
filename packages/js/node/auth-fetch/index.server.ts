@@ -2,6 +2,9 @@
 // Regenerated from the exporting modules in ./src.
 // Hand edits are overwritten on the next generation; this file is read-only.
 
+export * as proxyRun from "./src/server/proxy-run.ts";
 export * as proxyServer from "./src/server/proxy-server.ts";
+export { resolveAuthProxyOptions, runAuthProxy } from "./src/server/proxy-run.ts";
+export type { AuthProxyRunOptions, AuthProxyOptionsDependencies } from "./src/server/proxy-run.ts";
 export { startAuthProxyServer } from "./src/server/proxy-server.ts";
 export type { AuthProxyServer } from "./src/server/proxy-server.ts";

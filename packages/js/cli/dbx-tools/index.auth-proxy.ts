@@ -3,5 +3,5 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as cli from "./src/auth-proxy/cli.ts";
-export { buildProgram, authProxyServiceDefinition, runAuthProxy } from "./src/auth-proxy/cli.ts";
+export { buildProgram, authProxyServiceDefinition } from "./src/auth-proxy/cli.ts";
 export type { AuthProxyCliDependencies } from "./src/auth-proxy/cli.ts";

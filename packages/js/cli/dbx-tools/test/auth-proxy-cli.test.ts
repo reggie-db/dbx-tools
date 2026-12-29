@@ -132,6 +132,18 @@ describe("auth-proxy CLI", () => {
     );
   });
 
+  it("rejects a config file that is not a JSON object", async () => {
+    await assert.rejects(
+      run(["--config", "/proxy.json"], { "/proxy.json": "{ not json" }),
+      /^Error: Auth-proxy config \/proxy\.json is not valid JSON: /,
+    );
+    for (const text of ["[]", "null", "1", '"routes"']) {
+      await assert.rejects(run(["--config", "/proxy.json"], { "/proxy.json": text }), {
+        message: "Auth-proxy config /proxy.json must be a JSON object",
+      });
+    }
+  });
+
   it("lets flags override config file values", async () => {
     const options = await run(
       ["--profile", "p", "--config", "/proxy.json", "--policy", "replace"],

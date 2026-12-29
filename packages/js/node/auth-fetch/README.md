@@ -119,7 +119,9 @@ the scopes the app requires.
 - The root entry point exports `fetchWorkspace`, `createDatabricksFetch`,
   `createDatabricksFetchHandler`, upstream classification, profile matching,
   and the shared options schema.
-- `@dbx-tools/auth-fetch/server` exports `startAuthProxyServer`.
+- `@dbx-tools/auth-fetch/server` exports `startAuthProxyServer`, and
+  `resolveAuthProxyOptions` and `runAuthProxy`, which `dbx auth-proxy` uses to
+  layer a JSON config file under explicit values and serve until stopped.
 
 ## Persistent listener tokens
 
