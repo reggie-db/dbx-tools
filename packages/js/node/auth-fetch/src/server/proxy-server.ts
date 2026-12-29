@@ -84,7 +84,13 @@ export async function startAuthProxyServer(
     })();
   });
 
+  // closeAllConnections() skips upgraded sockets, so close() destroys them itself.
+  const upgraded = new Set<Socket>();
   server.on("upgrade", (request: IncomingMessage, socket: Socket, head: Buffer) => {
+    upgraded.add(socket);
+    socket.once("close", () => upgraded.delete(socket));
+    // Node removes its own error listener on upgrade, before credentials are resolved.
+    socket.on("error", (error) => logger.debug("upgrade socket failed", { error }));
     void (async () => {
       try {
         if (
@@ -145,6 +151,7 @@ export async function startAuthProxyServer(
       new Promise<void>((resolve) => {
         proxy.close();
         server.closeAllConnections();
+        for (const socket of upgraded) socket.destroy();
         server.close(() => resolve());
       }),
   };

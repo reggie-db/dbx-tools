@@ -81,6 +81,53 @@ describe("fetchWorkspace", () => {
     assert.deepEqual(headerCalls, [undefined, { login: false, refresh: true }]);
   });
 
+  it("releases the rejected response if credential refresh fails", async () => {
+    const failure = new Error("refresh failed");
+    let cancelled = false;
+    const client = authClient(async (options) => {
+      if (options?.refresh) throw failure;
+      return { authorization: "Bearer initial" };
+    });
+    const body = new ReadableStream({
+      cancel() {
+        cancelled = true;
+      },
+    });
+    await assert.rejects(
+      fetchWorkspace(
+        client,
+        "/api/2.0/test",
+        {},
+        {
+          fetcher: async () => new Response(body, { status: 401 }),
+        },
+      ),
+      (error) => error === failure,
+    );
+    assert.equal(cancelled, true);
+  });
+
+  it("skips host lookup and authentication for an already cancelled request", async () => {
+    const reason = new Error("cancelled");
+    let called = false;
+    const client: WorkspaceConfigClient = {
+      config: {
+        getHost() {
+          called = true;
+          return "https://workspace.example.com";
+        },
+        authenticate() {
+          called = true;
+        },
+      },
+    };
+    await assert.rejects(
+      fetchWorkspace(client, "/api/2.0/test", { signal: AbortSignal.abort(reason) }),
+      (error) => error === reason,
+    );
+    assert.equal(called, false);
+  });
+
   it("uses AppKit workspace authentication without retrying external clients", async () => {
     let fetchCalls = 0;
     const client = {

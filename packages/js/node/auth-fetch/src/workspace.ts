@@ -5,6 +5,7 @@
  */
 
 import { type AuthClient, DEFAULT_ACCESS_TOKEN_HEADER, WORKSPACE_ID_HEADER } from "@dbx-tools/auth";
+import { untilAborted } from "@dbx-tools/shared-core";
 
 /**
  * The part of a Databricks SDK `WorkspaceClient` that {@link fetchWorkspace}
@@ -77,7 +78,8 @@ export async function fetchWorkspace(
 ): Promise<Response> {
   const fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis);
   const policy = options.headerPolicy ?? "replace";
-  const url = await workspaceUrl(client, input);
+  const signal = init.signal ?? undefined;
+  const url = await untilAborted(() => workspaceUrl(client, input), signal);
   const headers = new Headers(init.headers);
   for (const name of options.strip ?? []) headers.delete(name);
   const callerCredential = policy === "preserve" && headers.has(DEFAULT_ACCESS_TOKEN_HEADER);
@@ -88,26 +90,31 @@ export async function fetchWorkspace(
       return !refresh;
     }
     const applied = await untilAborted(
-      authenticate(client, headers, refresh, options.login, init.signal ?? undefined),
-      init.signal ?? undefined,
+      () => authenticate(client, headers, refresh, options.login, signal),
+      signal,
     );
     if (callerWorkspaceId !== null) headers.set(WORKSPACE_ID_HEADER, callerWorkspaceId);
     applyExtraHeaders(headers, options.headers, policy);
     return applied;
   };
   await apply(false);
-  let response = await fetcher(url, { ...init, headers });
-  if (
-    !(options.isRejected ?? isUnauthorized)(response) ||
-    callerCredential ||
-    !isReplayable(init.body) ||
-    !(await apply(true))
-  ) {
-    return response;
+  const response = await fetcher(url, { ...init, headers });
+  try {
+    if (
+      !(options.isRejected ?? isUnauthorized)(response) ||
+      callerCredential ||
+      !isReplayable(init.body) ||
+      !(await apply(true))
+    ) {
+      return response;
+    }
+  } catch (error) {
+    // The caller won't receive this response. Preserve the original failure.
+    await response.body?.cancel().catch(() => undefined);
+    throw error;
   }
   await response.body?.cancel();
-  response = await fetcher(url, { ...init, headers });
-  return response;
+  return fetcher(url, { ...init, headers });
 }
 
 function applyExtraHeaders(
@@ -141,36 +148,6 @@ async function workspaceHost(client: WorkspaceFetchClient): Promise<string> {
   if (isWorkspaceClient(client)) return String(await client.config.getHost());
   if (isWorkspaceHttpClient(client)) return String(await client.getHost());
   return client.host;
-}
-
-/**
- * Settle with `operation`, or reject with the abort reason as soon as `signal`
- * aborts. SDK `authenticate(headers)` hooks take no signal, so this is what
- * lets an aborted request leave a credential wait it cannot cancel directly.
- */
-function untilAborted<T>(operation: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (!signal) return operation;
-  if (signal.aborted) {
-    void operation.catch(() => undefined);
-    return Promise.reject(signal.reason);
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => {
-      void operation.catch(() => undefined);
-      reject(signal.reason);
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    operation.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
 }
 
 async function authenticate(

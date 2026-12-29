@@ -1,7 +1,7 @@
 /**
  * Send a decided request upstream and shape the response for the client.
  *
- * Credentialed requests go through `@dbx-tools/databricks` `fetchWorkspace`,
+ * Credentialed requests go through this package's `fetchWorkspace`,
  * which owns minting, the header policy, and the single 401 refresh. This
  * module adds only proxy concerns: hop-by-hop headers, redirect rewriting,
  * and decoded-body header cleanup.
