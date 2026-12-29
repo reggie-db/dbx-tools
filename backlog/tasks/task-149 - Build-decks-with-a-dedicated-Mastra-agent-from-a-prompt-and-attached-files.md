@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@opencode'
 created_date: '2026-12-29T13:44:52Z'
-updated_date: '2026-12-29T14:29:20Z'
+updated_date: '2026-12-29T15:20:51Z'
 labels: []
 dependencies: []
 priority: high
@@ -21,10 +21,10 @@ Chat builds decks through many single tool calls, hits rate limits and stops wit
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A local CLI takes a prompt and attached files and produces rendered slides for review
-- [ ] #2 The builder calls slides tools from Code Mode, not one at a time
-- [ ] #3 A finished deck validates, has no placeholder text and stays within the slide limit
-- [ ] #4 Attached images can be placed on slides without their bytes passing through the model
+- [x] #1 A local CLI takes a prompt and attached files and produces rendered slides for review
+- [x] #2 The builder calls slides tools from Code Mode, not one at a time
+- [x] #3 A finished deck validates, has no placeholder text and stays within the slide limit
+- [x] #4 Attached images can be placed on slides without their bytes passing through the model
 - [ ] #5 The builder is usable as an agent, as a tool of another agent and over MCP
 - [ ] #6 The user approves the CLI output before the demo is deployed
 <!-- AC:END -->
@@ -47,4 +47,7 @@ Chat builds decks through many single tool calls, hits rate limits and stops wit
 <!-- SECTION:NOTES:BEGIN -->
 Compared models with the same Sheetz prompt through packages/demo/server/build-deck.ts, nothing deployed. Opus 5.5: 7 good slides, 191 s, 1.45M input tokens. Sonnet 5.5: 7 plain slides, 339 s, 2.52M. Sonnet 5: stopped at 5 slides with 2 blank. GPT-6 Luna: 6 finished slides, 151 s, 1.45M input tokens with 1.31M read from cache, and 0 of 662 calls rate limited in 30 days. Luna is the default.
 Mastra native agents, subagents and MCP featured agents provide the three entry points. deck.validate does not catch blank slides; the copy/empty-placeholder lint rule does.
+
+Final code reviewed locally on GPT-6 Luna with dbx-slides 0.1.7. Sheetz prompt: 6 slides, 153 s, 22 steps, completion check passed, no disclaimer wording. Attached brief and photo through a delegating agent: 5 slides, 278 s. No blocking lint finding or empty placeholder in either. The image reaches slides through a caller-scoped file reference.
+Entry points: direct agent and native delegation were run for real; the MCP agent tool is covered by a transport test with a stand-in model. Not deployed: waiting for the user to approve the slides.
 <!-- SECTION:NOTES:END -->

@@ -57,7 +57,10 @@ const INSTRUCTIONS = [
   "Fill each slide with its point: large type for the main message, and content that uses the",
   "available width and height instead of small boxes surrounded by empty space.",
   "Write as the finished document for its audience, with specific facts, names and numbers.",
-  "Every slide carries finished content: no placeholders, template text or unrequested disclaimers.",
+  "Every slide carries finished content: no placeholders or template text.",
+  "When asked to invent content, state it as fact on the slides and say it is invented only in your",
+  "reply. Never label slides, footers or the deck name illustrative, concept, proposed or fictional.",
+  "Use a different image each time the brand or the user supplies more than one.",
   "Keep within the number of slides the request allows.",
 ].join("\n");
 
