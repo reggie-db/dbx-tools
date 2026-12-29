@@ -9,13 +9,14 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
   `registerMCP` helper discovers them during agent construction. Return native
   `MastraMCPServerDefinition` settings. Do not add AppKit action-tool wrappers,
   custom MCP adapters, schema conversion, or per-service tool inventories.
+- Keep file bytes out of model context: pass `MastraFileReferenceProvider`
+  references and substitute bytes, for the caller only, on the server's `fetch`.
 - Keep registration and application startup free of MCP network calls. The
   provider's lazy loader starts its service if needed and awaits readiness before
-  returning the connection settings on first use. Coalesce concurrent startup.
-  Use the service owner's health endpoint or readiness loader; a listening HTTP
-  port, favicon, or generic application health response is insufficient.
-  Readiness must confirm MCP initialization and tool discovery. Stop startup
-  probes after success and bound failure with the owner's startup timeout.
+  returning connection settings on first use. Coalesce concurrent startup. Use
+  the owner's readiness check; a listening port or generic health response is
+  insufficient. Readiness confirms MCP initialization and tool discovery, stops
+  probing after success and fails within the owner's startup timeout.
 - Keep shared registration, discovery, and cache helpers service-agnostic.
   Service routes, startup, health semantics, and credentials belong to the
   providing plugin or upstream service. Managed local servers use a random
@@ -100,17 +101,15 @@ Persist the accepted turn's run and model association on its native input messag
 so reloaded interrupted turns remain discoverable before any answer is saved.
 In development mode, preserve available native error details in chat streams and
 Raw Events replay, including nested causes and provider response diagnostics.
-Keep credentials redacted and production error messages safe. Reuse the native
-durable event log rather than introducing a second diagnostic event store.
+Redact credentials, keep production errors safe and reuse the native event log.
 Keep available model usage on native response messages at completed steps.
 Live stream-only metadata is insufficient for reloaded turn diagnostics.
 Do not enable `savePerStep` globally or bypass its await: native step flushes
 delay the next step. Reuse native accepted-input and terminal persistence;
 do not add a parallel message or event store. Preserve query parameters when
 rewriting mount-relative custom routes, including the replay snapshot selector.
-Probe replay through the API, not browser download controls. Use
+Probe replay through the API, not download controls:
 `bun scripts/chat-trace-probe.ts --app http://127.0.0.1:8585 --agent support --thread <threadId> --replay-run <runId> --output .tmp/turn-replay.json`
-to inspect a saved run without starting a model turn or opening a download dialog.
 Browser checks may inspect export controls without activating downloads.
 
 Rendering rules for activity and exports are in [`packages/js/ui/mastra/AGENTS.md`](../../ui/mastra/AGENTS.md).

@@ -104,6 +104,15 @@ Mastra's native client handles manifests and digest checks. Dynamic skills
 retain `verified: false`; reading a skill never executes its scripts or grants
 permission to edit a deck.
 
+## Saved images
+
+A tool argument that starts with `file-ref:` is replaced with the caller's saved
+file as the call leaves the app. With
+[`@dbx-tools/appkit-generator`](../appkit-generator), an agent can pass a saved
+brand's `fileRef` as the `file` of the native asset tool to put the real logo on
+a deck. The reference stays in chat history and approval cards. A call with a
+reference the caller cannot use fails.
+
 ## Agent tools and approval
 
 Managed slides automatically supplies its Streamable HTTP endpoint to Mastra

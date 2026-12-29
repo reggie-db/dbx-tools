@@ -19,7 +19,11 @@ import {
   requestUserId,
   requestUserEmail,
 } from "@dbx-tools/appkit";
-import type { MastraMcpProvider } from "@dbx-tools/appkit-mastra";
+import {
+  MASTRA_FILE_REFERENCE_PREFIX,
+  resolveFileReference,
+  type MastraMcpProvider,
+} from "@dbx-tools/appkit-mastra";
 import { ACCESS_TOKEN_HEADER, log, toError } from "@dbx-tools/shared-core";
 import {
   SLIDES_BASE_PATH,
@@ -37,6 +41,7 @@ import {
 } from "@dbx-tools/shared-slides";
 import type { SlidesServer, StartOptions } from "@dbx-tools/slides";
 import ProxyModule from "http-proxy-3";
+import { z } from "zod";
 import { slidesToolTransform } from "./_payload-transform.ts";
 
 const logger = log.logger("appkit/slides");
@@ -64,6 +69,8 @@ export type SlidesRuntimeOptions = Pick<
 /** Preserve the native service's complete short target/revision/verification guidance. */
 export const SLIDES_MCP_INSTRUCTIONS_MAX_LENGTH = 2_048;
 
+const SLIDES_MCP_TIMEOUT_MS = 120_000;
+
 const requireSlidesToolApproval: SlidesMcpServer["requireToolApproval"] = ({ annotations }) =>
   annotations?.readOnlyHint !== true;
 
@@ -80,6 +87,31 @@ const REVERSIBLE_DECK_TOOLS: ReadonlySet<string> = new Set([
   "deck_set_guides",
   "deck_brand_set",
 ]);
+
+const ToolCallMessageSchema = z.looseObject({
+  method: z.literal("tools/call"),
+  params: z.looseObject({ arguments: z.record(z.string(), z.unknown()) }),
+});
+
+/** Replace file references in one JSON-RPC tool call with this caller's files. */
+async function expandFileReferences(
+  body: string,
+  context: Plugin["context"],
+  applicationUserId: string | null,
+): Promise<string> {
+  if (!body.includes(MASTRA_FILE_REFERENCE_PREFIX)) return body;
+  const call = ToolCallMessageSchema.safeParse(JSON.parse(body));
+  if (!call.success) return body;
+  const args = call.data.params.arguments;
+  for (const [name, value] of Object.entries(args)) {
+    if (typeof value !== "string" || !value.startsWith(MASTRA_FILE_REFERENCE_PREFIX)) continue;
+    const file = await resolveFileReference(context, value, applicationUserId);
+    if (!file)
+      throw new Error(`No saved file matches ${value}. Read the brand again for its files.`);
+    args[name] = file;
+  }
+  return JSON.stringify(call.data);
+}
 
 /** Host configuration for the external slides application. */
 export interface SlidesPluginConfig extends BasePluginConfig {
@@ -155,6 +187,22 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     return slidesToolTransform(definition);
   }
 
+  /**
+   * Replace file references with the caller's stored files as a tool call leaves the
+   * app. Mastra reconnects when a server's settings change, so every turn must share
+   * this one function; the caller comes from the header `mastraMcpServer` set.
+   */
+  private readonly fetchWithFiles: NonNullable<SlidesMcpServer["fetch"]> = async (url, init) => {
+    if (typeof init?.body !== "string") return fetch(url, init);
+    const user = new Headers(init.headers).get(SLIDES_USER_HEADER);
+    const body = await expandFileReferences(
+      init.body,
+      this.context,
+      user === SLIDES_LOCAL_USER ? null : user,
+    );
+    return fetch(url, { ...init, body });
+  };
+
   /** Supply the native Streamable HTTP endpoint directly to Mastra's MCPClient. */
   async mastraMcpServer(
     applicationUserId: string | null,
@@ -173,9 +221,12 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     if (this.config.defaultDeckId) nativeUrl.searchParams.set("deck", this.config.defaultDeckId);
     return {
       url: this.config.mcpUrl || nativeUrl,
+      // A contact sheet or a several-slide render can outlast Mastra's 60-second default.
+      timeout: SLIDES_MCP_TIMEOUT_MS,
       requestInit: {
         headers: { [SLIDES_USER_HEADER]: applicationUserId ?? SLIDES_LOCAL_USER },
       },
+      fetch: this.fetchWithFiles,
       requireToolApproval: requireSlidesToolApproval,
       forwardInstructions: true,
       instructionsMaxLength: SLIDES_MCP_INSTRUCTIONS_MAX_LENGTH,

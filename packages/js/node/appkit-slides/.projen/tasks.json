@@ -134,6 +134,7 @@
             "--no-orphans",
             "--isolate",
             "--timeout=0",
+            "./test/file-references.smoke.test.ts",
             "./test/native-guidance.smoke.test.ts",
             "./test/payload-transform-e2e.smoke.test.ts",
             "./test/plugin.smoke.test.ts"

@@ -1,9 +1,11 @@
 ---
 id: TASK-144
 title: Use slide skills, templates and brand images when chat builds a deck
-status: Backlog
-assignee: []
+status: In Progress
+assignee:
+  - '@opencode'
 created_date: '2026-12-29T06:03:14Z'
+updated_date: '2026-12-29T06:44:07Z'
 labels: []
 dependencies: []
 priority: high
@@ -32,3 +34,17 @@ Asked in the deployed demo on December 29, 2026: "now craete a net new deck with
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Verify deployed trace and the native slides runtime, connect reusable templates and saved assets to chat, then check a newly authored deck in rendered output before closing.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Causes from trace 9b0a1c84 (reported Sheetz run) and the earlier turns of the same thread: (1) the embedded slides server registers no asset.* or brand.* actions, so no tool could add a logo or picture or apply the brand kit. (2) slides_deck_list_templates returned an empty list; the packaged runtime ships only decks/dbx-tools and no decks/templates. (3) The agent read the authoring, presentation-design and layouts resources but never opened the business-value catalog with its 30 native components and 5 recipes; the Sheetz deck reused that earlier context and read no skills. (4) "Fictional" was the model wording; no prompt or skill asks for it. (5) The full-deck contact sheet timed out, so nobody looked at the finished slides.
+
+dbx-tools side: saved brand images carry a fileRef that the slides plugin replaces with the caller's file on the MCP request; MCP timeout raised to 120s. dbx-slides main (91f02b43..5e83e8f3) registers asset, brand and font actions, ships blank, executive-brief, project-proposal and business-review templates, and updates the authoring skills. Not released, so the deployed demo does not have the dbx-slides changes yet.
+<!-- SECTION:NOTES:END -->

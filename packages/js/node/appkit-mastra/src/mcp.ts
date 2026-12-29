@@ -1,5 +1,6 @@
 /** Built-in Mastra MCP endpoint configuration. */
 
+import type { PluginContextLike } from "@dbx-tools/appkit";
 import type { ServerMCPConfig } from "@mastra/core/server";
 import type { ToolAction, ToolPayloadTransform } from "@mastra/core/tools";
 import type {
@@ -59,6 +60,37 @@ export interface MastraMcpProvider {
   mastraMcpToolTransform?(
     definition: SerializableMCPToolDefinition,
   ): ToolPayloadTransform | undefined;
+}
+
+/** Marks a tool argument that names a stored file in place of its bytes. */
+export const MASTRA_FILE_REFERENCE_PREFIX = "file-ref:";
+
+/** A plugin whose stored files a tool can receive without passing through the model. */
+export interface MastraFileReferenceProvider {
+  /**
+   * The `data:` URL behind one of this caller's references, or `undefined` when
+   * the reference belongs to another provider or the caller has no such file.
+   * The caller is trusted application identity, or `null` for local anonymous use.
+   */
+  resolveFileReference(
+    reference: string,
+    applicationUserId: string | null,
+  ): Promise<string | undefined>;
+}
+
+/** Ask every registered {@link MastraFileReferenceProvider} for one caller's file. */
+export async function resolveFileReference(
+  context: PluginContextLike | undefined,
+  reference: string,
+  applicationUserId: string | null,
+): Promise<string | undefined> {
+  if (!reference.startsWith(MASTRA_FILE_REFERENCE_PREFIX)) return undefined;
+  for (const plugin of context?.getPlugins().values() ?? []) {
+    const provider = plugin as Partial<MastraFileReferenceProvider>;
+    const file = await provider.resolveFileReference?.(reference, applicationUserId);
+    if (file) return file;
+  }
+  return undefined;
 }
 
 /** Native Mastra tools that can be registered on the application instance. */

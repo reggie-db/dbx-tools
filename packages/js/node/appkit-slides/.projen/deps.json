@@ -31,11 +31,6 @@
       "type": "build"
     },
     {
-      "name": "zod",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
       "name": "@databricks/appkit",
       "version": "catalog:",
       "type": "runtime"
@@ -68,6 +63,11 @@
     {
       "name": "http-proxy-3",
       "version": "^1.23.3",
+      "type": "runtime"
+    },
+    {
+      "name": "zod",
+      "version": "catalog:",
       "type": "runtime"
     }
   ],

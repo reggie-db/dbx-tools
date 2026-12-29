@@ -100,6 +100,11 @@ Agents can discover saved brands with `list_brands`, read a complete package wit
 updates, artwork repair, deletion, and generation start/status/cancellation use
 the same caller-scoped history and workflow as the browser.
 
+The model never receives image bytes. Each saved image in a `get_brand` result
+carries a `fileRef` instead. A plugin that accepts file references, such as
+[`@dbx-tools/appkit-slides`](../appkit-slides), replaces it with the image when
+the tool call leaves the app, and only for the user who saved the brand.
+
 `generate_brand` waits for that durable workflow, streams native tool-progress
 parts, and returns the completed package after saving it. Each progress part
 retains the validated brand event in `event.data`, including stage, status, source,

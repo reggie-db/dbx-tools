@@ -178,6 +178,62 @@ describe("generator brand tools", () => {
     }
   });
 
+  it("exposes caller-scoped fileRef tokens for saved brand logos and visual references", async () => {
+    const { plugin, mastra, histories } = fixture(operations);
+    const logoDataUrl = "data:image/png;base64,iVBORw0KGgo=";
+    const visualDataUrl = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+    const brandWithArtwork = {
+      ...brand,
+      brand: {
+        ...brand.brand,
+        assets: {
+          ...brand.brand.assets,
+          logo: { light: logoDataUrl },
+        },
+      },
+      visualReferences: [
+        {
+          platform: "ios" as const,
+          appName: "Demo App",
+          pageUrl: "https://apps.apple.com/us/app/demo/id1",
+          images: [
+            {
+              url: "https://example.com/screen.jpg",
+              contentType: "image/jpeg",
+              dataUrl: visualDataUrl,
+            },
+          ],
+        },
+      ],
+    };
+    histories.set("alice", updateBrandHistory([], { name: "Sheetz" }, brandWithArtwork, 20));
+    const entry = histories.get("alice")![0]!;
+    try {
+      const definition = plugin.getAgentTools().find((tool) => tool.name === "get_brand");
+      const modelOutput = definition!.toModelOutput!(entry) as {
+        value: Array<{ type: string; text: string }>;
+      };
+      const parsed = JSON.parse(modelOutput.value[0]!.text) as {
+        package: {
+          brand: { assets: { logo: { light: { fileRef?: string } } } };
+          visualReferences: Array<{ images: Array<{ dataUrl: { fileRef?: string } }> }>;
+        };
+      };
+      const logoRef = parsed.package.brand.assets.logo.light.fileRef;
+      const visualRef = parsed.package.visualReferences[0]!.images[0]!.dataUrl.fileRef;
+      assert.equal(logoRef, `file-ref:brand/${entry.id}/logo/light`);
+      assert.equal(visualRef, `file-ref:brand/${entry.id}/visual/0/0`);
+
+      assert.equal(await plugin.resolveFileReference(logoRef!, "alice"), logoDataUrl);
+      assert.equal(await plugin.resolveFileReference(visualRef!, "alice"), visualDataUrl);
+      // Another caller cannot resolve Alice's saved brand artwork.
+      assert.equal(await plugin.resolveFileReference(logoRef!, "bob"), undefined);
+      assert.equal(await plugin.resolveFileReference("file-ref:other/foo", "alice"), undefined);
+    } finally {
+      await mastra.shutdown();
+    }
+  });
+
   it("streams structured events before completion and saves under the caller identity", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {

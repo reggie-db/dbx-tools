@@ -188,6 +188,14 @@ translate MCP schemas, maintain action-tool wrappers, or add a parallel connecti
 cache. The [slides plugin](../appkit-slides/README.md#agent-tools-and-approval)
 uses this same registration path.
 
+## Pass stored files to MCP tools
+
+A plugin that stores a user's files can keep their bytes out of the model. It
+implements `MastraFileReferenceProvider`, puts a reference that starts with
+`MASTRA_FILE_REFERENCE_PREFIX` in its model-facing output, and resolves it only
+for that user. The plugin that owns an MCP server calls `resolveFileReference`
+from the server's `fetch` before the request is sent.
+
 ## Read remote MCP skills
 
 Shared `registerMCP` also supplies `mcp_list_skills()` and
