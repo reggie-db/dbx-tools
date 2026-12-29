@@ -16,7 +16,6 @@ import {
   RequestContext,
 } from "@mastra/core/request-context";
 import { ChunkFrom, type ChunkType } from "@mastra/core/stream";
-import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
 import { Memory } from "@mastra/memory";
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
@@ -473,11 +472,10 @@ describe("background chat routes", () => {
     const log = logger("test/chat");
     log.error = (...args) => errors.push(args);
     const built = await buildAgents({
-      // A fixed model keeps this offline; the default one is chosen by calling the workspace.
+      // The step check picks a model by calling the workspace, which a unit test must not do.
       config: {
-        agents: {
-          analyst: { instructions: "Answer directly.", model: new MastraLanguageModelV2Mock({}) },
-        },
+        agentMaxStepsCheck: false,
+        agents: { analyst: { instructions: "Answer directly." } },
       },
       context: undefined,
       log,
