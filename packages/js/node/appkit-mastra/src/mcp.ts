@@ -13,6 +13,7 @@ import { isApprovalGatedTool } from "@dbx-tools/mastra-code-mode";
 import { toolId } from "./_tools.ts";
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpConfig } from "./config.ts";
+import { resolveAttachment } from "./_attachments.ts";
 
 /** Mount-relative path of the single Streamable HTTP MCP endpoint. */
 export const MASTRA_MCP_PATH = "/mcp";
@@ -45,10 +46,11 @@ export interface MastraMcpProvider {
     definition: SerializableMCPToolDefinition,
   ): string | undefined;
   /**
-   * Whether one explicitly non-destructive write may run without asking the user.
-   * Return true only for reversible changes to the caller's own content. Sharing,
-   * publishing, access and account operations must keep the native approval gate.
-   * The host ignores this for tools not annotated `destructiveHint: false`.
+   * Whether one tool may always run without asking the user. Return true only for
+   * reads and for reversible changes to the caller's own content. Sharing, publishing,
+   * access and account operations must keep the native approval gate. The host ignores
+   * this for tools annotated neither `readOnlyHint` nor `destructiveHint: false`, and
+   * a tool it clears can also be called from Code Mode.
    */
   mastraMcpRunsWithoutApproval?(definition: SerializableMCPToolDefinition): boolean;
   /**
@@ -87,6 +89,8 @@ export async function resolveFileReference(
   applicationUserId: string | null,
 ): Promise<string | undefined> {
   if (!reference.startsWith(MASTRA_FILE_REFERENCE_PREFIX)) return undefined;
+  const attached = await resolveAttachment(reference, applicationUserId);
+  if (attached) return attached;
   for (const plugin of context?.getPlugins().values() ?? []) {
     const provider = plugin as Partial<MastraFileReferenceProvider>;
     const file = await provider.resolveFileReference?.(reference, applicationUserId);

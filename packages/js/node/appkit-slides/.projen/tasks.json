@@ -168,6 +168,7 @@
             "--timeout=0",
             "./test/agent.test.ts",
             "./test/covers.test.ts",
+            "./test/deck-completion.test.ts",
             "./test/payload-transform.test.ts"
           ]
         }

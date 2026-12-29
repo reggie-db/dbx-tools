@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@opencode'
 created_date: '2026-12-29T06:03:14Z'
-updated_date: '2026-12-29T08:53:17Z'
+updated_date: '2026-12-29T13:44:52Z'
 labels: []
 dependencies: []
 priority: high
@@ -51,4 +51,8 @@ dbx-tools side: saved brand images carry a fileRef that the slides plugin replac
 Two more causes found by running the original prompt locally with databricks-gpt-6-astra against the unreleased slides build. (6) deck_create.from and 148 other tool properties reached GPT models as empty objects: dbx-slides described referenced inputs with allOf, which Mastra's OpenAI schema layer drops. Fixed in dbx-slides a52e951d (not released). (7) Render and contact-sheet images never reached the model: Mastra keeps only the text of a structured MCP result. Fixed in dbx-tools 2b161ec54. With both fixes the run created the deck from executive-brief, added the saved Sheetz mark, and added no fictional label. Open: no photos or app imagery are used, and the cover mark is a low-resolution app icon. The deployed demo has none of the dbx-slides changes until that package is released.
 
 Local rerun of the original prompt with databricks-gpt-6-astra, Code Mode auto as in the demo, unreleased dbx-slides b145f2a0 and dbx-tools d79d086a1: 60 tool calls, finished normally. Deck created from executive-brief, 6 slides, saved Sheetz mark on the cover and in the footer, App Store food and delivery image on the cover, no fictional or unofficial label. The model received every rendered slide in light and dark. All six light slides were then reviewed by hand. Defect found: footer descenders were clipped; fixed in dbx-slides and confirmed in a new render. Remaining weaknesses: imagery only on the cover, the cover mark is slightly soft because the saved logo is a 256px icon. Criteria 2-5 stay unchecked until the released packages are verified on the deployed demo.
+
+User report, live demo with dbx-slides 0.1.6: templates do not look like the designed slides in the dbx-slides repo. Cause: executive-brief, business-review and project-proposal are generated from the plain wireframe components; the 24 designed slides in decks/dbx-tools ship only as an example deck and are not offered as templates or in the skill catalog. In that run the agent also never read dbx-slides-business-value, named the deck fictional, and stopped on a gpt-5-6-terra rate limit after two of six slides, leaving raw slots. Designed layouts are being turned into templates and catalog entries from one source.
+
+Superseded direction: the user does not want slide templates added. Template work was stopped and removed. Deck creation moves to a dedicated builder agent, tracked separately.
 <!-- SECTION:NOTES:END -->

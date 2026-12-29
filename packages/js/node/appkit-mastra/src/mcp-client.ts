@@ -57,6 +57,11 @@ function attachImageOutput(tools: MastraTools): void {
   }
 }
 
+const nonDestructive = ({
+  annotations,
+}: Pick<RequireToolApprovalContext, "annotations">): boolean =>
+  annotations?.readOnlyHint === false && annotations.destructiveHint === false;
+
 /**
  * Register sibling plugins implementing {@link MastraMcpProvider}.
  *
@@ -71,9 +76,10 @@ function attachImageOutput(tools: MastraTools): void {
  * @param context - Application plugin registry; service details stay in providers.
  * @returns Lazy request-scoped tool resolution and application-scoped cleanup.
  */
-export function registerMCP(context: PluginContextLike | undefined) {
+export function registerMCP(context: PluginContextLike | undefined, servers?: readonly string[]) {
   const providers = [...(context?.getPlugins() ?? [])].filter(
     (entry): entry is [string, (typeof entry)[1] & MastraMcpProvider] =>
+      (!servers || servers.includes(entry[0])) &&
       typeof (entry[1] as Partial<MastraMcpProvider>).mastraMcpServer === "function",
   );
   const scope = randomUUID();
@@ -84,8 +90,6 @@ export function registerMCP(context: PluginContextLike | undefined) {
   const approvalPolicies = new Map(
     providers.map(([name, provider]) => {
       const callbacks = new Map<RequireToolApproval, RequireToolApprovalFn>();
-      const nonDestructive = ({ annotations }: RequireToolApprovalContext): boolean =>
-        annotations?.readOnlyHint === false && annotations.destructiveHint === false;
       const definitionOf = async (call: RequireToolApprovalContext) => {
         const identity = call.requestContext?.[MASTRA_APPLICATION_USER_KEY];
         if (typeof identity !== "string" && identity !== null) return undefined;
@@ -96,11 +100,6 @@ export function registerMCP(context: PluginContextLike | undefined) {
           ? await loadDefinitions(id, client)
           : await catalogs.get<SerializableMCPToolCatalog>(id);
         return catalog?.[name]?.[call.toolName];
-      };
-      const runsWithoutApproval = async (call: RequireToolApprovalContext): Promise<boolean> => {
-        if (!provider.mastraMcpRunsWithoutApproval || !nonDestructive(call)) return false;
-        const definition = await definitionOf(call);
-        return definition ? provider.mastraMcpRunsWithoutApproval(definition) : false;
       };
       const groupKey = async (call: RequireToolApprovalContext): Promise<string | undefined> => {
         if (!provider.mastraMcpApprovalScope || !nonDestructive(call)) return undefined;
@@ -131,7 +130,6 @@ export function registerMCP(context: PluginContextLike | undefined) {
               callback = async (call) => {
                 if (!(typeof base === "function" ? await base(call) : base)) return false;
                 try {
-                  if (await runsWithoutApproval(call)) return false;
                   const key = await groupKey(call);
                   return !key || (await approvals.get(key)) !== true;
                 } catch (error) {
@@ -228,6 +226,23 @@ export function registerMCP(context: PluginContextLike | undefined) {
     return { client, servers: new Set(Object.keys(servers)), id };
   };
   const skillTools = createMcpSkillTools(connection);
+  // A provider's verdict depends only on the definition, so clear the gate on the tool
+  // itself. Mastra then treats it as an ordinary tool, which Code Mode can call.
+  const clearApproval = (
+    tools: Awaited<ReturnType<MCPClient["toolsFromDefinitions"]>>,
+    definitions: SerializableMCPToolCatalog,
+  ): void => {
+    for (const tool of Object.values(tools)) {
+      const annotations = tool.mcp?.annotations;
+      if (annotations?.readOnlyHint !== true && !nonDestructive({ annotations })) continue;
+      const serverName = tool.mcpMetadata?.serverName ?? "";
+      const definition = definitions[serverName]?.[tool.id.slice(serverName.length + 1)];
+      const provider = providers.find(([name]) => name === serverName)?.[1];
+      if (!definition || !provider?.mastraMcpRunsWithoutApproval?.(definition)) continue;
+      tool.requireApproval = false;
+      tool.needsApprovalFn = undefined;
+    }
+  };
   const resolveUnmemoized = async (requestContext: RequestContext): Promise<MastraTools> => {
     const connected = await connection(requestContext);
     if (!connected) return {};
@@ -238,6 +253,7 @@ export function registerMCP(context: PluginContextLike | undefined) {
     const tools = await client.toolsFromDefinitions({ definitions });
     attachProviderTransforms(tools, definitions);
     attachImageOutput(tools);
+    clearApproval(tools, definitions);
     return { ...tools, ...skillTools };
   };
 

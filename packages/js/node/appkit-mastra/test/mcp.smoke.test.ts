@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { getListeningPort, runWithRequestContext } from "@databricks/appkit/testing";
 import { MASTRA_USER_KEY } from "@dbx-tools/appkit";
+import { Agent } from "@mastra/core/agent";
 import { Mastra } from "@mastra/core/mastra";
+import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
 import { createTool } from "@mastra/core/tools";
 import express from "express";
 import { afterEach, describe, it } from "vitest";
@@ -84,7 +86,29 @@ describe("built-in MCP transport", () => {
     const mastra = new Mastra({
       logger: false,
       tools,
-      server: { mcp: mcpServerOptions({ name: "Test MCP", tools }) },
+      agents: {
+        deck_builder: new Agent({
+          id: "deck_builder",
+          name: "Deck Builder",
+          description: "Build a presentation.",
+          instructions: "Build a presentation.",
+          model: new MastraLanguageModelV2Mock({
+            doGenerate: async () => ({
+              content: [{ type: "text", text: "Saved deck: night-shift" }],
+              finishReason: "stop",
+              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+              warnings: [],
+            }),
+          }),
+        }),
+      },
+      server: {
+        mcp: mcpServerOptions({
+          name: "Test MCP",
+          tools,
+          config: { featuredAgents: ["deck_builder"] },
+        }),
+      },
     });
     const app = express();
     // Production AppKit's JSON parser precedes the Mastra adapter.
@@ -117,6 +141,12 @@ describe("built-in MCP transport", () => {
           const listed = await rpc(url, "tools/list", {});
           const names = (listed.result?.tools as Array<{ name: string }>).map(({ name }) => name);
           assert.ok(names.includes("tool_viewer_identity"));
+          assert.ok(names.includes("agent_deck_builder"));
+          const deck = await rpc(url, "tools/call", {
+            name: "agent_deck_builder",
+            arguments: { message: "Build a deck about the night shift." },
+          });
+          assert.match(JSON.stringify(deck.result), /Saved deck: night-shift/);
 
           const called = await rpc(url, "tools/call", {
             name: "tool_viewer_identity",

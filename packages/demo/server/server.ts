@@ -16,6 +16,7 @@ import {
   GENIE_INSTRUCTIONS,
 } from "@dbx-tools/appkit-mastra";
 import { memory } from "@dbx-tools/appkit-memory";
+import { deckBuilder } from "@dbx-tools/appkit-slides";
 import { authGate, tunnelInterceptor } from "@dbx-tools/appkit-tunnel";
 import { webSearch } from "@dbx-tools/appkit-web-search";
 import { configUtils } from "@dbx-tools/core";
@@ -292,9 +293,9 @@ function buildSupportDefinition(
     "about the data the space covers. Reserve direct (no-tool)",
     "answers for pure meta-questions about your own behaviour or",
     "the conversation itself.",
-    "For slides or presentation requests, discover native skills with `mcp_list_skills`",
-    "and load the slides authoring entrypoint and relevant references with `mcp_read_skill`.",
-    "Use the native slides tools; do not assume decks must be uploaded or in workspace files.",
+    "To create a new slide deck, delegate the whole request to the Deck Builder agent.",
+    "To read or edit an existing deck, use the slides tools yourself: discover native skills with",
+    "`mcp_list_skills` and load the relevant references with `mcp_read_skill`.",
     "If the slide renderer cannot find or start its browser, explain that previews are unavailable",
     "because the server could not start a browser. Report what was saved and which checks ran.",
     "Durable memory tools are also available. Use them when the user",
@@ -307,6 +308,7 @@ function buildSupportDefinition(
   ].join("\n");
   return {
     name: options.name ?? "Support",
+    agents: [DEMO_AGENT_IDS.deckBuilder],
     requestContextSchema: DemoRequestContextSchema,
     instructions: ({ requestContext }) => {
       const applicationContext = requestContext.all;
@@ -415,7 +417,9 @@ const mastraPlugin = mastra({
   agents: {
     [DEMO_AGENT_IDS.support]: support,
     [DEMO_AGENT_IDS.models]: modelComparison,
+    [DEMO_AGENT_IDS.deckBuilder]: deckBuilder(),
   },
+  mcp: { featuredAgents: [DEMO_AGENT_IDS.deckBuilder] },
   defaultAgent: DEMO_AGENT_IDS.support,
   genieAgentMode: true,
   workspaceFallbackToTmp: true,

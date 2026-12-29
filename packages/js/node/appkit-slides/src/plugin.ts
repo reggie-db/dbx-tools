@@ -181,11 +181,12 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     this.serviceUrl = this.advertisedUrl;
   }
 
-  /** Let reversible edits to the caller's own decks run; everything else still asks. */
+  /** Let reads and reversible edits to the caller's own decks run; everything else still asks. */
   mastraMcpRunsWithoutApproval(
     definition: Parameters<NonNullable<MastraMcpProvider["mastraMcpRunsWithoutApproval"]>>[0],
   ): boolean {
     return (
+      definition.annotations?.readOnlyHint === true ||
       definition._meta?.["turboslide.dev/approval-scope"] === "deck-edit" ||
       REVERSIBLE_DECK_TOOLS.has(definition.name)
     );

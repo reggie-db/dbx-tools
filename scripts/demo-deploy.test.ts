@@ -44,7 +44,11 @@ describe("demo deploy options", () => {
   });
 
   it("derives Lakebase schemas from the registered demo agent ids", () => {
-    assert.deepEqual(DEMO_AGENT_STORAGE_SCHEMAS, ["mastra_support", "mastra_models"]);
+    assert.deepEqual(DEMO_AGENT_STORAGE_SCHEMAS, [
+      "mastra_support",
+      "mastra_models",
+      "mastra_deck_builder",
+    ]);
   });
 
   it("requests the OBO scope required by the AI Decide router", () => {

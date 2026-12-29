@@ -115,6 +115,26 @@ artwork repair, web search, and Genie streaming tools already declare it. No
 matching consumer include/exclude list is needed. This preserves native progress
 and avoids Code Mode's independent execution deadline.
 
+## Build a focused agent
+
+An agent that does one job works better with a small tool set. These agent options
+pass straight to Mastra:
+
+- `mcpServers`: MCP services the agent uses, by plugin name. An agent with
+  `ambientTools: false` gets none unless it lists them.
+- `codeMode: { transport: "auto", direct: [...] }`: the agent calls the listed tools
+  itself and reaches every other tool only from Code Mode. Keep tools that return
+  images in `direct`: programs cannot show them to the model, and receive raw bytes.
+- `defaultOptions`, `errorProcessors`: native Mastra run options and error processors.
+- `isTaskComplete`: a function that receives the agent's MCP tools and returns Mastra's
+  native completion check, so a run continues until its result passes.
+- `attachmentReferences: true`: attached images get a `file-ref:` the agent can pass
+  to a tool that takes a file.
+- `agents`: ids of registered agents this one can delegate to. Mastra gives the
+  parent an `agent-<id>` tool and passes the conversation, including attached files.
+
+List an agent's id in `mcp.featuredAgents` to give MCP clients an `agent_<id>` tool.
+
 ## Add a plugin-provided MCP service
 
 Implement the exported `MastraMcpProvider` interface on the plugin that owns the
@@ -140,7 +160,8 @@ Register the providing plugin alongside `mastra()`. Agent construction calls the
 shared `registerMCP` helper automatically; no tool list or extra registration call
 is needed. Registration and application startup do not contact the service. The
 first agent tool resolution awaits the provider loader before native discovery.
-`ambientTools: false` opts an agent out of inherited MCP tools.
+`ambientTools: false` opts an agent out of inherited MCP tools; `mcpServers` selects
+the ones it needs.
 
 Keep callback references such as `requireToolApproval` stable across loader calls.
 `registerMCP` supplies stable application-and-user client IDs so Mastra's native
@@ -151,10 +172,11 @@ without caching it. Mastra's `toolsFromDefinitions` rebuilds executable tools
 without a handshake on every turn. Catalogs do not store tool results or
 authorization decisions.
 
-Providers can implement `mastraMcpRunsWithoutApproval(definition)` to let
+Providers can implement `mastraMcpRunsWithoutApproval(definition)` to let reads and
 reversible writes to the caller's own content run without asking. The host honors
-it only when the tool declares both `readOnlyHint: false` and
-`destructiveHint: false`. Keep sharing, publishing, access, and account tools gated.
+it only when the tool declares `readOnlyHint: true` or both `readOnlyHint: false` and
+`destructiveHint: false`. Cleared tools can also be called from Code Mode. Keep
+sharing, publishing, access, and account tools gated.
 
 Providers can implement `mastraMcpApprovalScope(call, definition)` to identify
 an explicit resource for repeated edits in one turn. Return no scope for implicit
@@ -195,6 +217,10 @@ implements `MastraFileReferenceProvider`, puts a reference that starts with
 `MASTRA_FILE_REFERENCE_PREFIX` in its model-facing output, and resolves it only
 for that user. The plugin that owns an MCP server calls `resolveFileReference`
 from the server's `fetch` before the request is sent.
+
+An agent with `attachmentReferences` also names each image the user attaches, so it
+can place one with the same tools. The model still sees the image. References work
+only for that user, last six hours, and are held in the app's memory.
 
 ## Read remote MCP skills
 

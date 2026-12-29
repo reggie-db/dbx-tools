@@ -81,6 +81,8 @@
         "@dbx-tools/shared-generator": "workspace:*",
         "@dbx-tools/shared-mastra": "workspace:*",
         "@dbx-tools/shared-search": "workspace:*",
+        "@dbx-tools/shared-slides": "workspace:*",
+        "@dbx-tools/slides": "catalog:",
         "@dbx-tools/tunnel": "workspace:*",
         "@dbx-tools/ui": "workspace:*",
         "@dbx-tools/ui-lakebox": "workspace:*",
@@ -488,11 +490,11 @@
         "@dbx-tools/shared-core": "workspace:*",
         "@dbx-tools/shared-slides": "workspace:*",
         "@dbx-tools/slides": "catalog:",
+        "@mastra/core": "catalog:",
         "http-proxy-3": "^1.23.3",
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@mastra/core": "catalog:",
         "@mastra/mcp": "catalog:",
         "@types/node": "catalog:",
         "typescript": "^5.9.3",
@@ -1458,7 +1460,7 @@
     "@databricks/sdk-modelserving": "0.53.0",
     "@databricks/sdk-postgres": "0.52.0",
     "@dbx-tools/dbx-model-catalog": "^0.6.0",
-    "@dbx-tools/slides": "0.1.6",
+    "@dbx-tools/slides": "0.1.7",
     "@fontsource/dm-sans": "5.3.0",
     "@mastra/ai-sdk": "1.12.1",
     "@mastra/client-js": "1.62.0",
@@ -1886,7 +1888,7 @@
 
     "@dbx-tools/shared-slides": ["@dbx-tools/shared-slides@workspace:packages/js/shared/slides"],
 
-    "@dbx-tools/slides": ["@dbx-tools/slides@0.1.6", "", { "dependencies": { "@antfu/install-pkg": "^2.1.0", "commander": "14.0.3", "fireargs": "^0.6.2", "loqkit": "1.0.0", "tar": "7.5.22", "zod": "4.6.1" }, "bin": { "dbx-slides-server": "./dist/bin.js" } }, "sha512-rhiIVUbQJzoXCFa2HA7tXvr0VnbuQvFO48mzU7gWHJ+pQfU/3yOQsS5xtCOtDgzB/soE+GR19eyKvSDc8aHPdg=="],
+    "@dbx-tools/slides": ["@dbx-tools/slides@0.1.7", "", { "dependencies": { "@antfu/install-pkg": "^2.1.0", "commander": "14.0.3", "fireargs": "^0.6.2", "loqkit": "1.0.0", "tar": "7.5.22", "zod": "4.6.1" }, "bin": { "dbx-slides-server": "./dist/bin.js" } }, "sha512-HJQwJVfKwLkG83ltiCsuvT0cCci5PTY5rlE9HmQW92h8qTkUuB073nIDpBWjiRFWQ+lkkSH4cLIzRHVGfvU/5w=="],
 
     "@dbx-tools/tunnel": ["@dbx-tools/tunnel@workspace:packages/js/node/tunnel"],
 

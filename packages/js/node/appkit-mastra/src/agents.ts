@@ -83,6 +83,7 @@ import {
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 import type { z } from "zod";
 
+import { attachmentReferenceProcessor } from "./_attachments.ts";
 import { toolId } from "./_tools.ts";
 import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
 import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
@@ -141,7 +142,9 @@ const CODE_MODE_TOOL_ID = "execute_typescript";
 /** Prefix Mastra gives every workspace tool. */
 const WORKSPACE_FILE_TOOL_PREFIX = `${WORKSPACE_TOOLS_PREFIX}_`;
 
-interface ResolvedCodeModeConfig extends Readonly<Pick<MastraCodeModeConfig, "id" | "timeout">> {
+interface ResolvedCodeModeConfig extends Readonly<
+  Pick<MastraCodeModeConfig, "id" | "timeout" | "direct">
+> {
   readonly provider: CodeModeProvider;
   readonly transport: CodeModeTransport;
 }
@@ -408,6 +411,23 @@ export interface MastraAgentDefinition<
   ambientTools?: boolean;
   /** Per-agent Code Mode override. `false` disables inherited plugin Code Mode. */
   codeMode?: MastraPluginConfig["codeMode"];
+  /**
+   * MCP services this agent uses, by plugin name. Defaults to every registered service
+   * for an agent with ambient tools and none for an agent without them.
+   */
+  mcpServers?: readonly string[];
+  /** Native defaults for the agent's run. */
+  defaultOptions?: Pick<AgentExecutionOptions, "maxSteps" | "maxProcessorRetries" | "delegation">;
+  /** Native completion checks with lazy access to this caller's scoped MCP tools. */
+  isTaskComplete?: (
+    getTools: () => Promise<MastraTools>,
+  ) => AgentExecutionOptions["isTaskComplete"];
+  /** Replace inline images with caller-scoped file references in model prompts. */
+  attachmentReferences?: boolean;
+  /** Mastra-native error processors. Mastra adds its stability defaults by processor id. */
+  errorProcessors?: AgentConfig["errorProcessors"];
+  /** Registry ids of agents this one delegates to through Mastra's native subagents. */
+  agents?: readonly string[];
   /** Per-agent durable background-turn override. Defaults to the plugin setting. */
   backgroundTurns?: boolean;
   /**
@@ -576,6 +596,18 @@ export const CODE_MODE_ROUTING_INSTRUCTIONS = [
   "Tools with declarations too large for the Code Mode instruction budget are intentionally direct-only. Load their exact names and call them directly instead of looking for external_* stubs.",
 ].join("\n");
 
+/** Routing guidance for an agent whose other tools exist only inside Code Mode. */
+function codeModeOnlyInstructions(directTools: readonly string[]): string {
+  return [
+    "Tool routing:",
+    "Every external_* function exists only inside execute_typescript.",
+    "Do as much as possible in each program: loop over items, and carry one result into the next call.",
+    ...(directTools.length > 0
+      ? [`Call these yourself, not from code: ${directTools.join(", ")}.`]
+      : []),
+  ].join("\n");
+}
+
 /**
  * Style guardrails appended to every agent's `instructions` to curb
  * common LLM-isms (em dashes, emojis, sycophantic openers, excessive
@@ -636,13 +668,16 @@ function composeInstructions<TRequestContext extends Record<string, unknown> | u
   style: string | null,
   resolveCodeMode?: CodeModeResolver<TRequestContext>,
   mcpSkills = false,
+  directTools?: readonly string[],
 ): AgentConfig<string, ToolsInput, undefined, TRequestContext>["instructions"] {
   const append = (instructions: AgentInstructions, codeModeInstructions?: string) => {
     const composed = appendDefaultInstructions(instructions, style, mcpSkills);
     return codeModeInstructions
       ? appendInstructionBlock(
           composed,
-          `${codeModeInstructions}\n\n${CODE_MODE_ROUTING_INSTRUCTIONS}`,
+          `${codeModeInstructions}\n\n${
+            directTools ? codeModeOnlyInstructions(directTools) : CODE_MODE_ROUTING_INSTRUCTIONS
+          }`,
         )
       : composed;
   };
@@ -709,7 +744,9 @@ async function resolveCodeModeConfig(
     }
     throw caught;
   }
-  return resolved ? { ...resolved, id: config.id, timeout: config.timeout } : undefined;
+  return resolved
+    ? { ...resolved, id: config.id, timeout: config.timeout, direct: config.direct }
+    : undefined;
 }
 
 type MastraToolsResolver<TRequestContext extends Record<string, unknown> | unknown = unknown> =
@@ -767,7 +804,8 @@ async function buildCodeMode<TRequestContext extends Record<string, unknown> | u
   const codeMode = createBudgetedCodeMode(contextTools as ToolsInput, transport, {
     ...(config.id !== undefined ? { id: config.id } : {}),
     ...(config.timeout !== undefined ? { timeout: config.timeout } : {}),
-    exclude: (tool) =>
+    exclude: (tool, name) =>
+      config.direct?.includes(name) === true ||
       isApprovalGatedTool(tool) ||
       (typeof tool === "object" &&
         tool !== null &&
@@ -909,7 +947,7 @@ export async function buildAgents(opts: {
     };
   }
   const inheritedPluginTools: MastraTools = {};
-  const nativeMcpTools = registerMCP(context);
+  const mcpRegistries = new Map<string, ReturnType<typeof registerMCP>>();
   for (const plugin of context?.getPlugins().values() ?? []) {
     const provider = plugin as ContextualToolProvider;
     if (typeof provider.toolkit !== "function" || typeof provider.executeAgentTool !== "function") {
@@ -956,12 +994,18 @@ export async function buildAgents(opts: {
     const configuredTools = await resolveUserTools(def.tools, plugins);
     const staticTools = def.ambientTools === false ? {} : ambientTools;
     const explicitTools = composeMastraTools(staticTools, configuredTools);
+    const servers = def.mcpServers ?? (def.ambientTools === false ? [] : undefined);
+    const scope = JSON.stringify(servers ?? null);
+    const nativeMcpTools = mcpRegistries.get(scope) ?? registerMCP(context, servers);
+    mcpRegistries.set(scope, nativeMcpTools);
+    const usesMcp = nativeMcpTools.available;
+    const requestGenieTools =
+      def.ambientTools !== false && typeof genieOneTools === "function" ? genieOneTools : undefined;
     const tools: MastraAgentTools =
-      def.ambientTools !== false &&
-      (typeof genieOneTools === "function" || nativeMcpTools.available)
+      requestGenieTools || usesMcp
         ? async (args) => ({
-            ...(await nativeMcpTools.resolve(args.requestContext)),
-            ...(typeof genieOneTools === "function" ? await genieOneTools(args) : {}),
+            ...(usesMcp ? await nativeMcpTools.resolve(args.requestContext) : {}),
+            ...(await requestGenieTools?.(args)),
             ...(await resolveMastraTools(explicitTools, args)),
           })
         : explicitTools;
@@ -992,20 +1036,22 @@ export async function buildAgents(opts: {
     const agentCodeModeConfig =
       def.codeMode === undefined ? codeModeConfig : await resolveCodeModeConfig(def.codeMode);
     const resolveCodeMode = codeModeResolver(id, agentCodeModeConfig, tools, workspace);
-    const toolSearchProcessor = resolveCodeMode
-      ? new ToolSearchProcessor({
-          tools: {},
-          includeResolvedTools: true,
-          injectCatalog: true,
-          search: {
-            topK: config.toolSearch?.topK ?? DEFAULT_TOOL_SEARCH_RESULTS,
-            minScore: config.toolSearch?.minScore ?? 0,
-            autoLoad: false,
-          },
-          filter: ({ toolName }) => toolName !== CREDENTIAL_PAUSE_TOOL_ID,
-          storage: "context",
-        })
-      : undefined;
+    const directTools = agentCodeModeConfig?.direct;
+    const toolSearchProcessor =
+      resolveCodeMode && !directTools
+        ? new ToolSearchProcessor({
+            tools: {},
+            includeResolvedTools: true,
+            injectCatalog: true,
+            search: {
+              topK: config.toolSearch?.topK ?? DEFAULT_TOOL_SEARCH_RESULTS,
+              minScore: config.toolSearch?.minScore ?? 0,
+              autoLoad: false,
+            },
+            filter: ({ toolName }) => toolName !== CREDENTIAL_PAUSE_TOOL_ID,
+            storage: "context",
+          })
+        : undefined;
     const modelUsageProcessor = buildModelUsageMessageProcessor();
     const runModel = resolveRunModel(config, def.model);
     const pauseTools: MastraTools = runModel.processor
@@ -1024,22 +1070,21 @@ export async function buildAgents(opts: {
         def.instructions,
         style,
         resolveCodeMode,
-        nativeMcpTools.available,
+        usesMcp && !directTools,
+        directTools,
       ),
       ...(def.requestContextSchema ? { requestContextSchema: def.requestContextSchema } : {}),
       model: runModel.model,
       defaultOptions: async ({ requestContext }) => {
         const budget = await stepBudgetOptions(
           config,
-          config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS,
+          def.defaultOptions?.maxSteps ?? config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS,
         );
         let lastModel: string | undefined;
         const options: AgentExecutionOptions<undefined> = {
           ...budget,
           hooks: {
-            ...(def.ambientTools !== false && nativeMcpTools.available
-              ? nativeMcpTools.approvalHooks(requestContext)
-              : {}),
+            ...(usesMcp ? nativeMcpTools.approvalHooks(requestContext) : {}),
             beforeToolCall: credentialToolHook(agentCodeModeConfig),
           },
           async prepareStep(args) {
@@ -1062,6 +1107,12 @@ export async function buildAgents(opts: {
           ...(def.requireToolApproval !== undefined
             ? { requireToolApproval: def.requireToolApproval }
             : {}),
+          ...def.defaultOptions,
+          ...(def.isTaskComplete
+            ? {
+                isTaskComplete: def.isTaskComplete(() => nativeMcpTools.resolve(requestContext)),
+              }
+            : {}),
         };
         return withRequestMemoryScope(options, memory ? requestContext : undefined);
       },
@@ -1075,7 +1126,13 @@ export async function buildAgents(opts: {
                   const resolvedTools = await resolveMastraTools(tools, args);
                   const codeMode = await resolveCodeMode?.(args, resolvedTools);
                   return {
-                    ...resolvedTools,
+                    ...(codeMode && directTools
+                      ? Object.fromEntries(
+                          Object.entries(resolvedTools).filter(([name]) =>
+                            directTools.includes(name),
+                          ),
+                        )
+                      : resolvedTools),
                     ...(codeMode ? { [codeMode.tool.id]: codeMode.tool } : {}),
                     ...pauseTools,
                   };
@@ -1085,12 +1142,11 @@ export async function buildAgents(opts: {
       ...(memory ? { memory } : {}),
       ...(workspace ? { workspace } : {}),
       inputProcessors: [
-        ...(def.ambientTools !== false && nativeMcpTools.available
-          ? [nativeMcpTools.readinessProcessor()]
-          : []),
+        ...(usesMcp ? [nativeMcpTools.readinessProcessor()] : []),
         ...(runModel.processor ? [runModel.processor] : []),
         modelUsageProcessor,
         ...inputProcessors,
+        ...(def.attachmentReferences ? [attachmentReferenceProcessor] : []),
         ...(toolSearchProcessor ? [toolSearchProcessor] : []),
         ...workspaceSkillInputProcessors(skillSearchWorkspace, config),
         ...(runModel.processor
@@ -1102,6 +1158,10 @@ export async function buildAgents(opts: {
           : []),
       ],
       maxProcessorRetries: AGENT_MAX_PROCESSOR_RETRIES,
+      ...(def.errorProcessors ? { errorProcessors: def.errorProcessors } : {}),
+      ...(def.agents?.length
+        ? { agents: () => Object.fromEntries(def.agents!.map((key) => [key, agents[key]!])) }
+        : {}),
       outputProcessors: [
         buildToolPresentationProcessor(log),
         buildTraceMessageProcessor(),
@@ -1146,6 +1206,15 @@ export async function buildAgents(opts: {
     });
   }
 
+  for (const [id, def] of Object.entries(definitions)) {
+    const unknown = def.agents?.filter((key) => !agents[key]) ?? [];
+    if (unknown.length > 0) {
+      throw new ConfigurationError(
+        `mastra: agent "${id}" delegates to unknown ${unknown.join(", ")}`,
+      );
+    }
+  }
+
   if (!agents[defaultAgentId]) {
     throw ConfigurationError.resourceNotFound(
       `mastra defaultAgent "${defaultAgentId}"`,
@@ -1161,7 +1230,9 @@ export async function buildAgents(opts: {
     defaultAgentId,
     defaultModels,
     ambientTools,
-    disconnectMcpClients: nativeMcpTools.shutdown,
+    disconnectMcpClients: async () => {
+      await Promise.all([...mcpRegistries.values()].map((registry) => registry.shutdown()));
+    },
   };
 }
 

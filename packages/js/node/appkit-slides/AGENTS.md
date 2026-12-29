@@ -23,10 +23,9 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
   batch only independent calls or a native same-slide mutation array, and put a
   barrier before final verification. Never use an unrelated deck as staging,
   invent a `deckId` field, or run restore and validation concurrently.
-- Discover compatible templates/components before rebuilding layouts. Package
-  neutral information-relationship recipes and native editable composition,
-  not customer content, scratch paths, unlicensed assets/fonts, sharing
-  defaults, or a fixed slide count.
+- Start new builder decks from blank and compose editable slides from the request,
+  attachments and saved brand. Use Mastra's native delegation and featured agents.
+  Check native validation and lint, including empty placeholders even at severity 1.
 - Look up saved brands before authorized generation. Distinguish research,
   selection, generation, and actual application to the final deck.
 - Verify the delivered deck and revision with available native checks. Keep

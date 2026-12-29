@@ -1,11 +1,6 @@
 {
   "dependencies": [
     {
-      "name": "@mastra/core",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
       "name": "@mastra/mcp",
       "version": "catalog:",
       "type": "build"
@@ -52,6 +47,11 @@
     },
     {
       "name": "@dbx-tools/slides",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "@mastra/core",
       "version": "catalog:",
       "type": "runtime"
     },

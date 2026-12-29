@@ -182,6 +182,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "shared-generator",
       "shared-mastra",
       "shared-search",
+      "shared-slides",
       "ui",
       "ui-lakebox",
       "ui-mastra",
@@ -189,6 +190,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "tunnel",
     ],
     catalogDeps: [
+      "@dbx-tools/slides",
       ...BROWSER_AUTH_DEPS,
       "@mastra/core",
       "@mlflow/core",

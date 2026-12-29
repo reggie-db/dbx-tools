@@ -118,6 +118,29 @@ Mastra's native client handles manifests and digest checks. Dynamic skills
 retain `verified: false`; reading a skill never executes its scripts or grants
 permission to edit a deck.
 
+## Build whole decks with an agent
+
+`deckBuilder()` returns an agent definition that turns one request and any attached
+files into a finished deck. It writes slides from Code Mode, looks at the rendered
+result, fixes problems, and reuses saved brands when `generator()` is registered.
+A run is not finished until the deck validates, has no severity 3 lint finding and
+has no empty placeholder.
+
+```ts
+mastra({
+  codeMode: "auto",
+  agents: {
+    support: { instructions: "...", agents: ["deck_builder"] },
+    deck_builder: deckBuilder(),
+  },
+  mcp: { featuredAgents: ["deck_builder"] },
+});
+```
+
+Chat with it directly, let another agent delegate to it, or call it from an MCP
+client. A deck takes a few minutes. Pass `deckBuilder({ model: "..." })` to change the
+model; it must accept images.
+
 ## Saved images
 
 The native `deck_asset_add` tool accepts a `file-ref:` reference in its `file`

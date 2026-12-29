@@ -62,8 +62,11 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
   `requireApproval: true` out of Code Mode declarations and dispatch, including
   request-resolved MCP tools, so `execute_typescript` cannot bypass the native
   human-approval suspension. The direct tool remains discoverable and callable.
-- Gate destructive or shared changes. Release only reversible writes with
-  `mastraMcpRunsWithoutApproval`.
+- Gate destructive or shared changes. Only provider-authorized reads and explicitly
+  non-destructive reversible writes can use `mastraMcpRunsWithoutApproval`. Keep
+  per-call approval predicates out of Code Mode. Scope discovery and skill reads to
+  the agent's selected providers. In focused Code Mode, exclude direct tools from
+  programs so their model-facing projections cannot be bypassed.
 - Group repeated approvals only through the shared Mastra MCP registration
   policy and native tool hooks. Providers identify the resource scope; the host
   limits reuse to the trusted caller and current run. Grant reuse only after an

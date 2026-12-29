@@ -61,6 +61,8 @@
     "@dbx-tools/shared-generator": "workspace:*",
     "@dbx-tools/shared-mastra": "workspace:*",
     "@dbx-tools/shared-search": "workspace:*",
+    "@dbx-tools/shared-slides": "workspace:*",
+    "@dbx-tools/slides": "catalog:",
     "@dbx-tools/tunnel": "workspace:*",
     "@dbx-tools/ui": "workspace:*",
     "@dbx-tools/ui-lakebox": "workspace:*",

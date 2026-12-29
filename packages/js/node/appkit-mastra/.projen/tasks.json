@@ -188,6 +188,7 @@
             "./test/eval.test.ts",
             "./test/feedback-mode.test.ts",
             "./test/filesystems.test.ts",
+            "./test/focused-agent.test.ts",
             "./test/follow-up-suggestions.test.ts",
             "./test/genie-chat.test.ts",
             "./test/genie-one.test.ts",

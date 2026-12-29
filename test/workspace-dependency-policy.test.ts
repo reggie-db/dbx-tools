@@ -95,6 +95,10 @@ const INTERNAL_DEPENDENCY_EXCEPTIONS = new Map<string, string>([
     "The native slides runtime is released from the separate dbx-slides repository.",
   ],
   [
+    "@dbx-tools/demo:dependencies:@dbx-tools/slides",
+    "The local deck command starts the slides runtime, which is released separately.",
+  ],
+  [
     "@dbx-tools/appkit-generator:dependencies:@dbx-tools/dbx-model-catalog",
     "The public model catalog is released from the separate dbx-model-catalog repository.",
   ],

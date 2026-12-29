@@ -240,6 +240,13 @@ export type MastraCodeModeTransport = "auto" | "isolated-vm" | "quickjs";
 export interface MastraCodeModeConfig extends Pick<CodeModeConfig, "id" | "timeout"> {
   /** Code Mode execution transport. */
   transport: MastraCodeModeTransport;
+  /**
+   * Tools the agent calls itself and never from code. List tools with a `toModelOutput`,
+   * such as ones that return images: code receives their raw result, bytes included.
+   * When set, every other request tool is reachable only from Code Mode and tool search
+   * is off, so the agent works in programs instead of single calls.
+   */
+  direct?: readonly string[];
 }
 
 /** Built-in Mastra MCP endpoint settings. */
