@@ -339,6 +339,10 @@ async function replayBackgroundRun(agent: DurableAgent, runId: string) {
   return {
     ...observed,
     unavailable: () => unavailable,
+    /** A terminal event means every earlier suspension in the log was resumed. */
+    settled() {
+      suspended = false;
+    },
     completeness(): TurnReplayPartData {
       return unavailable
         ? { complete: false, reason: "unavailable" }
@@ -567,6 +571,9 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
                       (chunk.type === "error" || chunk.type === "finish")
                     ) {
                       return;
+                    }
+                    if (chunk.type === "finish" || chunk.type === "abort") {
+                      observedSnapshot?.settled();
                     }
                     controller.enqueue(chunk);
                   },

@@ -22,7 +22,10 @@ import { agentChatRoutes } from "../src/chat.ts";
 import { MASTRA_MODEL_ROUTE_KEY } from "../src/serving.ts";
 
 describe("native durable Raw Events replay", () => {
-  async function fixture(failed = false, suspended = false) {
+  /** `writes` is the number of approval-gated tool calls made before the answer. */
+  async function fixture(failed = false, writes = 0) {
+    const suspended = writes > 0;
+    let calls = 0;
     const model = new MastraLanguageModelV2Mock({
       doStream: async () => ({
         stream: new ReadableStream({
@@ -42,10 +45,11 @@ describe("native durable Raw Events replay", () => {
               controller.close();
               return;
             }
-            if (suspended) {
+            if (calls < writes) {
+              calls += 1;
               controller.enqueue({
                 type: "tool-call",
-                toolCallId: "pending-write",
+                toolCallId: `pending-write-${calls}`,
                 toolName: "write",
                 input: "{}",
               });
@@ -143,7 +147,18 @@ describe("native durable Raw Events replay", () => {
         } as never,
         async () => {},
       )) as Response;
-    return { agent, mastra, response, requestContext, result };
+    const approve = async (toolCallId: string) => {
+      const resumed = await agent.approveToolCall({
+        runId: result.runId,
+        toolCallId,
+        requestContext,
+        closeOnSuspend: true,
+      });
+      for await (const _chunk of resumed.fullStream) {
+        // Drain the resumed run before replaying it.
+      }
+    };
+    return { agent, approve, mastra, response, requestContext, result };
   }
 
   it("replays settled turns with native model-selection and route metadata", async () => {
@@ -243,13 +258,26 @@ describe("native durable Raw Events replay", () => {
   });
 
   it("downloads a suspended turn with approval events and explicit incomplete status", async () => {
-    const test = await fixture(false, true);
+    const test = await fixture(false, 1);
     const response = await test.response();
     assert.equal(response.status, 200);
     const replay = await response.text();
     assert.match(replay, /"type":"tool-approval-request"/);
-    assert.match(replay, /"toolCallId":"pending-write"/);
+    assert.match(replay, /"toolCallId":"pending-write-1"/);
     assert.match(replay, /"complete":false,"reason":"suspended"/);
+  });
+
+  it("reports a turn complete only after its last approval is resumed", async () => {
+    const test = await fixture(false, 2);
+    await test.approve("pending-write-1");
+    const paused = await (await test.response()).text();
+    assert.match(paused, /"toolCallId":"pending-write-2"/);
+    assert.match(paused, /"complete":false,"reason":"suspended"/);
+
+    await test.approve("pending-write-2");
+    const finished = await (await test.response()).text();
+    assert.match(finished, /READY/);
+    assert.match(finished, /"type":"data-turn-replay","data":\{"complete":true\}/);
   });
 
   it("refuses a replay belonging to another resource", async () => {

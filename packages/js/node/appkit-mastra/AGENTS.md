@@ -82,6 +82,8 @@ including failed turns, rather than retaining a second browser event collector.
 Include user input and requested/selected model metadata when available. Enforce
 the caller's run ownership. Allow reloaded incomplete turns to download available
 replay with an explicit completeness marker; reject empty or expired replay.
+A terminal event after a resumed approval supersedes earlier suspension events.
+An observer timeout still marks the replay incomplete.
 Keep available model, usage, retry and trace diagnostics visible without answer
 text, but do not offer Markdown or PDF for activity-only turns. Non-durable turns
 must not offer Raw Events.
