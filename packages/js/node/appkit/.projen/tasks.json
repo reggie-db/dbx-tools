@@ -167,6 +167,7 @@
             "./test/auto-configure.test.ts",
             "./test/boot-trace.test.ts",
             "./test/cache-storage.test.ts",
+            "./test/caller.test.ts",
             "./test/env-export.test.ts",
             "./test/event-stream.test.ts",
             "./test/files-cache.test.ts",
