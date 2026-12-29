@@ -156,6 +156,11 @@
       "type": "runtime"
     },
     {
+      "name": "prettier",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "sql-formatter",
       "version": "catalog:",
       "type": "runtime"

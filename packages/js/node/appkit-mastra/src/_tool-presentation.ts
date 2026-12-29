@@ -203,8 +203,9 @@ export function buildToolPresentationProcessor(log: Logger): OutputProcessor {
     if (!parentCallId) return;
     const event: NestedToolCallEvent = {
       ...call,
+      // Whole programs, since the client cannot format one that is cut off.
       type: "tool_call",
-      input: boundedPayload(call.input).value,
+      input: boundedPayload(call.input, { stringLength: 16_000 }).value,
       ...("output" in call ? { output: boundedPayload(call.output).value } : {}),
     };
     await safeWriteProgress(log, args.writer, parentCallId, event, {}, `nested-call-${call.id}`);

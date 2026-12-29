@@ -30,6 +30,7 @@ import {
   webSearchResultLabel,
 } from "../src/react/tool-pill.tsx";
 
+import { prettySource } from "../src/react/markdown.tsx";
 import type { ToolEvent } from "../src/react/types.ts";
 
 describe("tool activity adapter", () => {
@@ -249,7 +250,6 @@ describe("tool request source formatting", () => {
         code: "const files = await external_mastra_workspace_list_files({ path: '.' });\nreturn files;",
       }),
       {
-        label: "Code",
         language: "typescript",
         source:
           "const files = await external_mastra_workspace_list_files({ path: '.' });\nreturn files;",
@@ -264,7 +264,6 @@ describe("tool request source formatting", () => {
         timeout: 30,
       }),
       {
-        label: "Command",
         language: "bash",
         source: "bun test packages/js/ui/mastra/test/tool-pill.test.ts",
       },
@@ -286,7 +285,6 @@ describe("tool request source formatting", () => {
         logs: [],
       }),
       {
-        label: "Output",
         language: "json",
         source:
           '[\n  {\n    "path": "alpha.txt",\n    "characters": 5\n  },\n  {\n    "path": "bravo.txt",\n    "characters": 6\n  }\n]',
@@ -1021,6 +1019,34 @@ describe("minimal payload sections", () => {
     );
     assert.match(html, />No parameters</);
     assert.doesNotMatch(html, /table|Show raw JSON/);
+  });
+
+  it("shows code at once and lays out one-line programs for reading", async () => {
+    const html = renderToStaticMarkup(
+      createElement(ToolCallDetails, {
+        event: {
+          id: "a",
+          toolName: "execute_typescript",
+          status: "running",
+          input: { code: "return 1" },
+        },
+      }),
+    );
+    assert.match(html, /return 1/);
+    assert.doesNotMatch(html, /collapsible|1 line/);
+    const code =
+      "const a=await external_x({id:1});for(const b of a.items as string[]){try{await external_y({b});}catch(e:any){}}return {a};";
+    const pretty = await prettySource(code, "typescript");
+    assert.match(pretty, /^const a = await external_x\(\{ id: 1 \}\);\nfor/);
+    assert.match(pretty, /\nreturn \{ a \};$/);
+    assert.match(await prettySource("select a from b", "sql"), /^SELECT\n/);
+    for (const [source, language] of [
+      ["const a = {", "typescript"],
+      ["print( 1 )", "python"],
+      ["ls  -la", "bash"],
+    ] as const) {
+      assert.equal(await prettySource(source, language), source);
+    }
   });
 
   it("shows every call under the same request and response bar", () => {

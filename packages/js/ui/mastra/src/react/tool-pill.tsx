@@ -1,12 +1,4 @@
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@databricks/appkit-ui/react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@databricks/appkit-ui/react";
 import { boundedPayload, capitalize, isRecord, toLabel } from "@dbx-tools/shared-core";
 import {
   GenieAgentTextMetadataSchema,
@@ -25,7 +17,6 @@ import {
 } from "@dbx-tools/ui/react";
 import {
   CheckIcon,
-  ChevronDownIcon,
   CircleIcon,
   WrenchIcon,
   SearchIcon,
@@ -706,7 +697,6 @@ const ToolPayloadPreview = ({
 
 /** Compact source-code preview extracted from a tool request payload. */
 export type ToolInputPresentation = {
-  label: "Code" | "Command" | "Output";
   language: "typescript" | "javascript" | "python" | "sql" | "json" | "bash" | "text";
   source: string;
 };
@@ -731,14 +721,12 @@ export function toolInputPresentation(
   if (!record) return undefined;
   if (typeof record.command === "string" && toolName.endsWith("execute_command")) {
     return {
-      label: "Command",
       language: detectToolSourceLanguage(record.command, "bash"),
       source: record.command,
     };
   }
   if (typeof record.code === "string") {
     return {
-      label: "Code",
       language: detectToolSourceLanguage(record.code, "typescript"),
       source: record.code,
     };
@@ -757,49 +745,26 @@ export function toolOutputPresentation(
   const result = record.result;
   const source = typeof result === "string" ? result : formatRawToolPayload(result);
   return {
-    label: "Output",
     language: typeof result === "string" ? detectToolSourceLanguage(result, "text") : "json",
     source,
   };
 }
 
-const ToolInputSource = ({ presentation }: { presentation: ToolInputPresentation }) => {
-  const [open, setOpen] = useState(false);
-  const truncated = presentation.source.length > MAX_PREVIEW_STRING_LENGTH;
-  const source = presentation.source.slice(0, MAX_PREVIEW_STRING_LENGTH);
-  const lineCount = source.split("\n").length;
-  return (
-    <Collapsible open={open} onOpenChange={setOpen} className="min-w-0 max-w-full overflow-hidden">
-      <CollapsibleTrigger className="group flex min-h-10 w-full min-w-0 items-center gap-1.5 px-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground sm:min-h-7">
-        <ChevronDownIcon className="size-3 shrink-0 transition-transform group-data-[state=closed]:-rotate-90" />
-        <span className="font-medium text-foreground/80">{presentation.label}</span>
-        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase leading-none tracking-wide">
-          {presentation.language}
-        </span>
-        <span className="ml-auto text-[10px] tabular-nums">
-          {lineCount}
-          {truncated ? "+" : ""} {lineCount === 1 ? "line" : "lines"}
-        </span>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="min-w-0 max-w-full overflow-hidden">
-        {open ? (
-          <>
-            {truncated ? (
-              <p className="px-2 py-1 text-[11px] text-muted-foreground">
-                Preview truncated. The original tool input is unchanged.
-              </p>
-            ) : null}
-            <SourceBlock
-              source={source}
-              language={presentation.language}
-              className="px-2 py-1.5 text-foreground"
-            />
-          </>
-        ) : null}
-      </CollapsibleContent>
-    </Collapsible>
-  );
-};
+const ToolInputSource = ({ presentation }: { presentation: ToolInputPresentation }) => (
+  <>
+    {presentation.source.length > MAX_PREVIEW_STRING_LENGTH ? (
+      <p className="px-2 py-1 text-[11px] text-muted-foreground">
+        Preview truncated. The original is unchanged.
+      </p>
+    ) : null}
+    <SourceBlock
+      source={presentation.source}
+      language={presentation.language}
+      maxLength={MAX_PREVIEW_STRING_LENGTH}
+      className="px-2 py-1.5 text-foreground"
+    />
+  </>
+);
 
 type ToolStatusProgress = Extract<ToolProgress, { type: "tool_status" }>;
 
