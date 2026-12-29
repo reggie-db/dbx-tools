@@ -108,8 +108,8 @@ describe("useMastraChat auth gate status probing", () => {
       chat = useMastraChat({
         agentId: "support",
         enableFeedback: false,
-        enableModelSelection: false,
-        enableSuggestions: false,
+        showModelPicker: false,
+        suggestions: [],
         showWorkspaceIndicator: false,
       });
       return null;
@@ -187,10 +187,10 @@ describe("useMastraChat auth gate status probing", () => {
       mastra: { basePath: "/api/mastra", defaultAgent: "support", agents: ["support"] },
     });
     const originalGetEntriesByType = globalThis.performance.getEntriesByType;
-    globalThis.performance.getEntriesByType = ((type: string) =>
-      type === "navigation"
-        ? [{ serverTiming: [{ name: AUTH_GATE_SERVER_TIMING_NAME }] }]
-        : []) as typeof performance.getEntriesByType;
+    const navigation = Object.assign(new PerformanceMark("navigation"), {
+      serverTiming: [{ name: AUTH_GATE_SERVER_TIMING_NAME }],
+    });
+    globalThis.performance.getEntriesByType = (type) => (type === "navigation" ? [navigation] : []);
     const urls: string[] = [];
     globalThis.fetch = new Proxy(originalFetch, {
       apply: async (_target, _receiver, [input]: Parameters<typeof originalFetch>) => {

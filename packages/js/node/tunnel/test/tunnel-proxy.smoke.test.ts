@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { AUTH_GATE_SERVER_TIMING_NAME } from "@dbx-tools/shared-auth";
 import getPort from "get-port";
 
+import { gateApi } from "../src/auth.ts";
 import { startPathProxy } from "../src/path-proxy.ts";
 import { startProxy, type ProxyOptions } from "../src/standalone/gate-proxy.ts";
 
@@ -175,9 +176,8 @@ describe("tunnel proxy", () => {
       appPort: address.port,
       bindHosts: ["127.0.0.1"],
       gate: {
+        ...gateApi(new Map()),
         session: async () => "user@example.com",
-        handler: async () => new Response("ok"),
-        close: async () => {},
       },
     });
     try {

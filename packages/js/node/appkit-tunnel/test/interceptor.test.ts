@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { InterceptorContext } from "@dbx-tools/appkit";
-import type { ProcessSupervisor } from "@dbx-tools/tunnel";
+import type { ProcessSupervisor } from "@dbx-tools/core";
 import { tunnelInterceptor } from "../src/interceptor.ts";
 
 /** A recording {@link InterceptorContext} double - no real AppKit needed. */

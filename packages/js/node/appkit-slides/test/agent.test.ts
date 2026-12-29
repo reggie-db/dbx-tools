@@ -8,6 +8,7 @@ describe("published native slides MCP connection", () => {
     const runs = (name: string, scope?: string) =>
       plugin.mastraMcpRunsWithoutApproval({
         name,
+        server: { name: plugin.name },
         inputSchema: { type: "object" },
         ...(scope ? { _meta: { "turboslide.dev/approval-scope": scope } } : {}),
       });

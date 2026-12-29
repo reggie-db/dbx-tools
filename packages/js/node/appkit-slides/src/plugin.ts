@@ -88,28 +88,41 @@ const REVERSIBLE_DECK_TOOLS: ReadonlySet<string> = new Set([
   "deck_brand_set",
 ]);
 
-const ToolCallMessageSchema = z.looseObject({
-  method: z.literal("tools/call"),
-  params: z.looseObject({ arguments: z.record(z.string(), z.unknown()) }),
-});
+// Only the native asset intake accepts saved files. Other fields can contain literal references.
+const AssetFileCallSchema = z
+  .looseObject({
+    method: z.literal("tools/call").describe("MCP tool invocation."),
+    params: z
+      .looseObject({
+        name: z.literal("deck_asset_add").describe("Native deck asset intake."),
+        arguments: z
+          .looseObject({
+            file: z
+              .string()
+              .startsWith(MASTRA_FILE_REFERENCE_PREFIX)
+              .describe("Saved image reference."),
+          })
+          .describe("Asset arguments with a reference in the file field."),
+      })
+      .describe("Target tool and its original arguments."),
+  })
+  .describe("MCP calls eligible for saved image expansion.");
 
-/** Replace file references in one JSON-RPC tool call with this caller's files. */
+/** Supply the saved image only on the outgoing asset request. */
 async function expandFileReferences(
   body: string,
   context: Plugin["context"],
   applicationUserId: string | null,
 ): Promise<string> {
   if (!body.includes(MASTRA_FILE_REFERENCE_PREFIX)) return body;
-  const call = ToolCallMessageSchema.safeParse(JSON.parse(body));
+  const call = AssetFileCallSchema.safeParse(JSON.parse(body));
   if (!call.success) return body;
   const args = call.data.params.arguments;
-  for (const [name, value] of Object.entries(args)) {
-    if (typeof value !== "string" || !value.startsWith(MASTRA_FILE_REFERENCE_PREFIX)) continue;
-    const file = await resolveFileReference(context, value, applicationUserId);
-    if (!file)
-      throw new Error(`No saved file matches ${value}. Read the brand again for its files.`);
-    args[name] = file;
+  const file = await resolveFileReference(context, args.file, applicationUserId);
+  if (!file) {
+    throw new Error("Saved image unavailable. Read the brand again for its current files.");
   }
+  args.file = file;
   return JSON.stringify(call.data);
 }
 

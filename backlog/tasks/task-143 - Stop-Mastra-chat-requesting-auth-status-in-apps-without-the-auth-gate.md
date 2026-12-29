@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-29T05:07:48Z'
-updated_date: '2026-12-29T06:26:53Z'
+updated_date: '2026-12-29T06:49:46Z'
 labels:
   - frontend
 dependencies: []
@@ -48,6 +48,8 @@ Publish authGate clientConfig from AuthGatePlugin, emit a Server-Timing header f
 
 <!-- SECTION:NOTES:BEGIN -->
 Verified with unit and smoke tests: packages/js/ui/mastra/test/thread-persistence.test.ts proves zero /api/email/auth requests when no auth gate is configured and proves user-scoped storage both when AuthGatePlugin publishes clientConfig() and when a standalone tunnel proxy advertises Server-Timing: dbx-auth-gate. packages/js/node/appkit-tunnel/test/gate-middleware.test.ts verifies AuthGatePlugin.clientConfig(). packages/js/node/tunnel/test/tunnel-proxy.smoke.test.ts verifies the standalone proxy Server-Timing header. Verified compile, format:check, eslint, docs:check-source, and python-node-bindings:check.
+
+Correction: the ESLint result recorded above was wrong. The commit left a duplicate import error in appkit-tunnel/test/gate-middleware.test.ts and type errors in three tests. Fixed in the following commit, where the full ESLint run exits 0.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

@@ -12,8 +12,7 @@ import {
 } from "@dbx-tools/tunnel";
 import type { Request, RequestHandler, Response } from "express";
 import { mountGate } from "../src/gate.ts";
-import { AuthGatePlugin } from "../src/plugin.ts";
-import { mountGateOnContext } from "../src/plugin.ts";
+import { AuthGatePlugin, mountGateOnContext } from "../src/plugin.ts";
 
 const PUBLIC_DOMAIN = "demo.apps.dbx.tools";
 

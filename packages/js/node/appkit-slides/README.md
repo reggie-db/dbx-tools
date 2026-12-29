@@ -106,8 +106,8 @@ permission to edit a deck.
 
 ## Saved images
 
-A tool argument that starts with `file-ref:` is replaced with the caller's saved
-file as the call leaves the app. With
+The native `deck_asset_add` tool accepts a `file-ref:` reference in its `file`
+argument. The plugin resolves it as the call leaves the app. With
 [`@dbx-tools/appkit-generator`](../appkit-generator), an agent can pass a saved
 brand's `fileRef` as the `file` of the native asset tool to put the real logo on
 a deck. The reference stays in chat history and approval cards. A call with a
