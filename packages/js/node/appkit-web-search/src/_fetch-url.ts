@@ -50,6 +50,9 @@ function isBlockedIpv6(address: string): boolean {
     normalized === "::" ||
     normalized === "::1" ||
     normalized.startsWith("::ffff:") ||
+    // NAT64 and 6to4 carry an IPv4 address, which may be a private one.
+    normalized.startsWith("64:ff9b:") ||
+    normalized.startsWith("2002:") ||
     normalized.startsWith("100:") ||
     normalized.startsWith("2001:db8:") ||
     normalized.startsWith("fc") ||

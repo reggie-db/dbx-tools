@@ -112,7 +112,18 @@ describe("web-fetch network policy", () => {
     assert.deepEqual(addresses, [{ address: "2606:4700:4700::1111", family: 6 }]);
   });
 
-  for (const address of ["::1", "::ffff:127.0.0.1", "0:0:0:0:0:0:0:1", "fc00::1", "2001:db8::1"]) {
+  for (const address of [
+    "::1",
+    "::ffff:127.0.0.1",
+    "0:0:0:0:0:0:0:1",
+    "fc00::1",
+    "2001:db8::1",
+    // NAT64 and 6to4 addresses that carry 127.0.0.1 and 169.254.169.254.
+    "64:ff9b::7f00:1",
+    "64:ff9b:1::a9fe:a9fe",
+    "2002:7f00:1::",
+    "2002:a9fe:a9fe::",
+  ]) {
     it(`rejects the private or reserved IPv6 literal ${address}`, async () => {
       await assert.rejects(
         assertFetchUrlAllowed(`https://[${address}]/`, unrestricted, publicDns),
