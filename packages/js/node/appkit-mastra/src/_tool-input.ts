@@ -11,6 +11,8 @@
 
 import type { handleChatStream } from "@mastra/ai-sdk";
 
+import { RESPONSE_FAILED_TEXT, TOOL_FAILED_TEXT } from "./_chat-errors.ts";
+
 type ChatStream = Awaited<ReturnType<typeof handleChatStream>>;
 type ChatStreamChunk = ChatStream extends ReadableStream<infer Chunk> ? Chunk : never;
 
@@ -31,6 +33,10 @@ export function buildToolInputTransform(): TransformStream<ChatStreamChunk, Chat
 
   return new TransformStream({
     transform(chunk, controller) {
+      // The native serializer cannot tell a failed tool from a failed turn.
+      if (chunk.type === "tool-output-error" && chunk.errorText === RESPONSE_FAILED_TEXT) {
+        chunk = { ...chunk, errorText: TOOL_FAILED_TEXT };
+      }
       if (chunk.type === "tool-input-start") {
         pending.set(chunk.toolCallId, "");
         rejected.delete(chunk.toolCallId);

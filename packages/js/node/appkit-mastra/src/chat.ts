@@ -37,7 +37,7 @@ import { registerApiRoute } from "@mastra/core/server";
 import type { DataChunkType, MastraStreamTransform } from "@mastra/core/stream";
 import { createUIMessageStreamResponse } from "ai";
 
-import { developmentChatErrorText } from "./_chat-errors.ts";
+import { developmentChatErrorText, RESPONSE_FAILED_TEXT } from "./_chat-errors.ts";
 import { activeChatTracingOptions } from "./_telemetry.ts";
 import { buildToolInputTransform } from "./_tool-input.ts";
 import type { MastraPluginConfig } from "./config.ts";
@@ -781,5 +781,5 @@ function serializeChatStreamError(error: unknown): string {
   }
   logger.warn("chat stream failed", { error });
   if (process.env.NODE_ENV === "development") return developmentChatErrorText(error);
-  return "The response could not be completed.";
+  return RESPONSE_FAILED_TEXT;
 }

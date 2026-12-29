@@ -9,6 +9,16 @@ const credentialField =
 const normalizeField = (key: string) => key.replace(/[^a-z0-9]/gi, "");
 const REDACTED = "[REDACTED]";
 
+/** Production text for a turn that failed. */
+export const RESPONSE_FAILED_TEXT = "The response could not be completed.";
+
+/**
+ * Production text for one failed tool call. The turn continues, and the model
+ * receives the native error even though the browser does not.
+ */
+export const TOOL_FAILED_TEXT =
+  "This step failed. The assistant received the details and can correct the request or try another way.";
+
 /** Preserve native error serialization, including causes, stacks, and provider fields. */
 export function developmentChatErrorText(error: unknown): string {
   const secrets = Object.entries(process.env)

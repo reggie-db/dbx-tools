@@ -9,6 +9,7 @@ import {
   type UIMessageChunk,
 } from "ai";
 
+import { RESPONSE_FAILED_TEXT, TOOL_FAILED_TEXT } from "../src/_chat-errors.ts";
 import { buildToolInputTransform } from "../src/_tool-input.ts";
 
 const toolCallId = "call_e8fafd91-0f23-4b04-80e0-e3c7d54067cf";
@@ -43,7 +44,11 @@ function deltas(text: string): ChunkType[] {
   ];
 }
 
-async function boundary(chunks: ChunkType[], repair = true): Promise<UIMessageChunk[]> {
+async function boundary(
+  chunks: ChunkType[],
+  repair = true,
+  onError?: (error: unknown) => string,
+): Promise<UIMessageChunk[]> {
   const source = new ReadableStream<ChunkType>({
     start(controller) {
       for (const chunk of chunks) controller.enqueue(chunk);
@@ -55,6 +60,7 @@ async function boundary(chunks: ChunkType[], repair = true): Promise<UIMessageCh
   const native = toAISdkStream(source as unknown as MastraModelOutput, {
     from: "agent",
     version: "v7",
+    ...(onError ? { onError } : {}),
   });
   const response = createUIMessageStreamResponse({
     stream: (repair
@@ -184,6 +190,36 @@ describe("Mastra tool input at the serialized AI SDK UI boundary", () => {
     ]);
     assert.equal(chunks[0]?.type, "tool-input-available");
     assert.equal(chunks[1]?.type, "tool-output-error");
+  });
+
+  it("separates a failed production tool call from a failed turn and keeps other details", async () => {
+    const failed: ChunkType[] = [
+      call({ deckId: "deck-1" }),
+      {
+        type: "tool-error",
+        runId: "run-1",
+        from: ChunkFrom.AGENT,
+        payload: { toolCallId, toolName, error: new Error("Deck not found") },
+      },
+      {
+        type: "error",
+        runId: "run-1",
+        from: ChunkFrom.AGENT,
+        payload: { error: new Error("model offline") },
+      },
+    ];
+    const texts = async (onError: (error: unknown) => string) =>
+      (await boundary(failed, true, onError)).flatMap((chunk) =>
+        "errorText" in chunk ? [[chunk.type, chunk.errorText]] : [],
+      );
+    assert.deepEqual(await texts(() => RESPONSE_FAILED_TEXT), [
+      ["tool-output-error", TOOL_FAILED_TEXT],
+      ["error", RESPONSE_FAILED_TEXT],
+    ]);
+    assert.deepEqual(await texts((error) => (error as Error).message), [
+      ["tool-output-error", "Deck not found"],
+      ["error", "model offline"],
+    ]);
   });
 
   it("keeps invalid-input errors from becoming success when execution also fails", async () => {
