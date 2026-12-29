@@ -457,11 +457,11 @@
   background: var(--primary);
 }
 .dbx-activity [data-slot="activity-viewport"] {
-  max-height: 22rem;
+  /* Grows with its rows and scrolls only once it would fill most of the screen. */
+  max-height: 70dvh;
   padding-inline-start: 0.25rem;
   overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  overscroll-behavior: auto;
   overflow-anchor: none;
 }
 

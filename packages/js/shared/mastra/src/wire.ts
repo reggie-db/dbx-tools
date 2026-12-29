@@ -685,6 +685,14 @@ export const ToolStatusProgressEventSchema = z
     status: z.string().describe("Machine-readable tool status."),
     message: z.string().describe("Human-readable progress label."),
     url: z.string().optional().describe("Related URL when the tool is reading a page."),
+    step: z
+      .object({
+        id: z.string().min(1).describe("Stable id shared by every update of one step."),
+        status: z.enum(["running", "complete", "warning", "error"]).describe("Step state."),
+      })
+      .optional()
+      .catch(undefined)
+      .describe("Makes this update a row of its own under the call, such as a delegated tool."),
     groupId: z.string().optional().describe("Identifier grouping one search with its result."),
     detail: z.string().optional().describe("Optional secondary result detail."),
     data: z

@@ -471,6 +471,7 @@ export class GeneratorPlugin
         type: "tool_status",
         status: `${event.stage}:${event.status}`,
         message: event.message,
+        step: { id: groupId ? `${groupId}:${event.stage}` : event.stage, status: event.status },
         ...(groupId ? { groupId } : {}),
         ...(event.detail ? { detail: event.detail } : {}),
         ...(event.url ? { url: event.url } : {}),

@@ -11,6 +11,7 @@ import { Mastra } from "@mastra/core/mastra";
 import { InMemoryStore } from "@mastra/core/storage";
 import type { Tool } from "@mastra/core/tools";
 import { brand } from "./fixtures.ts";
+import { brandGenerator } from "../src/brand-generator.ts";
 import { updateBrandHistory } from "../src/brand-history.ts";
 import { GeneratorPlugin } from "../src/plugin.ts";
 import { createBrandGenerationWorkflow, BRAND_WORKFLOW_KEY } from "../src/workflow.ts";
@@ -69,6 +70,37 @@ const operations: BrandWorkflowOperations = {
 };
 
 describe("generator brand tools", () => {
+  it("gives the brand agent its brand tools and nothing that provisions data", async () => {
+    const { plugin, mastra } = fixture(operations);
+    try {
+      const agent = brandGenerator();
+      assert.equal(typeof agent.tools, "function");
+      let selected: string[] = [];
+      await (agent.tools as unknown as (plugins: unknown) => Promise<unknown>)({
+        generator: {
+          toolkit: async (options: { only: string[] }) => {
+            selected = options.only;
+            return {};
+          },
+        },
+      });
+      const published = plugin.getAgentTools().map((tool) => tool.name);
+      assert.deepEqual(
+        selected.filter((name) => !published.includes(name)),
+        [],
+      );
+      assert.ok(selected.includes("generate_brand"));
+      assert.equal(
+        selected.some((name) =>
+          /schema$|materialize|dashboard|genie/.test(name.replace("get_brand_schema", "")),
+        ),
+        false,
+      );
+    } finally {
+      await mastra.shutdown();
+    }
+  });
+
   it("publishes every saved-brand operation through the native AppKit registry", async () => {
     const { plugin, mastra } = fixture(operations);
     try {

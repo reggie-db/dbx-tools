@@ -174,6 +174,15 @@ describe("recordPreviewRows", () => {
     ]);
   });
 
+  it("leaves blank fields out of the table and keeps them in raw JSON", () => {
+    const value = { a: null, b: "", c: [], d: {}, e: undefined, count: 0, on: false };
+    assert.deepEqual(
+      recordPreviewRows(value).map((row) => row.key),
+      ["count", "on"],
+    );
+    assert.match(formatRecordPreviewJson(value), /"a": null/);
+  });
+
   it("returns no rows for nullish values", () => {
     assert.deepEqual(recordPreviewRows(null), []);
     assert.deepEqual(recordPreviewRows(undefined), []);
@@ -190,7 +199,7 @@ describe("recordPreviewRows", () => {
   });
 
   it("stops at siblings and preserves meaningful fields and error metadata", () => {
-    const result = { result: { count: 42 }, error: null, requestId: "native-id" };
+    const result = { result: { count: 42 }, error: "partial", requestId: "native-id" };
     const value = { response: { output: result } };
     assert.equal(unwrapRecordPreviewEnvelope(value).value, result);
     assert.deepEqual(

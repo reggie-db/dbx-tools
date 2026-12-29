@@ -49,18 +49,20 @@ export function unwrapRecordPreviewEnvelope(value: unknown): {
   return { value, unwrapped };
 }
 
-/** Walk a JSON value into humanized key/value rows. */
+/** A field with nothing to read: missing, blank, or an empty list or object. */
+const isBlankField = (value: unknown): boolean =>
+  value == null || value === "" || (typeof value === "object" && Object.keys(value).length === 0);
+
+/** Walk a JSON value into humanized key/value rows, leaving out blank fields. */
 export function recordPreviewRows(value: unknown): RecordPreviewRow[] {
   value = unwrapRecordPreviewEnvelope(value).value;
   if (value == null) return [];
   if (typeof value !== "object" || Array.isArray(value)) {
     return [{ key: "value", label: "Value", value }];
   }
-  return Object.entries(value as Record<string, unknown>).map(([key, nested]) => ({
-    key,
-    label: toLabel(key),
-    value: nested,
-  }));
+  return Object.entries(value as Record<string, unknown>)
+    .filter(([, nested]) => !isBlankField(nested))
+    .map(([key, nested]) => ({ key, label: toLabel(key), value: nested }));
 }
 
 /** Pretty-print JSON for the raw view; strings stay as authored. */

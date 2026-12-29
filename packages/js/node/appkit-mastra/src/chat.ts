@@ -715,6 +715,8 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
                 version: "v7",
                 sendReasoning,
                 sendSources: true,
+                // Delegated agents report compact steps instead; see `_tool-presentation.ts`.
+                includeSubAgentMetadata: false,
                 onError: serializeChatStreamError,
               })
             ).pipeThrough(buildTraceMessageTransform(requestContext)),

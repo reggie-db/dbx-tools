@@ -95,6 +95,19 @@ export default createAgent({
 });
 ```
 
+For a chat, prefer `brandGenerator()`, an agent definition that finds, creates, edits
+and repairs saved brands. Another agent delegates to it, and each research stage
+appears as a row under that call:
+
+```ts
+mastra({
+  agents: {
+    support: { instructions: "...", agents: ["brand_generator"] },
+    brand_generator: brandGenerator(),
+  },
+});
+```
+
 Agents can discover saved brands with `list_brands`, read a complete package with
 `get_brand`, and inspect the default context or canonical schema. Saved-brand
 updates, artwork repair, deletion, and generation start/status/cancellation use

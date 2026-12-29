@@ -69,6 +69,41 @@ describe("tool activity adapter", () => {
     assert.equal(item.getChildren?.()[0]?.getChildren?.().length, 101);
   });
 
+  it("shows declared steps as rows and names the current one on the closed call", () => {
+    const step = (id: string, status: "running" | "complete" | "warning", message: string) => ({
+      type: "tool_status" as const,
+      status: "step",
+      message,
+      step: { id, status },
+    });
+    const call = {
+      id: "tool-1",
+      toolName: "agent-deck_builder",
+      progress: [
+        step("a", "running", "List Brands"),
+        step("a", "complete", "List Brands"),
+        step("b", "warning", "Execute Typescript"),
+        step("c", "running", "Deck Render"),
+      ],
+    };
+    const running = toolActivityItem({ ...call, status: "running" });
+    assert.equal(running.title, "Agent Deck Builder");
+    assert.equal(running.headline, "Deck Render");
+    assert.equal(running.defaultOpen, true);
+    assert.equal(running.issueCount, 1);
+    assert.deepEqual(
+      running.getChildren?.().map((row) => [row.title, row.status]),
+      [
+        ["List Brands", "complete"],
+        ["Execute Typescript", "warning"],
+        ["Deck Render", "running"],
+      ],
+    );
+    const done = toolActivityItem({ ...call, status: "done" });
+    assert.equal(done.defaultOpen, undefined);
+    assert.equal(done.getChildren?.().at(-1)?.status, "complete");
+  });
+
   it("keeps failed call status and lazy full payload details", () => {
     const item = toolActivityItem({
       id: "tool-1",

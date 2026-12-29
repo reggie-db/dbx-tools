@@ -95,7 +95,7 @@ export const humanizeToolName = (toolName: string): string => {
  * server-side label generator.
  */
 const runningLabelFor = (event: ToolEvent): string => {
-  const progress = event.progress ?? [];
+  const progress = withoutSteps(event.progress);
   for (let index = progress.length - 1; index >= 0; index--) {
     const update = progress[index];
     if (update?.type === "tool_status" && update.presentation?.phase === "after") continue;
@@ -760,7 +760,7 @@ const ToolPayloadPreview = ({
       : undefined;
   const preview = boundedToolPayload(nested ?? value);
   return (
-    <div className="max-h-48 max-w-full overflow-auto overscroll-contain sm:max-h-64">
+    <div className="max-w-full overflow-x-auto">
       {preview.truncated ? (
         <p className="sticky top-0 z-10 bg-background/95 px-2 py-1 text-[11px] text-muted-foreground">
           Preview truncated. The original event payload is unchanged.
@@ -866,7 +866,7 @@ const ToolInputSource = ({ presentation }: { presentation: ToolInputPresentation
             <SourceBlock
               source={source}
               language={presentation.language}
-              className="max-h-48 overflow-auto overscroll-contain px-2 py-1.5 text-foreground sm:max-h-64"
+              className="px-2 py-1.5 text-foreground"
             />
           </>
         ) : null}
@@ -962,7 +962,7 @@ const toolStatusProgressDetail = (event: ToolEvent): string | undefined => {
   ) {
     return undefined;
   }
-  return [...(event.progress ?? [])]
+  return [...withoutSteps(event.progress)]
     .reverse()
     .find(
       (progress): progress is ToolStatusProgress =>
@@ -1005,7 +1005,7 @@ const progressEventStatus = (update: ToolProgress): ActivityItem["status"] =>
     : "complete";
 
 const progressEventItems = (event: ToolEvent): ActivityItem[] => {
-  const progress = (event.progress ?? []).filter(
+  const progress = withoutSteps(event.progress).filter(
     (update) => update.type !== "tool_status" || !update.presentation,
   );
   return progress.map((update, index): ActivityItem => ({
@@ -1026,7 +1026,7 @@ const ToolStatusProgressDetails = ({ event }: { event: ToolEvent }) => {
     <SourceBlock
       source={detail.slice(0, MAX_PREVIEW_STRING_LENGTH)}
       language="text"
-      className="max-h-48 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded border border-border/50 bg-background/40 p-2 text-foreground sm:max-h-64"
+      className="whitespace-pre-wrap break-words rounded border border-border/50 bg-background/40 p-2 text-foreground"
     />
   );
 };
@@ -1049,14 +1049,12 @@ const hasExpandableDetails = (event: ToolEvent): boolean => {
   }
   if (event.output !== undefined) return true;
   // Other progress records already have their own entries under Events.
-  return (
-    event.progress?.some(
-      (progress) =>
-        progress.type === "tool_status" &&
-        (progress.status === "search" ||
-          progress.status === "result" ||
-          Boolean(progress.detail?.trim())),
-    ) ?? false
+  return withoutSteps(event.progress).some(
+    (progress) =>
+      progress.type === "tool_status" &&
+      (progress.status === "search" ||
+        progress.status === "result" ||
+        Boolean(progress.detail?.trim())),
   );
 };
 
@@ -1187,14 +1185,49 @@ export function activitySemanticIcon(kind: ActivityPresentationData["kind"]) {
   return <Icon aria-hidden="true" />;
 }
 
+/** Updates that are rows of their own under a call, such as a delegated agent's tool calls. */
+const isStep = (update: ToolProgress): update is ToolStatusProgress =>
+  update.type === "tool_status" && update.step !== undefined;
+
+const withoutSteps = (progress: ToolEvent["progress"]): ToolProgress[] =>
+  (progress ?? []).filter((update) => !isStep(update));
+
+/** One row per step in the order each started, showing its latest update. */
+function stepActivityItems(event: ToolEvent): ActivityItem[] {
+  const latest = new Map<string, ToolStatusProgress>();
+  for (const update of event.progress ?? []) {
+    if (isStep(update)) latest.set(update.step!.id, update);
+  }
+  return [...latest].map(([id, update]): ActivityItem => {
+    const running = update.step!.status === "running";
+    // A call that has ended leaves no step running.
+    const status =
+      running && event.status !== "running"
+        ? event.status === "error"
+          ? "error"
+          : event.status === "cancelled"
+            ? "cancelled"
+            : "complete"
+        : update.step!.status;
+    return {
+      id: `step-${event.id}-${id}`,
+      kind: "event",
+      title: update.message,
+      status,
+      description: update.detail ?? update.url,
+    };
+  });
+}
+
 /** Adapt a native tool call and its complete event log to the shared activity presenter. */
 export function toolActivityItem(
   event: ToolEvent,
   expandReasoning: Parameters<typeof thoughtActivityItem>[3] = "auto",
 ): ActivityItem {
-  const progress = (event.progress ?? []).filter(
+  const progress = withoutSteps(event.progress).filter(
     (update) => update.type !== "tool_status" || !update.presentation,
   );
+  const steps = stepActivityItems(event);
   const presentation = toolEventPresentation(event);
   const outputMessage = GenieMessageSchema.safeParse(
     isRecord(event.output) && "message" in event.output ? event.output.message : event.output,
@@ -1236,6 +1269,11 @@ export function toolActivityItem(
   ) {
     issues.add(outputMessage.data.message_id ?? outputMessage.data.id ?? "genie-error");
   }
+  for (const step of steps) {
+    if (step.status === "error" || step.status === "warning") issues.add(step.id);
+  }
+  const current = [...steps].reverse().find((step) => step.status === "running") ?? steps.at(-1);
+  if (current && event.status === "running") headline = String(current.title);
   const issueCount = issues.size;
   const question = genie ? askGenieQuestion(event) : undefined;
   return {
@@ -1272,6 +1310,7 @@ export function toolActivityItem(
         : {}),
     getChildren: genie
       ? () => [
+          ...steps,
           ...genieActivityItems(event, expandReasoning),
           ...("input" in event || event.output !== undefined
             ? [
@@ -1288,19 +1327,26 @@ export function toolActivityItem(
               ]
             : []),
         ]
-      : progress.length
+      : progress.length || steps.length
         ? () => [
-            {
-              id: `log-${event.id}`,
-              kind: "event",
-              title: "Events",
-              status: "complete",
-              meta: progress.length > 1 ? `${progress.length}` : undefined,
-              getChildren: () => progressEventItems(event),
-              issueCount,
-            },
+            ...steps,
+            ...(progress.length
+              ? [
+                  {
+                    id: `log-${event.id}`,
+                    kind: "event" as const,
+                    title: "Events",
+                    status: "complete" as const,
+                    meta: progress.length > 1 ? `${progress.length}` : undefined,
+                    getChildren: () => progressEventItems(event),
+                    issueCount,
+                  },
+                ]
+              : []),
           ]
         : undefined,
+    // Steps are the point of a running call, so they show without another click.
+    ...(steps.length && event.status === "running" ? { defaultOpen: true } : {}),
     issueCount,
   };
 }

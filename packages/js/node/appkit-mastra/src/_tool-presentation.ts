@@ -1,5 +1,5 @@
 /** Native built-in result semantics; tool execution and model-visible results remain Mastra-owned. */
-import type { Logger } from "@dbx-tools/shared-core";
+import { isRecord, type Logger, toLabel } from "@dbx-tools/shared-core";
 import {
   type ActivityPresentationData,
   type ToolStatusProgressEvent,
@@ -10,6 +10,7 @@ import type {
   ProcessToolResultArgs,
 } from "@mastra/core/processors";
 import { z } from "zod";
+import { MASTRA_DELEGATION_CALL_KEY } from "./request-context.ts";
 import { safeWriteProgress } from "./writer.ts";
 
 // Mastra 1.86 exposes hook args, but not the private built-in tools' result schemas.
@@ -128,6 +129,23 @@ export function builtinToolPresentation(
   return base;
 }
 
+/** Longest step detail; it sits beside the step name on one line. */
+const STEP_DETAIL_MAX_LENGTH = 160;
+
+/** Name the tools a Code Mode program calls, so its steps can be told apart. */
+function stepDetail(args: unknown): string | undefined {
+  if (!isRecord(args) || typeof args.code !== "string") return undefined;
+  const names = new Set([...args.code.matchAll(/\bexternal_(\w+)\s*\(/g)].map(([, name]) => name!));
+  const detail = [...names].map((name) => toLabel(name)).join(", ");
+  return detail ? detail.slice(0, STEP_DETAIL_MAX_LENGTH) : undefined;
+}
+
+/** The delegating tool call, when this agent runs for another one. */
+const delegatedBy = (args: Pick<ProcessorMessageContext, "requestContext">): string | undefined => {
+  const id = args.requestContext?.get(MASTRA_DELEGATION_CALL_KEY);
+  return typeof id === "string" && id ? id : undefined;
+};
+
 /** Publish correlated lifecycle snapshots; the native durable writer owns persistence. */
 export function buildToolPresentationProcessor(log: Logger): OutputProcessor {
   const emit = async (
@@ -144,16 +162,66 @@ export function buildToolPresentationProcessor(log: Logger): OutputProcessor {
     const id = `tool-presentation-${toolCallId}`;
     await safeWriteProgress(log, args.writer, toolCallId, event, {}, id);
   };
+  // One small row per delegated tool call; the delegating agent's view receives no payloads.
+  const step = async (
+    args: Pick<ProcessorMessageContext, "writer">,
+    parentCallId: string,
+    call: { toolCallId: string; toolName: string; args: unknown },
+    status: NonNullable<ToolStatusProgressEvent["step"]>["status"],
+    failure?: string,
+  ) => {
+    const detail = failure ?? stepDetail(call.args);
+    const event: ToolStatusProgressEvent = {
+      type: "tool_status",
+      status: "step",
+      message: builtinToolPresentation(call.toolName)?.label ?? toLabel(call.toolName),
+      ...(detail ? { detail: detail.slice(0, STEP_DETAIL_MAX_LENGTH) } : {}),
+      step: { id: call.toolCallId, status },
+    };
+    const id = `delegated-step-${call.toolCallId}`;
+    await safeWriteProgress(log, args.writer, parentCallId, event, {}, id);
+  };
   return {
     id: "builtin-tool-presentation",
     async processOutputStep(args) {
+      const parentCallId = delegatedBy(args);
+      // A tool that threw has no result, so its step is still open at the next model step.
+      const open = (args.state.openSteps ?? {}) as Record<string, string>;
+      if (parentCallId) {
+        for (const [toolCallId, toolName] of Object.entries(open)) {
+          await step(args, parentCallId, { toolCallId, toolName, args: undefined }, "warning");
+          delete open[toolCallId];
+        }
+        args.state.openSteps = open;
+      }
       for (const call of args.toolCalls ?? []) {
+        if (parentCallId) {
+          open[call.toolCallId] = call.toolName;
+          await step(args, parentCallId, call, "running");
+          continue;
+        }
         const presentation = builtinToolPresentation(call.toolName);
         if (presentation) await emit(args, call.toolCallId, { ...presentation, phase: "before" });
       }
       return args.messageList;
     },
     async processToolResult(args) {
+      const parentCallId = delegatedBy(args);
+      if (parentCallId) {
+        // Code Mode reports a failed program as a result rather than a tool error.
+        const result = isRecord(args.result) ? args.result : undefined;
+        const failed = result?.success === false || result?.isError === true;
+        const error = isRecord(result?.error) ? result.error.message : undefined;
+        delete (args.state.openSteps as Record<string, string> | undefined)?.[args.toolCallId];
+        await step(
+          args,
+          parentCallId,
+          args,
+          failed ? "warning" : "complete",
+          typeof error === "string" ? error : undefined,
+        );
+        return args.messageList;
+      }
       const presentation = builtinToolPresentation(args.toolName, args.result);
       if (presentation) await emit(args, args.toolCallId, { ...presentation, phase: "after" });
       return args.messageList;

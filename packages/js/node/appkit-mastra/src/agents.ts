@@ -132,7 +132,12 @@ import {
   stripStaleChartsProcessor,
   toolImageProcessor,
 } from "./processors.ts";
-import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "./request-context.ts";
+import {
+  MASTRA_DELEGATION_CALL_KEY,
+  progressToolCallId,
+  MASTRA_APPLICATION_USER_KEY,
+  MASTRA_ORIGIN_KEY,
+} from "./request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "./serving.ts";
 import { TYPOGRAPHY_RULE } from "./style.ts";
 import { buildSummarizeTool } from "./summarize.ts";
@@ -786,6 +791,24 @@ async function resolveMastraTools<
   return typeof tools === "function" ? tools(args) : tools;
 }
 
+/**
+ * Tell each delegated run which call of the chat's agent started it, keeping the agent's own
+ * delegation hooks. Deeper delegations keep that call, so their steps reach the chat too.
+ */
+function trackedDelegation(
+  delegation: AgentExecutionOptions["delegation"],
+): NonNullable<AgentExecutionOptions["delegation"]> {
+  return {
+    ...delegation,
+    onDelegationStart: (context) => {
+      if (!context.requestContext.get(MASTRA_DELEGATION_CALL_KEY)) {
+        context.requestContext.set(MASTRA_DELEGATION_CALL_KEY, context.toolCallId);
+      }
+      return delegation?.onDelegationStart?.(context);
+    },
+  };
+}
+
 function composeMastraTools<TRequestContext extends Record<string, unknown> | unknown = unknown>(
   staticTools: MastraTools,
   configuredTools: MastraAgentTools<TRequestContext>,
@@ -1125,6 +1148,9 @@ export async function buildAgents(opts: {
             ? { requireToolApproval: def.requireToolApproval }
             : {}),
           ...def.defaultOptions,
+          ...(def.agents?.length
+            ? { delegation: trackedDelegation(def.defaultOptions?.delegation) }
+            : {}),
           ...(def.isTaskComplete
             ? {
                 isTaskComplete: def.isTaskComplete({
@@ -1762,7 +1788,10 @@ function toolkitEntryToMastraTool(
       const threadId = execution?.requestContext?.get(MASTRA_THREAD_ID_KEY);
       const model = execution?.requestContext?.get(MASTRA_RESOLVED_MODEL_KEY);
       const origin = execution?.requestContext?.get(MASTRA_ORIGIN_KEY);
-      const toolCallId = execution?.agent?.toolCallId;
+      const toolCallId = progressToolCallId(
+        execution?.requestContext,
+        execution?.agent?.toolCallId,
+      );
       const writer = execution?.writer;
       const run = () =>
         plugin.executeAgentTool!(entry.localName, input, execution?.abortSignal, {

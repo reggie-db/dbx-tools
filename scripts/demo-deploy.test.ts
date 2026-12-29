@@ -55,6 +55,7 @@ describe("demo deploy options", () => {
       "mastra_support",
       "mastra_models",
       "mastra_deck_builder",
+      "mastra_brand_generator",
     ]);
   });
 

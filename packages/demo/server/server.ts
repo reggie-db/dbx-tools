@@ -1,7 +1,7 @@
 import { genie, lakebase, server } from "@databricks/appkit";
 import { aiSearch } from "@databricks/appkit/beta";
 import { bootTrace, createApp, configureNativeHttpTelemetry, filesCache } from "@dbx-tools/appkit";
-import { generator } from "@dbx-tools/appkit-generator";
+import { brandGenerator, generator } from "@dbx-tools/appkit-generator";
 import {
   AppKitLakeboxPlugin,
   lakebox,
@@ -300,15 +300,14 @@ function buildSupportDefinition(
     "because the server could not start a browser. Report what was saved and which checks ran.",
     "Durable memory tools are also available. Use them when the user",
     "asks to save or retrieve durable knowledge and preferences.",
-    "For branding, use list_brands and get_brand to reuse saved packages;",
-    "generate_brand researches, streams progress, and saves a new package.",
-    "Use the brand generation status and cancellation tools for background runs.",
+    "To create, change or repair a brand, delegate to the Brand Generator agent. Use list_brands and",
+    "get_brand yourself only to look up a saved one.",
     "",
     GENIE_INSTRUCTIONS,
   ].join("\n");
   return {
     name: options.name ?? "Support",
-    agents: [DEMO_AGENT_IDS.deckBuilder],
+    agents: [DEMO_AGENT_IDS.deckBuilder, DEMO_AGENT_IDS.brandGenerator],
     requestContextSchema: DemoRequestContextSchema,
     instructions: ({ requestContext }) => {
       const applicationContext = requestContext.all;
@@ -330,7 +329,24 @@ function buildSupportDefinition(
       if (options.webSearch !== false) {
         Object.assign(agentTools, await plugins["web-search"]?.toolkit({ prefix: "" }));
       }
-      Object.assign(agentTools, await plugins.generator?.toolkit({ prefix: "" }));
+      Object.assign(
+        agentTools,
+        await plugins.generator?.toolkit({
+          prefix: "",
+          // The Brand Generator agent owns these, so there is one way to change a brand.
+          except: [
+            "generate_brand",
+            "start_brand_generation",
+            "get_brand_generation",
+            "list_brand_generations",
+            "cancel_brand_generation",
+            "get_brand_schema",
+            "update_brand",
+            "repair_brand_icon",
+            "delete_brand",
+          ],
+        }),
+      );
       Object.assign(agentTools, await plugins.search?.toolkit({ prefix: "" }));
       Object.assign(agentTools, {
         // Auto-discovered AppKit `ToolProvider` plugins. `plugins.<name>`
@@ -418,8 +434,9 @@ const mastraPlugin = mastra({
     [DEMO_AGENT_IDS.support]: support,
     [DEMO_AGENT_IDS.models]: modelComparison,
     [DEMO_AGENT_IDS.deckBuilder]: deckBuilder(),
+    [DEMO_AGENT_IDS.brandGenerator]: brandGenerator(),
   },
-  mcp: { featuredAgents: [DEMO_AGENT_IDS.deckBuilder] },
+  mcp: { featuredAgents: [DEMO_AGENT_IDS.deckBuilder, DEMO_AGENT_IDS.brandGenerator] },
   defaultAgent: DEMO_AGENT_IDS.support,
   genieAgentMode: true,
   workspaceFallbackToTmp: true,
