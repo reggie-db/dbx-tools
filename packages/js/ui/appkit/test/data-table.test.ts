@@ -1,15 +1,75 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { MemoryFileSystem } from "@dbx-tools/shared-fs";
-import { createElement } from "react";
+import { Window } from "happy-dom";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   mergeDataTableColumnOrder,
   readDataTableState,
 } from "../src/table/react/data-table-state.ts";
-import { DataTable, type ColumnDef } from "../src/table/react/data-table.tsx";
+import type { ColumnDef, DataTableProps } from "../src/table/react/data-table.tsx";
+
+// Radix chooses its layout-effect and portal behavior when it is first imported, so the
+// component loads after the DOM globals exist.
+let DataTable: typeof import("../src/table/react/data-table.tsx").DataTable;
+let matchesDataTableDateFilter: typeof import("../src/table/react/data-table.tsx").matchesDataTableDateFilter;
+
+let browser: Window;
+let root: Root;
+let container: HTMLElement;
+const names = [
+  "window",
+  "document",
+  "navigator",
+  "Element",
+  "HTMLElement",
+  "HTMLInputElement",
+  "Node",
+  "NodeFilter",
+  "Event",
+  "KeyboardEvent",
+  "MouseEvent",
+  "PointerEvent",
+  "DocumentFragment",
+  "CustomEvent",
+  "MutationObserver",
+  "ResizeObserver",
+  "getComputedStyle",
+  "requestAnimationFrame",
+  "cancelAnimationFrame",
+  "IS_REACT_ACT_ENVIRONMENT",
+];
+const originals = names.map((name) => ({
+  name,
+  descriptor: Object.getOwnPropertyDescriptor(globalThis, name),
+}));
+
+beforeEach(async () => {
+  browser = new Window({ url: "https://example.test" });
+  for (const name of names) {
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      writable: true,
+      value: name === "IS_REACT_ACT_ENVIRONMENT" ? true : Reflect.get(browser, name),
+    });
+  }
+  ({ DataTable, matchesDataTableDateFilter } = await import("../src/table/react/data-table.tsx"));
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  await browser.happyDOM.close();
+  for (const { name, descriptor } of originals) {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+    else Reflect.deleteProperty(globalThis, name);
+  }
+});
 
 describe("DataTable", () => {
   it("keeps touch scrolling vertical without disabling desktop overflow or column gestures", async () => {
@@ -73,6 +133,157 @@ describe("DataTable", () => {
     assert.match(html, />Name</);
     assert.match(html, />First</);
     assert.match(html, />Ready</);
+  });
+});
+
+interface Site {
+  id: string;
+  state: string | null;
+  tags: string[];
+  amount: number | string | null;
+  region: { code: number };
+}
+
+const sites: Site[] = [
+  { id: "a", state: "GA", tags: ["fuel", "store"], amount: 1, region: { code: 1 } },
+  { id: "b", state: "FL", tags: ["store"], amount: 10, region: { code: 2 } },
+  { id: "c", state: "TX", tags: ["ev"], amount: "12", region: { code: 11 } },
+  { id: "d", state: "GA-NORTH", tags: ["fuel-ev"], amount: 40, region: { code: 3 } },
+  { id: "e", state: null, tags: [], amount: null, region: { code: 4 } },
+];
+const everySite = ["a", "b", "c", "d", "e"];
+const options = (...values: string[]) => values.map((value) => ({ label: value, value }));
+
+const renderSites = (
+  props: Omit<Partial<DataTableProps<Site>>, "columns">,
+  columns: ColumnDef<Site>[],
+) =>
+  act(async () =>
+    root.render(
+      createElement(DataTable<Site>, {
+        id: "sites",
+        data: sites,
+        persistence: false,
+        lazy: false,
+        ...props,
+        columns: [{ accessorKey: "id", header: "ID" }, ...columns],
+      }),
+    ),
+  );
+const shownIds = () =>
+  [...container.querySelectorAll('[role="cell"][data-column-id="id"]')].map(
+    (cell) => cell.textContent,
+  );
+const openFilter = async (label: string) => {
+  const trigger = container.querySelector(`button[aria-label="Filter ${label}"]`);
+  assert.ok(trigger);
+  await act(async () => {
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+  });
+};
+const click = async (selector: string, text = "") => {
+  const target = [...document.querySelectorAll<HTMLElement>(selector)].find((element) =>
+    element.textContent?.includes(text),
+  );
+  assert.ok(target, `${selector} ${text}`);
+  await act(async () => target.click());
+};
+// Native value set plus input and keyup events, the way React observes a user edit.
+const type = async (label: string, value: string) => {
+  const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+  assert.ok(input, label);
+  await act(async () => {
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keyup", { key: "0", bubbles: true }));
+  });
+};
+
+describe("DataTable header filters", () => {
+  it("shows rows matching any selected option and restores all rows when reset", async () => {
+    await renderSites({}, [
+      {
+        accessorKey: "state",
+        header: "State",
+        meta: { headerFilter: { type: "multi-select", options: options("GA", "FL", "TX") } },
+      },
+    ]);
+    await openFilter("State");
+    await click('[role="menuitemcheckbox"]', "GA");
+    assert.deepEqual(shownIds(), ["a"]);
+    await click('[role="menuitemcheckbox"]', "FL");
+    assert.deepEqual(shownIds(), ["a", "b"]);
+    await click('button[aria-label="Reset State filter"]');
+    assert.deepEqual(shownIds(), everySite);
+  });
+
+  it("matches whole values in array, numeric, nested, and grouped columns", async () => {
+    const columns: ColumnDef<Site>[] = [
+      {
+        header: "Details",
+        columns: [
+          {
+            accessorKey: "tags",
+            header: "Tags",
+            cell: ({ row }) => row.original.tags.join(", "),
+          },
+          { accessorKey: "region.code", header: "Region" },
+        ],
+      },
+    ];
+    const headerFilters: DataTableProps<Site>["headerFilters"] = {
+      tags: { type: "multi-select", options: options("fuel", "ev") },
+      region_code: { type: "multi-select", options: options("1", "2") },
+    };
+    await renderSites(
+      { headerFilters, columnFilters: [{ id: "tags", value: ["fuel", "ev"] }] },
+      columns,
+    );
+    assert.deepEqual(shownIds(), ["a", "c"]);
+    await renderSites(
+      { headerFilters, columnFilters: [{ id: "region_code", value: ["1", "2"] }] },
+      columns,
+    );
+    assert.deepEqual(shownIds(), ["a", "b"]);
+    await renderSites({ headerFilters, columnFilters: [{ id: "tags", value: [] }] }, columns);
+    assert.deepEqual(shownIds(), everySite);
+  });
+
+  it("treats a number filter as an inclusive minimum and restores all rows when emptied", async () => {
+    await renderSites({}, [
+      { accessorKey: "amount", header: "Amount", meta: { headerFilter: { type: "number" } } },
+    ]);
+    await openFilter("Amount");
+    await type("Minimum amount", "10");
+    assert.deepEqual(shownIds(), ["b", "c", "d"]);
+    await type("Minimum amount", "0");
+    assert.deepEqual(shownIds(), ["a", "b", "c", "d"]);
+    await type("Minimum amount", "");
+    assert.deepEqual(shownIds(), everySite);
+    await renderSites({ columnFilters: [{ id: "amount", value: "" }] }, [
+      { accessorKey: "amount", header: "Amount", meta: { headerFilter: { type: "number" } } },
+    ]);
+    assert.deepEqual(shownIds(), everySite);
+  });
+
+  it("keeps a filterFn from the column or defaultColumn", async () => {
+    const amount: ColumnDef<Site> = {
+      accessorKey: "amount",
+      header: "Amount",
+      meta: { headerFilter: { type: "number" } },
+    };
+    const columnFilters = [{ id: "amount", value: "10" }];
+    const filterFn: ColumnDef<Site>["filterFn"] = (row, columnId, value) =>
+      row.getValue(columnId) === Number(value);
+    await renderSites({ columnFilters }, [{ ...amount, filterFn }]);
+    assert.deepEqual(shownIds(), ["b"]);
+    await renderSites({ columnFilters, defaultColumn: { filterFn } }, [amount]);
+    assert.deepEqual(shownIds(), ["b"]);
+    await openFilter("Amount");
+    assert.ok(document.querySelector('input[aria-label="Filter amount"]'));
   });
 });
 
@@ -147,7 +358,6 @@ describe("mergeDataTableColumnOrder", () => {
   });
 });
 
-import { matchesDataTableDateFilter } from "../src/table/react/data-table.tsx";
 describe("date header filter", () => {
   it("combines inclusive calendar ranges with missing and legacy undated values", () => {
     assert.equal(matchesDataTableDateFilter(null, undefined), true);

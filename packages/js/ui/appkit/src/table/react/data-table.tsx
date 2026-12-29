@@ -10,7 +10,7 @@ import {
   Input,
   cn,
 } from "@databricks/appkit-ui/react";
-import { toLabel } from "@dbx-tools/shared-core";
+import { toLabel, toNumber } from "@dbx-tools/shared-core";
 import {
   flexRender,
   functionalUpdate,
@@ -25,6 +25,7 @@ import {
   type ColumnFiltersState,
   type ColumnOrderState,
   type ColumnSizingState,
+  type FilterFn,
   type OnChangeFn,
   type Row,
   type RowData,
@@ -72,7 +73,10 @@ export interface DataTableFilterOption {
   value: string;
 }
 
-/** Header filter rendered for a column. */
+/**
+ * Header filter rendered for a column. Without a caller `filterFn`, `multi-select` matches
+ * any selected option and `number` is an inclusive minimum.
+ */
 export type DataTableHeaderFilter =
   | { type: "multi-select"; options: readonly DataTableFilterOption[] }
   | { type: "number" | "text"; placeholder?: string }
@@ -190,6 +194,16 @@ interface ColumnDropTarget {
 const interactiveSelector =
   "a, button, input, select, textarea, [role='button'], [contenteditable='true']";
 
+function columnDefinitionId<TData extends RowData>(
+  definition: ColumnDef<TData, unknown>,
+): string | undefined {
+  if ("id" in definition && typeof definition.id === "string") return definition.id;
+  if ("accessorKey" in definition && typeof definition.accessorKey === "string") {
+    return definition.accessorKey.replaceAll(".", "_");
+  }
+  return typeof definition.header === "string" ? definition.header : undefined;
+}
+
 function columnDefinitionIds<TData extends RowData>(
   columns: ColumnDef<TData, unknown>[],
 ): string[] {
@@ -197,11 +211,57 @@ function columnDefinitionIds<TData extends RowData>(
     if ("columns" in definition && Array.isArray(definition.columns)) {
       return columnDefinitionIds(definition.columns as ColumnDef<TData, unknown>[]);
     }
-    if ("id" in definition && typeof definition.id === "string") return [definition.id];
-    if ("accessorKey" in definition && typeof definition.accessorKey === "string") {
-      return [definition.accessorKey];
+    const id = columnDefinitionId(definition);
+    return id ? [id] : [];
+  });
+}
+
+/**
+ * Match any selected option against a scalar cell or any entry of an array cell.
+ * TanStack's `arrIncludesSome` matches substrings of string cells and throws on numbers.
+ */
+const matchesAnyOption: FilterFn<RowData> = (row, columnId, selected: readonly string[]) => {
+  const value = row.getValue<unknown>(columnId);
+  const entries: unknown[] = Array.isArray(value) ? value : [value];
+  return (
+    !selected.length ||
+    entries.some(
+      (entry) => entry !== null && entry !== undefined && selected.includes(String(entry)),
+    )
+  );
+};
+matchesAnyOption.resolveFilterValue = (value: unknown) =>
+  Array.isArray(value) ? value.map(String) : [];
+matchesAnyOption.autoRemove = (value: unknown) => !Array.isArray(value) || !value.length;
+
+/**
+ * Keep numeric cells at or above the entered number. TanStack's `inNumberRange` needs a
+ * `[min, max]` pair and compares empty cells as zero.
+ */
+const atLeastNumber: FilterFn<RowData> = (row, columnId, minimum: number) => {
+  if (Number.isNaN(minimum)) return true;
+  const value = toNumber(row.getValue(columnId), { percent: false });
+  return value !== undefined && value >= minimum;
+};
+atLeastNumber.resolveFilterValue = (value: unknown) => toNumber(value) ?? Number.NaN;
+atLeastNumber.autoRemove = (value: unknown) => toNumber(value) === undefined;
+
+/** Give leaf columns a filter function that understands their header filter's value. */
+function withHeaderFilterFns<TData extends RowData>(
+  columns: ColumnDef<TData, unknown>[],
+  headerFilters: DataTableProps<TData>["headerFilters"],
+): ColumnDef<TData, unknown>[] {
+  return columns.map((definition) => {
+    if ("columns" in definition && Array.isArray(definition.columns)) {
+      return { ...definition, columns: withHeaderFilterFns(definition.columns, headerFilters) };
     }
-    return [];
+    if (definition.filterFn !== undefined) return definition;
+    const filter =
+      headerFilters?.[columnDefinitionId(definition) ?? ""] ??
+      (definition.meta as DataTableColumnMeta | undefined)?.headerFilter;
+    if (!filter || (filter.type !== "multi-select" && filter.type !== "number")) return definition;
+    const filterFn = filter.type === "multi-select" ? matchesAnyOption : atLeastNumber;
+    return { ...definition, filterFn: filterFn as FilterFn<TData> };
   });
 }
 
@@ -263,7 +323,8 @@ function HeaderFilter<TData extends RowData>({
   const placeholder =
     filter.type === "multi-select" || filter.type === "date"
       ? undefined
-      : (filter.placeholder ?? `Filter ${textLabel.toLocaleLowerCase()}`);
+      : (filter.placeholder ??
+        `${column.columnDef.filterFn === atLeastNumber ? "Minimum" : "Filter"} ${textLabel.toLocaleLowerCase()}`);
 
   const dateFilter = (current ?? {}) as DataTableDateFilterValue;
   const setDate = (next: DataTableDateFilterValue) =>
@@ -580,9 +641,15 @@ export function DataTable<TData extends RowData>({
     sorting,
   ]);
 
+  const resolvedColumns = useMemo(
+    () =>
+      defaultColumn?.filterFn === undefined ? withHeaderFilterFns(columns, headerFilters) : columns,
+    [columns, defaultColumn?.filterFn, headerFilters],
+  );
+
   const table = useReactTable({
     data,
-    columns,
+    columns: resolvedColumns,
     state: { sorting, columnFilters, columnOrder, columnSizing, columnVisibility },
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,

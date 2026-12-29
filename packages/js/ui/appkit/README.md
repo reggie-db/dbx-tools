@@ -267,6 +267,21 @@ default. Pass `persistence={{ storage: "session" }}` for tab-scoped state or
 table gestures scroll rows vertically without shifting the table horizontally;
 column drag handles and resizers retain their explicit touch interactions.
 
+Set a column's `meta.headerFilter`, or `headerFilters` keyed by column id, to
+show a filter in its header:
+
+- `multi-select` keeps rows that match any selected option. Values are compared
+  as whole strings. For an array cell, one matching entry is enough.
+- `number` keeps rows whose value is at least the number entered. Rows with an
+  empty or non-numeric value are hidden while the filter is set.
+- `text` uses the filter TanStack Table picks for the column, which is a
+  case-insensitive substring match for string values. Set `filterFn` on columns
+  that hold other types.
+- `date` needs a column `filterFn` that calls `matchesDataTableDateFilter`.
+
+A `filterFn` on the column or in `defaultColumn` replaces the `multi-select` and
+`number` behavior. Clearing a filter shows all rows again.
+
 ## Package exports
 
 - `./react`, `./styles.css`: common AppKit UI foundation.
