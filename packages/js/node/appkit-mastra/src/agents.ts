@@ -43,7 +43,6 @@ import {
   CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET,
   CodeModeTransportError,
   createBudgetedCodeMode,
-  isApprovalGatedTool,
   resolveCodeModeTransport,
   type CodeModeProvider,
 } from "@dbx-tools/mastra-code-mode";
@@ -85,6 +84,7 @@ import {
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 import type { z } from "zod";
 
+import { hasApprovalGate } from "./_approval-gate.ts";
 import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
 import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
 import { stepBudgetOptions } from "./_step-budget.ts";
@@ -782,12 +782,13 @@ async function buildCodeMode<TRequestContext extends Record<string, unknown> | u
     ...(config.id !== undefined ? { id: config.id } : {}),
     ...(config.timeout !== undefined ? { timeout: config.timeout } : {}),
     exclude: (tool) =>
-      typeof tool === "object" &&
-      tool !== null &&
-      "mcp" in tool &&
-      (tool as { mcp?: { _meta?: Record<string, unknown> } }).mcp?._meta?.[
-        STREAMING_TOOL_META_KEY
-      ] === true,
+      hasApprovalGate(tool) ||
+      (typeof tool === "object" &&
+        tool !== null &&
+        "mcp" in tool &&
+        (tool as { mcp?: { _meta?: Record<string, unknown> } }).mcp?._meta?.[
+          STREAMING_TOOL_META_KEY
+        ] === true),
     logger: codeModeLogger,
     logContext: { agentId },
   });
@@ -1200,14 +1201,14 @@ function workspaceSkillInputProcessors(
 }
 
 /**
- * Tool ids on `tools` that are approval-gated (`requireApproval: true`).
+ * Tool ids on `tools` that are approval-gated (`requireApproval` / `needsApproval`).
  * Keys are used as a fallback when a tool omits an explicit `id`.
  */
 export function approvalGatedToolIds(tools: MastraTools): string[] {
   if (!tools || typeof tools !== "object") return [];
   return [
     ...sequence(Object.entries(tools))
-      .filter(([, tool]) => isApprovalGatedTool(tool))
+      .filter(([, tool]) => hasApprovalGate(tool))
       .map(([key, tool]) => resolveToolId(tool, key)),
   ];
 }

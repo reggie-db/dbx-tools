@@ -17,12 +17,14 @@ import {
 } from "@mastra/core/request-context";
 import { createTool, ToolStream, type Tool } from "@mastra/core/tools";
 import { PostgresStore } from "@mastra/pg";
+import { tool as aiTool } from "ai";
 import { describe, it, vi } from "vitest";
 import { z } from "zod";
 
-import { buildAgents, type MastraTools } from "../src/agents.ts";
+import { approvalGatedToolIds, buildAgents, type MastraTools } from "../src/agents.ts";
 import { DATABRICKS_OAUTH_SCOPES_KEY } from "../src/config.ts";
-import { createMemoryBuilder } from "../src/memory.ts";
+import { mcpServerOptions } from "../src/mcp.ts";
+import { createMemoryBuilder, type MemoryBuilder } from "../src/memory.ts";
 import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "../src/request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "../src/serving.ts";
 
@@ -538,5 +540,61 @@ describe("AppKit toolkit adaptation", () => {
 
     assert.equal((tools["records.delete"] as Tool).requireApproval, true);
     assert.equal((tools["records.remove"] as Tool).requireApproval, true);
+  });
+
+  it("excludes conditional requireApproval and AI SDK needsApproval tools from Code Mode and MCP", async () => {
+    const base = {
+      description: "Move money.",
+      inputSchema: z.object({}),
+      execute: async () => ({ paid: true }),
+    };
+    const gated: MastraTools = {
+      always: createTool({ ...base, id: "always", requireApproval: true }),
+      conditional: createTool({ ...base, id: "conditional", requireApproval: async () => true }),
+      provider: aiTool({ ...base, needsApproval: true }) as unknown as MastraTools[string],
+      providerFn: aiTool({
+        ...base,
+        needsApproval: async () => true,
+      }) as unknown as MastraTools[string],
+    };
+    assert.deepEqual(approvalGatedToolIds(gated), [
+      "always",
+      "conditional",
+      "provider",
+      "providerFn",
+    ]);
+    const mcp = mcpServerOptions({ name: "t", tools: gated, config: { allowWrites: true } });
+    assert.deepEqual(mcp.include, { tools: [] });
+    assert.deepEqual(mcp.exclude, { tools: ["always", "conditional", "provider", "providerFn"] });
+
+    const memoryBuilder = {
+      instanceStorage: () => ({}),
+      forAgent: () => undefined,
+    } as unknown as MemoryBuilder;
+    const built = await buildAgents({
+      config: {
+        backgroundTurns: false,
+        agentMaxStepsCheck: false,
+        codeMode: "quickjs",
+        agents: {
+          payer: {
+            instructions: "Pay.",
+            ambientTools: false,
+            workspace: () => undefined,
+            tools: { ...gated, balance: createTool({ ...base, id: "balance" }) },
+          },
+        },
+      },
+      context: undefined,
+      memoryBuilder,
+      log: logger("test/toolkit"),
+    });
+    const instructions = String(
+      await built.agents.payer!.getInstructions({ requestContext: new RequestContext() }),
+    );
+    assert.match(instructions, /external_balance/);
+    for (const name of Object.keys(gated)) {
+      assert.doesNotMatch(instructions, new RegExp(`external_${name}\\b`));
+    }
   });
 });

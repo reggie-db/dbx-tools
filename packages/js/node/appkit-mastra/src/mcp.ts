@@ -9,6 +9,7 @@ import type {
   SerializableMCPToolDefinition,
 } from "@mastra/mcp";
 
+import { hasApprovalGate } from "./_approval-gate.ts";
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpConfig } from "./config.ts";
 
@@ -117,10 +118,10 @@ export function mcpServerOptions(opts: {
   const { tools, config = {}, name } = opts;
   const entries = Object.entries(tools ?? {});
   const approvalGated = entries
-    .filter(([, tool]) => requiresApproval(tool))
+    .filter(([, tool]) => hasApprovalGate(tool))
     .map(([key, tool]) => toolId(tool, key));
   const included = entries
-    .filter(([, tool]) => !requiresApproval(tool))
+    .filter(([, tool]) => !hasApprovalGate(tool))
     .filter(([, tool]) => config.allowWrites === true || isReadOnly(tool))
     .map(([key, tool]) => toolId(tool, key));
 
@@ -143,12 +144,6 @@ export function mcpServerOptions(opts: {
       ...config.serverInfo,
     },
   };
-}
-
-function requiresApproval(tool: unknown): boolean {
-  if (!tool || typeof tool !== "object") return false;
-  const candidate = tool as { requireApproval?: unknown; needsApprovalFn?: unknown };
-  return candidate.requireApproval === true || typeof candidate.needsApprovalFn === "function";
 }
 
 function isReadOnly(tool: unknown): boolean {
