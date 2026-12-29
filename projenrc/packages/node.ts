@@ -471,6 +471,7 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     optionalPeers: ["skills@^1"],
     vitestFiles: [
       "test/approval-summary-route.smoke.test.ts",
+      "test/feedback-route.smoke.test.ts",
       "test/toolkit.test.ts",
       "test/genie-visualization-route.smoke.test.ts",
       "test/genie-diagnostics.smoke.test.ts",
