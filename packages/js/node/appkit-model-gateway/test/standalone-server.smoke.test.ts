@@ -5,7 +5,10 @@ import { MODEL_GATEWAY_DEFAULTS } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 import { describe, it } from "vitest";
 
-import { gatewayBearerMiddleware, modelGatewayServerOptions } from "../src/model-gateway/server.ts";
+import {
+  gatewayBearerMiddleware,
+  modelGatewayServerOptions,
+} from "../src/standalone/standalone-server.ts";
 
 describe("model gateway server", () => {
   it("accepts long Codex histories with a bounded JSON body limit", () => {

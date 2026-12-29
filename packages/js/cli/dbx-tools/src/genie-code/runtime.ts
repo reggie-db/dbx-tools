@@ -14,6 +14,7 @@ import { resolveServicePackageBin } from "@dbx-tools/cli-service";
 import { configUtils, type BinContext } from "@dbx-tools/core";
 import { formatListenAddress, listenClientUrl, log } from "@dbx-tools/shared-core";
 import type { ResolveModelInput } from "@dbx-tools/shared-model";
+import { MODEL_GATEWAY_STANDALONE_HEALTH_PATH } from "@dbx-tools/shared-model-gateway";
 import concurrently from "concurrently";
 import getPort from "get-port";
 
@@ -136,7 +137,7 @@ export async function prepareGenieCodeRuntime(
   const gateway = { scheme: "tcp", host, port: gatewayPort } as const;
   const gatewayUrl = listenClientUrl(gateway);
   const gatewayBaseUrl = `${gatewayUrl}/v1`;
-  const gatewayHealthUrl = `${gatewayUrl}/api/healthz`;
+  const gatewayHealthUrl = `${gatewayUrl}${MODEL_GATEWAY_STANDALONE_HEALTH_PATH}`;
   const gatewayListen = formatListenAddress(gateway);
   const bearerToken = dependencies.token();
   const home = await dependencies.writeConfig({

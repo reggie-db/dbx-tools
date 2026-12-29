@@ -503,7 +503,11 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     devDeps: ["openai@^6.16.0"],
     includes: ["scripts/**/*.ts"],
     packageFiles: ["dist/plugins"],
-    vitestFiles: ["test/plugin.test.ts", "test/model-context.test.ts"],
+    vitestFiles: [
+      "test/plugin.test.ts",
+      "test/model-context.test.ts",
+      "test/standalone-server.smoke.test.ts",
+    ],
     configure: (project) =>
       project.tasks.tryFind("post-compile")?.exec("bun scripts/copy-manifest.ts"),
   },

@@ -12,12 +12,11 @@ import {
   type IAppRouter,
 } from "@databricks/appkit";
 import { type ClientProtocol } from "@dbx-tools/shared-model";
-import { MODEL_GATEWAY_ROUTES } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
 import { ModelGateway, type ModelGatewayOptions } from "./gateway.ts";
 import manifest from "./manifest.json" with { type: "json" };
-import { sendEvents, sendHealth, sendInference, sendModels } from "./routes.ts";
+import { modelGatewayHttpRoutes, sendInference, sendModels } from "./routes.ts";
 
 /** AppKit configuration for the model-gateway plugin. */
 export interface ModelGatewayPluginConfig extends BasePluginConfig, ModelGatewayOptions {}
@@ -34,39 +33,7 @@ export class ModelGatewayPlugin extends Plugin<ModelGatewayPluginConfig> {
   }
 
   override injectRoutes(router: IAppRouter): void {
-    this.route(router, {
-      name: "health",
-      method: "get",
-      path: MODEL_GATEWAY_ROUTES.health,
-      handler: async (_request, response) => sendHealth(response),
-    });
-    if (this.gateway.eventsEnabled) {
-      this.route(router, {
-        name: "events",
-        method: "get",
-        path: MODEL_GATEWAY_ROUTES.events,
-        handler: async (_request, response) => sendEvents(this.gateway, response),
-      });
-    }
-    this.route(router, {
-      name: "models",
-      method: "get",
-      path: MODEL_GATEWAY_ROUTES.models,
-      handler: (request, response) => this.models(request, response),
-    });
-    for (const [name, path, protocol] of [
-      ["chatCompletions", MODEL_GATEWAY_ROUTES.chatCompletions, "openai-chat"],
-      ["responses", MODEL_GATEWAY_ROUTES.responses, "openai-responses"],
-      ["messages", MODEL_GATEWAY_ROUTES.messages, "anthropic-messages"],
-      ["embeddings", MODEL_GATEWAY_ROUTES.embeddings, "openai-embeddings"],
-    ] as const) {
-      this.route(router, {
-        name,
-        method: "post",
-        path,
-        handler: (request, response) => this.inference(protocol, request, response),
-      });
-    }
+    for (const route of modelGatewayHttpRoutes(this.gateway)) this.route(router, route);
   }
 
   /** Send the active principal's model catalogue. */

@@ -47,8 +47,6 @@ export const FEATURE_PACKAGES = {
     "@dbx-tools/databricks",
   ],
   "model-gateway": [
-    "@databricks/appkit",
-    "@dbx-tools/appkit",
     "@dbx-tools/appkit-model-gateway",
     "@dbx-tools/auth",
     "@dbx-tools/auth-fetch",

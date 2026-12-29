@@ -7,6 +7,10 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import {
+  selectSmartRouterModel,
+  startModelGateway,
+} from "@dbx-tools/appkit-model-gateway/standalone";
 import { type BearerTokenSources, resolveBearerToken } from "@dbx-tools/auth-fetch";
 import { addArgs, parseArgs, pickArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
@@ -28,7 +32,6 @@ import { listenClientUrl } from "@dbx-tools/shared-core";
 import { Command } from "commander";
 import { z } from "zod";
 
-import { selectSmartRouterModel, startModelGateway } from "./server.ts";
 import { PACKAGE_VERSION } from "../../index.ts";
 
 /** Injectable foreground gateway boundary for CLI tests. */

@@ -14,6 +14,7 @@ import {
   type ClientProtocol,
   type ModelRequestTerminal,
 } from "@dbx-tools/shared-model";
+import { MODEL_GATEWAY_ROUTES } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
 import { ModelGateway, ModelGatewayError } from "./gateway.ts";
@@ -21,6 +22,43 @@ import { isCodexRequest, UnsupportedGatewayFeatureError } from "./router.ts";
 import { SmartRouterError } from "./smart-router.ts";
 
 const logger = log.logger("appkit/model-gateway/http");
+
+/** One HTTP route served by both the AppKit plugin and the standalone gateway. */
+export interface ModelGatewayHttpRoute {
+  readonly name: keyof typeof MODEL_GATEWAY_ROUTES;
+  readonly method: "get" | "post";
+  /** Mount-relative path. */
+  readonly path: string;
+  readonly handler: (request: express.Request, response: express.Response) => Promise<void>;
+}
+
+const INFERENCE_PROTOCOLS = {
+  chatCompletions: "openai-chat",
+  responses: "openai-responses",
+  messages: "anthropic-messages",
+  embeddings: "openai-embeddings",
+} as const satisfies Partial<Record<keyof typeof MODEL_GATEWAY_ROUTES, ClientProtocol>>;
+
+/** Routes `gateway` serves. The event feed is absent unless the gateway enables it. */
+export function modelGatewayHttpRoutes(gateway: ModelGateway): readonly ModelGatewayHttpRoute[] {
+  const route = (
+    name: ModelGatewayHttpRoute["name"],
+    method: ModelGatewayHttpRoute["method"],
+    handler: ModelGatewayHttpRoute["handler"],
+  ): ModelGatewayHttpRoute => ({ name, method, path: MODEL_GATEWAY_ROUTES[name], handler });
+  return [
+    route("health", "get", async (_request, response) => sendHealth(response)),
+    ...(gateway.eventsEnabled
+      ? [route("events", "get", async (_request, response) => sendEvents(gateway, response))]
+      : []),
+    route("models", "get", (request, response) => sendModels(gateway, request, response)),
+    ...(Object.keys(INFERENCE_PROTOCOLS) as (keyof typeof INFERENCE_PROTOCOLS)[]).map((name) =>
+      route(name, "post", (request, response) =>
+        sendInference(gateway, INFERENCE_PROTOCOLS[name], request, response),
+      ),
+    ),
+  ];
+}
 
 /** Send the lightweight compatibility health response. */
 export function sendHealth(response: express.Response): void {

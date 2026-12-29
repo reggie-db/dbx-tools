@@ -56,6 +56,10 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
+      "./standalone": {
+        "types": "./lib/index.standalone.d.ts",
+        "default": "./lib/index.standalone.js"
+      },
       "./package.json": "./package.json"
     }
   },
@@ -69,6 +73,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./standalone": "./index.standalone.ts",
     "./package.json": "./package.json"
   },
   "files": [

@@ -1,31 +1,29 @@
 /**
- * Foreground model-gateway server owned by the CLI package.
+ * Foreground model-gateway server for hosts that run no other AppKit plugins.
  *
  * @module
  */
 
 import { server } from "@databricks/appkit";
 import { createApp, createWorkspaceClient } from "@dbx-tools/appkit";
-import {
-  ModelGateway,
-  SmartRouterService,
-  SMART_ROUTER_DEFAULT_SETTINGS,
-  DatabricksModelRegistry,
-  sendHealth,
-  sendEvents,
-  sendInference,
-  sendModels,
-  smartRouterCandidates,
-  type ModelGatewayProfile,
-} from "@dbx-tools/appkit-model-gateway";
 import { listenerAccess } from "@dbx-tools/auth-fetch";
 import {
-  MODEL_GATEWAY_ROUTES,
+  MODEL_GATEWAY_STANDALONE_HEALTH_PATH,
   resolveModelGatewayOptions,
   type ModelGatewayOptions,
   type ResolvedModelGatewayOptions,
 } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
+
+import { ModelGateway } from "../gateway.ts";
+import type { ModelGatewayProfile } from "../profile-fallback.ts";
+import { DatabricksModelRegistry } from "../registry.ts";
+import { modelGatewayHttpRoutes } from "../routes.ts";
+import {
+  SMART_ROUTER_DEFAULT_SETTINGS,
+  smartRouterCandidates,
+  SmartRouterService,
+} from "../smart-router.ts";
 
 type AppKitServerOptions = NonNullable<Parameters<typeof server>[0]>;
 
@@ -76,6 +74,21 @@ export function gatewayBearerMiddleware(options: GatewayAccessOptions): express.
   };
 }
 
+/** Guard `application` with the access policy, then serve every gateway route from its origin. */
+export function registerModelGatewayRoutes(
+  application: Pick<express.Application, "use" | "get" | "post">,
+  gateway: ModelGateway,
+  access: GatewayAccessOptions,
+): void {
+  application.use(gatewayBearerMiddleware(access));
+  for (const { name, method, path, handler } of modelGatewayHttpRoutes(gateway)) {
+    application[method](
+      name === "health" ? MODEL_GATEWAY_STANDALONE_HEALTH_PATH : path,
+      (request, response) => void handler(request, response),
+    );
+  }
+}
+
 /** Start the foreground model gateway and keep its AppKit server active. */
 export async function startModelGateway(options: ModelGatewayOptions = {}): Promise<void> {
   const resolved = resolveModelGatewayOptions(options);
@@ -83,22 +96,7 @@ export async function startModelGateway(options: ModelGatewayOptions = {}): Prom
     throw new Error("A model-gateway bearer token is required unless loopback access is allowed.");
   }
   const profiles = await createModelGatewayProfiles(resolved.profile);
-  const gateway = new ModelGateway({
-    smartRouter: resolved.smartRouter,
-    rateLimitFallbackModel: resolved.rateLimitFallbackModel,
-    rateLimitFallbackRules: resolved.rateLimitFallbackRules,
-    events: resolved.events,
-    smartRouterContextTokenBudget: resolved.smartRouterContextTokenBudget,
-    smartRouterProbeRefreshIntervalMs: resolved.smartRouterProbeRefreshIntervalMs,
-    smartRouterProbeTtlMs: resolved.smartRouterProbeTtlMs,
-    smartRouterRouteTtlSeconds: resolved.smartRouterRouteTtlSeconds,
-    smartRouterTimeoutMs: resolved.smartRouterTimeoutMs,
-    ...(resolved.model ? { model: resolved.model } : {}),
-    ...(resolved.modelTier ? { modelTier: resolved.modelTier } : {}),
-    preferSystemModels: resolved.preferSystemModels,
-    profiles,
-    persistCatalogue: true,
-  });
+  const gateway = new ModelGateway({ ...resolved, profiles, persistCatalogue: true });
   await createApp({
     client: profiles[0]!.client,
     plugins: [server(appKitServerOptions(resolved))],
@@ -107,33 +105,7 @@ export async function startModelGateway(options: ModelGatewayOptions = {}): Prom
     },
     onPluginsReady(appkit) {
       appkit.server.extend((application) => {
-        application.use(
-          gatewayBearerMiddleware({
-            allowLoopback: resolved.allowLoopback,
-            ...(resolved.bearerToken ? { bearerToken: resolved.bearerToken } : {}),
-          }),
-        );
-        application.get("/api/healthz", (_request, response) => {
-          sendHealth(response);
-        });
-        application.get(MODEL_GATEWAY_ROUTES.models, (request, response) => {
-          void sendModels(gateway, request, response);
-        });
-        if (gateway.eventsEnabled) {
-          application.get(MODEL_GATEWAY_ROUTES.events, (_request, response) => {
-            sendEvents(gateway, response);
-          });
-        }
-        for (const [path, protocol] of [
-          [MODEL_GATEWAY_ROUTES.chatCompletions, "openai-chat"],
-          [MODEL_GATEWAY_ROUTES.responses, "openai-responses"],
-          [MODEL_GATEWAY_ROUTES.messages, "anthropic-messages"],
-          [MODEL_GATEWAY_ROUTES.embeddings, "openai-embeddings"],
-        ] as const) {
-          application.post(path, (request, response) => {
-            void sendInference(gateway, protocol, request, response);
-          });
-        }
+        registerModelGatewayRoutes(application, gateway, resolved);
       });
     },
   }).catch(async (error: unknown) => {

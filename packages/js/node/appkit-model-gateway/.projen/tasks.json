@@ -130,7 +130,19 @@
       "description": "Run package smoke tests",
       "env": {
         "NODE_ENV": "test"
-      }
+      },
+      "steps": [
+        {
+          "execArgs": [
+            "bunx",
+            "vitest",
+            "run",
+            "--testTimeout=0",
+            "--hookTimeout=0",
+            "test/standalone-server.smoke.test.ts"
+          ]
+        }
+      ]
     },
     "test:unit": {
       "name": "test:unit",
@@ -156,6 +168,7 @@
             "./test/router.test.ts",
             "./test/routes.test.ts",
             "./test/smart-router.test.ts",
+            "./test/standalone-server.test.ts",
             "./test/translation.test.ts",
             "./test/transport.test.ts"
           ]

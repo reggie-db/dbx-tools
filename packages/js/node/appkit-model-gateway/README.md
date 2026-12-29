@@ -103,6 +103,17 @@ The gateway supports:
 - OpenAI-compatible embeddings.
 - Codex model discovery and Responses traffic.
 
+`dbx model-gateway` runs `startModelGateway()` from
+`@dbx-tools/appkit-model-gateway/standalone`, which a Node program can call
+directly. It serves the same routes as the plugin from the server origin, with the
+health check at `/api/healthz`.
+
+```ts
+import { startModelGateway } from "@dbx-tools/appkit-model-gateway/standalone";
+
+await startModelGateway({ profile: ["DEVELOPER"], listen: "127.0.0.1:4000", allowLoopback: true });
+```
+
 ## Select through AI Decide
 
 Choose the virtual model `ai-decide` to select a concrete workspace endpoint,

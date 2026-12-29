@@ -144,16 +144,6 @@
             "./test/tunnel-proxy.smoke.test.ts",
             "./test/tunnel-store.smoke.test.ts"
           ]
-        },
-        {
-          "execArgs": [
-            "bunx",
-            "vitest",
-            "run",
-            "--testTimeout=0",
-            "--hookTimeout=0",
-            "test/model-gateway-server.smoke.test.ts"
-          ]
         }
       ]
     },

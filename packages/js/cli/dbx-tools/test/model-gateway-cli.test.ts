@@ -11,7 +11,6 @@ import {
   modelGatewayServiceDefinition,
   type ModelGatewayCliDependencies,
 } from "../src/model-gateway/cli.ts";
-import { startModelGateway } from "../src/model-gateway/server.ts";
 
 const DEFAULT_TOKEN_FILE = join(homedir(), ".dbx-tools", "model-gateway", "token");
 const resolveToken = async () => "test-token";
@@ -444,9 +443,5 @@ describe("model gateway CLI", () => {
       { bearerTokenFile: DEFAULT_TOKEN_FILE },
     ]);
     assert.deepEqual(output, ["saved-token", "saved-token"]);
-  });
-
-  it("refuses to start without a token unless loopback access is allowed", async () => {
-    await assert.rejects(() => startModelGateway(), /bearer token is required/i);
   });
 });

@@ -14,3 +14,6 @@ export const MODEL_GATEWAY_ROUTES = {
   embeddings: "/v1/embeddings",
   events: "/v1/events",
 } as const;
+
+/** Health path of the standalone gateway, which serves every other route from its origin. */
+export const MODEL_GATEWAY_STANDALONE_HEALTH_PATH = `/api${MODEL_GATEWAY_ROUTES.health}` as const;
