@@ -790,15 +790,21 @@ async function resolveMastraTools<
   return typeof tools === "function" ? tools(args) : tools;
 }
 
-/** Tell each delegated run which call started it, keeping the agent's own delegation hooks. */
+/**
+ * Tell each delegated run which call started it, and give it its own step budget. The calling
+ * model fills in `maxSteps` as a guess, and a low one ends the run with its work unfinished.
+ * The agent's own delegation hooks still apply.
+ */
 function trackedDelegation(
   delegation: AgentExecutionOptions["delegation"],
+  maxStepsFor: (agentId: string) => number,
 ): NonNullable<AgentExecutionOptions["delegation"]> {
   return {
     ...delegation,
-    onDelegationStart: (context) => {
+    onDelegationStart: async (context) => {
       context.requestContext.set(MASTRA_DELEGATION_CALL_KEY, context.toolCallId);
-      return delegation?.onDelegationStart?.(context);
+      const result = await delegation?.onDelegationStart?.(context);
+      return { modifiedMaxSteps: maxStepsFor(context.primitiveId), ...result };
     },
   };
 }
@@ -945,6 +951,8 @@ export async function buildAgents(opts: {
   } = opts;
   const codeModeConfig = await resolveCodeModeConfig(config.codeMode);
   const definitions = resolveDefinitions(config);
+  const maxStepsOf = (definition: AnyMastraAgentDefinition | undefined): number =>
+    definition?.defaultOptions?.maxSteps ?? config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS;
   const ids = Object.keys(definitions);
   const defaultAgentId = config.defaultAgent ?? ids[0] ?? FALLBACK_AGENT_ID;
 
@@ -1110,10 +1118,7 @@ export async function buildAgents(opts: {
       ...(def.requestContextSchema ? { requestContextSchema: def.requestContextSchema } : {}),
       model: runModel.model,
       defaultOptions: async ({ requestContext }) => {
-        const budget = await stepBudgetOptions(
-          config,
-          def.defaultOptions?.maxSteps ?? config.agentMaxSteps ?? DEFAULT_AGENT_MAX_STEPS,
-        );
+        const budget = await stepBudgetOptions(config, maxStepsOf(def));
         let lastModel: string | undefined;
         const options: AgentExecutionOptions<undefined> = {
           ...budget,
@@ -1143,7 +1148,11 @@ export async function buildAgents(opts: {
             : {}),
           ...def.defaultOptions,
           ...(def.agents?.length
-            ? { delegation: trackedDelegation(def.defaultOptions?.delegation) }
+            ? {
+                delegation: trackedDelegation(def.defaultOptions?.delegation, (agentId) =>
+                  maxStepsOf(definitions[agentId]),
+                ),
+              }
             : {}),
           ...(def.isTaskComplete
             ? {

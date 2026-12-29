@@ -62,6 +62,8 @@ export interface ActivityItem {
   getChildren?: () => readonly ActivityItem[];
   /** Issue count inside deferred children, for the collapsed summary. */
   issueCount?: number;
+  /** Calls made inside this one, at any depth, so a collapsed summary can count them. */
+  nestedCallCount?: number;
   /** Expensive payload or domain-specific details, evaluated only on expansion. */
   renderDetails?: () => ReactNode;
 }
@@ -355,7 +357,10 @@ export function Activity({
   const expanded = expandable && (open ?? presentation === "expanded");
   const allExpanded =
     disclosure.all === true && ![...disclosure.rows.values()].some((value) => !value);
-  const callCount = items.filter((item) => item.kind === "call").length;
+  const callCount = items.reduce(
+    (count, item) => count + (item.kind === "call" ? 1 + (item.nestedCallCount ?? 0) : 0),
+    0,
+  );
   const thoughtCount = items.filter((item) => item.kind === "thought").length;
   const latestItem = items.at(-1);
   const latestHeadline =

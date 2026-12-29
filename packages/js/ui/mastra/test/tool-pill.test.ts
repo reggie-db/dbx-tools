@@ -85,6 +85,25 @@ describe("tool activity adapter", () => {
     assert.equal(running.title, "Agent Deck Builder");
     assert.equal(running.headline, "Deck Render");
     assert.equal(running.defaultOpen, true);
+    assert.equal(running.meta, "2 steps");
+    const outer = toolActivityItem({
+      id: "outer",
+      toolName: "agent-main",
+      status: "running",
+      children: [
+        { ...parent, status: "running" },
+        { id: "bad", toolName: "deck_lint", status: "error" },
+        { id: "worse", toolName: "deck_lint", status: "error" },
+      ],
+    });
+    assert.equal(outer.nestedCallCount, 5);
+    assert.equal(outer.issueCount, 2);
+    assert.match(
+      renderToStaticMarkup(
+        createElement(Activity, { items: [outer], status: "running", label: "Activity" }),
+      ),
+      /6 steps/,
+    );
     const [nested] = running.getChildren!();
     const alone = toolActivityItem(child);
     assert.deepEqual(Object.keys(nested!), Object.keys(alone));

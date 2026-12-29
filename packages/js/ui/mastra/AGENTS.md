@@ -48,7 +48,7 @@ saved `error` message part, mark its Activity as failed and keep Retry on the
 latest turn. Never render the saved provider error itself.
 A nested call renders through the same `toolActivityItem` as a top-level call, at
 any depth; never add a renderer for one producer's nested work. The closed row
-names the current nested call. Formatted payload views omit null and empty
+names the current nested call, and step and issue counts include nested calls. Formatted payload views omit null and empty
 fields; the raw JSON view keeps them.
 Approval cards show one compact title row with a spinner while their description
 loads and hide decision controls until ready. Once ready, keep the short approval

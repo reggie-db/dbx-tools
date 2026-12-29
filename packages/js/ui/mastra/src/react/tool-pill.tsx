@@ -1183,14 +1183,15 @@ export function toolActivityItem(
   ) {
     issues.add(outputMessage.data.message_id ?? outputMessage.data.id ?? "genie-error");
   }
-  for (const call of calls) {
-    if (call.issueCount || call.status === "error" || call.status === "warning") {
-      issues.add(call.id);
-    }
-  }
+  const nestedIssueCount = calls.reduce(
+    (count, call) =>
+      count + (call.issueCount || Number(call.status === "error" || call.status === "warning")),
+    0,
+  );
+  const nestedCallCount = calls.reduce((count, call) => count + 1 + (call.nestedCallCount ?? 0), 0);
   const current = [...calls].reverse().find((call) => call.status === "running") ?? calls.at(-1);
   if (current && event.status === "running") headline = String(current.title);
-  const issueCount = issues.size;
+  const issueCount = issues.size + nestedIssueCount;
   const question = genie ? askGenieQuestion(event) : undefined;
   return {
     id: `tool-${event.id}`,
@@ -1213,6 +1214,14 @@ export function toolActivityItem(
           : (presentation?.status ?? (event.status === "done" ? "complete" : event.status)),
     description: presentation?.detail ?? (genie ? undefined : askGenieQuestion(event)),
     headline,
+    ...(nestedCallCount
+      ? {
+          nestedCallCount,
+          ...(event.status === "cancelled"
+            ? {}
+            : { meta: `${nestedCallCount} ${nestedCallCount === 1 ? "step" : "steps"}` }),
+        }
+      : {}),
     ...(question
       ? {
           renderDetails: () => (
@@ -1255,7 +1264,7 @@ export function toolActivityItem(
                     status: "complete" as const,
                     meta: progress.length > 1 ? `${progress.length}` : undefined,
                     getChildren: () => progressEventItems(event),
-                    issueCount,
+                    issueCount: issues.size,
                   },
                 ]
               : []),

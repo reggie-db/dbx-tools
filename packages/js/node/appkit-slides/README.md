@@ -125,8 +125,8 @@ to existing ones (adding multi-slide sections, combining or splitting decks, reo
 sections, or updating many slides) from one request and any attached files. It follows
 the native `dbx-slides-whole-deck` and `dbx-slides-bulk-edit` skills, picks ready-made
 designs from the deck templates and catalog, runs writes from Code Mode, looks at the
-rendered result, fixes problems, and reuses saved brands when `generator()` is
-registered.
+rendered result, fixes problems, and reuses a saved brand, or creates one,
+when `generator()` is registered.
 
 A run is not finished until the deck validates, has no severity 3 lint finding and
 has no empty placeholder. A second model then looks at every slide, up to twice, and

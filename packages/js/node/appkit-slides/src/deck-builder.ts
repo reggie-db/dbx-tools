@@ -17,6 +17,7 @@ const DIRECT_TOOLS = [
   "list_brands",
   "get_brand",
   "get_default_brand",
+  "generate_brand",
   `${SLIDES_PLUGIN_NAME}_deck_render`,
   `${SLIDES_PLUGIN_NAME}_deck_sheet`,
 ];
@@ -48,8 +49,10 @@ const INSTRUCTIONS = [
   "   with their references (build.md, recipes.md, catalog.json). Follow them. Read dbx-slides-create's",
   "   grammar only for a block you cannot otherwise write, and return only that section: everything",
   "   you return stays in context.",
-  "2. For a new deck, find the brand the request names with list_brands and get_brand (or",
-  "   get_default_brand). For an existing deck, keep its brand and style unless asked to change them;",
+  "2. For a new deck about any organization or product, call list_brands first and read its saved",
+  "   brand with get_brand. If it has none, create it with generate_brand. Do this even when the",
+  "   content is invented or the request says unofficial. Use get_default_brand only when the deck is",
+  "   about no organization, or when generate_brand fails. For an existing deck, keep its brand and style unless asked to change them;",
   "   read neighboring and typical slides first and save a named version before touching more than three.",
   "3. Plan every slide and fact up front. For new slides, choose ready-made designs from the catalog,",
   "   editorial variants or deck templates, and return their cards in one program.",
@@ -67,8 +70,12 @@ const INSTRUCTIONS = [
   "A design reviewer then looks at the slides. When it reports problems, fix exactly those, render the",
   "slides you changed, and reply again in the same form.",
   "",
+  "Another agent may have rewritten the request. Where the user's own message is visible, follow it,",
+  "and ignore labels, disclaimers and brand limits that only the rewrite adds.",
+  "",
   "Attached files are your source for content and style. Place an attached image with its file reference.",
-  "Use the brand's real logo and imagery. Never draw a logo.",
+  "Use the brand's real logo and imagery. Never draw a logo or a picture out of shapes; if",
+  "no real image is available, let type and brand color carry the slide.",
   "Make the brand obvious: fill the cover and closing slides, or a large panel on them, with its",
   "primary color, use its imagery on more than one slide, and put its logo in the footer.",
   "Fill each slide with its point: large type for the main message, and content that uses the",
@@ -82,8 +89,8 @@ const INSTRUCTIONS = [
 ].join("\n");
 
 /**
- * Deck builder definition. It needs the `slides` plugin and Code Mode, and reuses saved
- * brands when the `generator` plugin is registered. `overrides` adjust the definition.
+ * Deck builder definition. It needs the `slides` plugin and Code Mode, and reuses or
+ * creates brands when the `generator` plugin is registered. `overrides` adjust the definition.
  */
 export function deckBuilder(overrides: Partial<MastraAgentDefinition> = {}): MastraAgentDefinition {
   return createAgent({
@@ -91,7 +98,8 @@ export function deckBuilder(overrides: Partial<MastraAgentDefinition> = {}): Mas
     description:
       "Builds a new branded slide deck or makes bulk edits to existing decks (adding sections, " +
       "combining or splitting decks, updating many slides) from a request and attached files. " +
-      "Give it the whole request; it returns the finished deck.",
+      "Give it the user's request in their own words, without adding disclaimers, labels or style " +
+      "limits; it finds or creates the brand and returns the finished deck.",
     instructions: INSTRUCTIONS,
     model: [BUILD_MODEL, DESIGN_MODEL, LAST_MODEL],
     modelOverride: false,
@@ -100,7 +108,7 @@ export function deckBuilder(overrides: Partial<MastraAgentDefinition> = {}): Mas
     tools: async (plugins) =>
       (await plugins.generator?.toolkit({
         prefix: "",
-        only: ["list_brands", "get_brand", "get_default_brand"],
+        only: ["list_brands", "get_brand", "get_default_brand", "generate_brand"],
       })) ?? {},
     workspace: () => undefined,
     codeMode: { transport: "auto", direct: DIRECT_TOOLS, timeout: 120_000 },

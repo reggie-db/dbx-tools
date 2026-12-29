@@ -72,7 +72,8 @@ describe("delegated activity", () => {
           ...base,
           instructions: "Delegate.",
           agents: ["builder"],
-          model: scripted({ tool: "agent-builder", input: { prompt: "Build." } }),
+          // The calling model's guess at a limit must not cut the child short.
+          model: scripted({ tool: "agent-builder", input: { prompt: "Build.", maxSteps: 3 } }),
         },
         builder: {
           ...base,
@@ -86,7 +87,11 @@ describe("delegated activity", () => {
               execute: async () => ({ image: PAYLOAD }),
             }),
           },
-          model: scripted({ tool: "render", input: {} }),
+          model: scripted(
+            { tool: "render", input: {} },
+            { tool: "render", input: {} },
+            { tool: "render", input: {} },
+          ),
         },
       };
       const built = await buildAgents({
@@ -120,18 +125,22 @@ describe("delegated activity", () => {
       for await (const chunk of stream as unknown as AsyncIterable<(typeof chunks)[number]>) {
         chunks.push(chunk);
       }
-      const expected = [
+      const expected = Array.from({ length: 3 }, () => [
         ["agent-builder-1", "render", "running"],
         ["agent-builder-1", "render", "done"],
-      ];
+      ]).flat();
       assert.deepEqual(callsIn(chunks), expected);
+      const result = chunks.find((chunk) => chunk.type === "tool-output-available") as unknown as {
+        output: { text: string };
+      };
+      assert.equal(result.output.text, "Done.");
       assert.equal(
         chunks.some((chunk) => chunk.type.startsWith("data-tool-agent")),
         false,
       );
       // A saved turn keeps a bounded copy of each payload.
       const progress = chunks.filter((chunk) => chunk.type === TOOL_PROGRESS_PART_TYPE);
-      assert.ok(JSON.stringify(progress).length < 8_000);
+      assert.ok(JSON.stringify(progress).length < 24_000);
 
       const history = await memory.recall({ threadId: "thread", resourceId: "alice" });
       const saved = convertMessages(JSON.parse(JSON.stringify(history.messages)))
