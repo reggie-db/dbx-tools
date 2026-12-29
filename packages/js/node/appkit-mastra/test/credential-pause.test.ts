@@ -6,8 +6,10 @@ import {
   CredentialExpiry,
   MASTRA_AUTH_MODE_KEY,
   MASTRA_USER_KEY,
+  withCaller,
 } from "@dbx-tools/appkit";
-import { log } from "@dbx-tools/shared-core";
+import { log, ReauthResumeDataSchema } from "@dbx-tools/shared-core";
+import { deleteRunRegistryEntry, isDurableAgent } from "@mastra/core/agent/durable";
 import { Mastra } from "@mastra/core/mastra";
 import {
   MASTRA_RESOURCE_ID_KEY,
@@ -24,6 +26,7 @@ import {
   pausableCodeModeTransport,
 } from "../src/_credential-pause.ts";
 import { buildAgents } from "../src/agents.ts";
+import { agentChatRoutes } from "../src/chat.ts";
 import { closeModelCatalogs } from "../src/model.ts";
 
 const MODEL = "databricks-meta-llama-3-3-70b-instruct";
@@ -42,7 +45,7 @@ interface ModelCall {
   messages: string;
 }
 
-function signedIn(host: string, token: string, lifetimeMs: number) {
+function signedIn(host: string, token: string, lifetimeMs: number, userId = "alice") {
   const requestContext = new RequestContext();
   const client = {
     getHost: async () => host,
@@ -50,16 +53,16 @@ function signedIn(host: string, token: string, lifetimeMs: number) {
     modelServing: {},
   } as unknown as WorkspaceClient;
   requestContext.set(MASTRA_USER_KEY, {
-    id: "alice",
+    id: userId,
     executionContext: {
       client,
-      principal: { type: "user", userId: "alice" },
+      principal: { type: "user", userId },
       workspaceId: Promise.resolve("1"),
     },
     expiry: new CredentialExpiry(Date.now() + lifetimeMs),
   } satisfies CallerUser);
   requestContext.set(MASTRA_AUTH_MODE_KEY, "obo");
-  requestContext.set(MASTRA_RESOURCE_ID_KEY, "alice");
+  requestContext.set(MASTRA_RESOURCE_ID_KEY, userId);
   requestContext.set(MASTRA_THREAD_ID_KEY, "thread");
   return requestContext;
 }
@@ -107,7 +110,11 @@ function serveModel(host: string, rejected: ReadonlySet<string>) {
   return calls;
 }
 
-async function assistant(durable: boolean, onRead: () => void) {
+async function assistant(
+  durable: boolean,
+  onRead: (client: WorkspaceClient) => void,
+  storage = new InMemoryStore(),
+) {
   const built = await buildAgents({
     config: {
       agentMaxStepsCheck: false,
@@ -124,10 +131,16 @@ async function assistant(durable: boolean, onRead: () => void) {
               id: "read",
               description: "Read a record.",
               inputSchema: z.object({}),
-              execute: async () => {
-                onRead();
-                return "record";
-              },
+              resumeSchema: ReauthResumeDataSchema,
+              execute: (_, context) =>
+                withCaller(
+                  context,
+                  { tool: "read", policy: "obo-required", budgetMs: 120_000 },
+                  ({ client }) => {
+                    onRead(client);
+                    return "record";
+                  },
+                ),
             }),
           }),
         },
@@ -138,10 +151,10 @@ async function assistant(durable: boolean, onRead: () => void) {
   });
   const mastra = new Mastra({
     agents: built.agents,
-    storage: new InMemoryStore(),
+    storage,
     logger: false,
   });
-  return mastra.getAgent("assistant");
+  return { mastra, agent: mastra.getAgent("assistant") };
 }
 
 type Chunk = { type: string; payload?: Record<string, unknown> };
@@ -156,6 +169,55 @@ const text = (chunks: Chunk[]) =>
     .map(({ payload }) => payload?.text)
     .join("");
 
+/**
+ * Drop what a process restart drops: the instance and its entries in Mastra's
+ * process-wide run registry. Snapshots go through JSON, as a database keeps them.
+ */
+async function restart(mastra: Mastra, storage: InMemoryStore) {
+  await mastra.shutdown();
+  await closeModelCatalogs();
+  const workflows = (await storage.getStore("workflows"))!;
+  const { runs } = await workflows.listWorkflowRuns();
+  assert.ok(runs.length > 0);
+  for (const { workflowName, runId, resourceId, snapshot } of runs) {
+    deleteRunRegistryEntry(runId, mastra);
+    await workflows.persistWorkflowSnapshot({
+      workflowName,
+      runId,
+      ...(resourceId ? { resourceId } : {}),
+      snapshot: JSON.parse(JSON.stringify(snapshot)),
+    });
+  }
+}
+
+/** Continue a paused call the way the chat client does. */
+async function continueThroughChat(
+  mastra: Mastra,
+  requestContext: RequestContext,
+  runId: string,
+  toolCallId: string,
+): Promise<Response> {
+  const route = agentChatRoutes()[0]!;
+  assert.ok("handler" in route);
+  return (await route.handler(
+    {
+      get: (key: string) => (key === "mastra" ? mastra : requestContext),
+      req: {
+        raw: new Request("https://localhost/chat/assistant"),
+        param: () => "assistant",
+        query: () => undefined,
+        json: async () => ({
+          runId,
+          toolCallId,
+          messages: [],
+          resumeData: { reauthorized: true },
+        }),
+      },
+    } as never,
+    async () => {},
+  )) as Response;
+}
+
 describe("model steps without a usable user credential", () => {
   for (const durable of [false, true]) {
     const kind = durable ? "durable" : "plain";
@@ -166,7 +228,7 @@ describe("model steps without a usable user credential", () => {
         const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
         const rejected = new Set<string>();
         const calls = serveModel(host, rejected);
-        const agent = await assistant(durable, () => {
+        const { agent } = await assistant(durable, () => {
           // The credential fails after the first model step has succeeded.
           if (trigger === "expiring") setSystemTime(new Date(NOW + 590_000));
           else rejected.add("Bearer first");
@@ -214,12 +276,71 @@ describe("model steps without a usable user credential", () => {
       });
     }
 
+    for (const paused of ["model step", "tool"] as const) {
+      it(`continues a ${kind} run paused before a ${paused} after the app restarts`, async () => {
+        setSystemTime(new Date(NOW));
+        const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
+        const calls = serveModel(host, new Set());
+        const storage = new InMemoryStore();
+        const reads: WorkspaceClient[] = [];
+        const before = await assistant(
+          durable,
+          (client) => {
+            reads.push(client);
+            // The credential runs out before the step that follows this tool.
+            setSystemTime(new Date(NOW + 610_000));
+          },
+          storage,
+        );
+        // 90 seconds is enough for a model step but not for the tool's budget.
+        const first = signedIn(host, "first", paused === "tool" ? 90_000 : 600_000);
+        const run = await before.agent.stream("Read", {
+          requestContext: first,
+          closeOnSuspend: true,
+        });
+        await read(run);
+        await restart(before.mastra, storage);
+
+        const { mastra, agent } = await assistant(durable, (client) => reads.push(client), storage);
+        assert.notEqual(agent, before.agent);
+        assert.equal(isDurableAgent(agent), durable);
+        const { runs } = await agent.listSuspendedRuns({ resourceId: "alice", threadId: "thread" });
+        const pending = runs.find((entry) => entry.runId === run.runId)!.toolCalls[0]!;
+        assert.equal(pending.toolName, paused === "tool" ? "read" : CREDENTIAL_PAUSE_TOOL_ID);
+        assert.deepEqual(pending.suspendPayload, {
+          reason: "reauth-required",
+          trigger: "expiring",
+        });
+        const resume = (requestContext: RequestContext) =>
+          continueThroughChat(mastra, requestContext, run.runId, pending.toolCallId!);
+        const stranger = await resume(signedIn(host, "other", 3_600_000, "bob"));
+        assert.equal(stranger.status, 404);
+        assert.equal(calls.length, 1);
+        const second = signedIn(host, "second", 3_600_000);
+        const response = await resume(second);
+        assert.equal(response.status, 200);
+        const body = await response.text();
+        assert.doesNotMatch(body, /"type":"(?:error|tool-output-error)"/);
+        assert.match(body, /Done\./);
+        // The tool ran once, with the credential of the request that let it run.
+        const reader = (paused === "tool" ? second : first).get(MASTRA_USER_KEY) as CallerUser;
+        assert.equal(reads.length, 1);
+        assert.equal(reads[0], reader.executionContext.client);
+        assert.deepEqual(
+          calls.map(({ token }) => token),
+          ["Bearer first", "Bearer second"],
+        );
+        assert.match(calls[1]!.messages, /record/);
+        await mastra.shutdown();
+      });
+    }
+
     it(`fails a ${kind} run instead of pausing again when the new credential is rejected`, async () => {
       setSystemTime(new Date(NOW));
       const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
       const rejected = new Set(["Bearer first", "Bearer second"]);
       const calls = serveModel(host, rejected);
-      const agent = await assistant(durable, () => {});
+      const { agent } = await assistant(durable, () => {});
       const run = await agent.stream("Read", {
         requestContext: signedIn(host, "first", 600_000),
         closeOnSuspend: true,
