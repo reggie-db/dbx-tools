@@ -3,13 +3,10 @@
  *
  * {@link filesystems} wraps any portable `@dbx-tools/shared-fs` {@link FileSystem}
  * (local disk, Databricks, memory, …) as a Mastra {@link MastraFilesystem}.
- * {@link scratchFilesystem} always returns a fresh {@link localFS.tmpFS} mount
- * (random id root) when Mastra needs a filesystem and no other mount resolved.
  *
  * @module
  */
 
-import { scratchFS } from "@dbx-tools/fs";
 import { FileSystemError, basename, dirname, normalize } from "@dbx-tools/shared-fs";
 import type {
   FileEntry as SharedFileEntry,
@@ -511,11 +508,6 @@ export class MountedCompositeFilesystem extends CompositeFilesystem {
       skillContent: selected.skillContent,
     };
   }
-}
-
-/** Fresh writable local temp mount on a root unique to this call. */
-export function scratchFilesystem(): MastraFileSystemAdapter {
-  return filesystems(scratchFS("mastra"));
 }
 
 /** Map a shared-fs error code onto the matching Mastra filesystem error. */

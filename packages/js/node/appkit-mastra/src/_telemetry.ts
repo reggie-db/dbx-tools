@@ -348,11 +348,6 @@ function valueUsesGenie(value: unknown, depth = 0): boolean {
   return ["data", "event", "payload"].some((key) => valueUsesGenie(value[key], depth + 1));
 }
 
-/** Return the assistant text from one AI SDK data-stream line, or an empty string. */
-function assistantTextFromSseLine(line: string): string {
-  return assistantTextFromSseFrame(sseFrame(line));
-}
-
 function assistantTextFromSseFrame(frame: unknown): string {
   if (!isRecord(frame) || frame.type !== "text-delta") return "";
   const text =
@@ -362,23 +357,6 @@ function assistantTextFromSseFrame(frame: unknown): string {
         ? frame.payload.text
         : undefined;
   return typeof text === "string" ? text : "";
-}
-
-/**
- * Concatenate the assistant's answer out of an AI SDK SSE transcript.
- *
- * The agent streams its reply as `text-delta` frames
- * (`data: {"type":"text-delta","payload":{"text":"..."}}`), so the full
- * answer only ever exists as deltas on the wire and has to be
- * reassembled here.
- */
-export function assistantTextFromSse(body: string): string {
-  const parts: string[] = [];
-  for (const line of body.split("\n")) {
-    const text = assistantTextFromSseLine(line);
-    if (text) parts.push(text);
-  }
-  return parts.join("").slice(0, TRACE_IO_LIMIT);
 }
 
 /** Read the final assistant text from a non-streaming Mastra response. */
@@ -542,7 +520,7 @@ export async function registerAppMlflowTraceInfoProcessor(): Promise<boolean> {
 }
 
 /** Incrementally assemble UTF-8 SSE text while retaining a bounded JSON fallback. */
-class AssistantResponseCollector {
+export class AssistantResponseCollector {
   private readonly decoder = new StringDecoder("utf8");
   private answer = "";
   private body = "";

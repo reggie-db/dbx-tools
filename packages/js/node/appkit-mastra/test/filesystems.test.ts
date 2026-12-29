@@ -6,7 +6,7 @@ import { context, trace } from "@opentelemetry/api";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 
-import { filesystems, MountedCompositeFilesystem, scratchFilesystem } from "../src/filesystems.ts";
+import { filesystems, MountedCompositeFilesystem } from "../src/filesystems.ts";
 
 describe("filesystems()", () => {
   const exporter = new InMemorySpanExporter();
@@ -140,18 +140,6 @@ describe("filesystems()", () => {
     const copy = spans.find(({ name }) => name === "mastra.filesystem.copyFile");
     assert.equal(copy?.attributes["appkit.mastra.filesystem.source_path"], "/notes/hello.txt");
     assert.equal(copy?.attributes["appkit.mastra.filesystem.destination_path"], "/notes/copy.txt");
-  });
-
-  it("scratchFilesystem is a fresh writable tmpFS mount", async () => {
-    const a = scratchFilesystem();
-    const b = scratchFilesystem();
-    assert.notEqual(a.basePath, b.basePath);
-    assert.match(a.basePath, /mastra-/);
-
-    await a._init();
-    await a.writeFile("/note.txt", "hi");
-    assert.equal(await a.readFile("/note.txt", { encoding: "utf8" }), "hi");
-    await a._destroy();
   });
 
   it("treats the virtual-root gitignore probe as absent", async () => {

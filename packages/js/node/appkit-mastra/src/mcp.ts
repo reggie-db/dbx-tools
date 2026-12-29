@@ -9,7 +9,7 @@ import type {
   SerializableMCPToolDefinition,
 } from "@mastra/mcp";
 
-import { hasApprovalGate } from "./_approval-gate.ts";
+import { hasApprovalGate, toolId } from "./_tools.ts";
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpConfig } from "./config.ts";
 
@@ -155,14 +155,6 @@ function isReadOnly(tool: unknown): boolean {
       }
     ).mcp?.annotations?.readOnlyHint === true
   );
-}
-
-function toolId(tool: unknown, fallback: string): string {
-  if (tool && typeof tool === "object") {
-    const id = (tool as { id?: unknown }).id;
-    if (typeof id === "string" && id.length > 0) return id;
-  }
-  return fallback;
 }
 
 function isRegisterableTool(tool: unknown): tool is RegisteredMastraTools[string] {

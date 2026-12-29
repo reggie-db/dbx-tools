@@ -39,8 +39,6 @@ import {
   withCaller,
 } from "@dbx-tools/appkit";
 import {
-  CODE_MODE_INSTRUCTION_CHARACTER_BUDGET,
-  CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET,
   CodeModeTransportError,
   createBudgetedCodeMode,
   resolveCodeModeTransport,
@@ -84,7 +82,7 @@ import {
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 import type { z } from "zod";
 
-import { hasApprovalGate } from "./_approval-gate.ts";
+import { hasApprovalGate, toolId } from "./_tools.ts";
 import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
 import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
 import { stepBudgetOptions } from "./_step-budget.ts";
@@ -577,9 +575,6 @@ export const CODE_MODE_ROUTING_INSTRUCTIONS = [
   "Tools with declarations too large for the Code Mode instruction budget are intentionally direct-only. Load their exact names and call them directly instead of looking for external_* stubs.",
 ].join("\n");
 
-/** Code Mode instruction budgets are owned by `@dbx-tools/mastra-code-mode`. */
-export { CODE_MODE_INSTRUCTION_CHARACTER_BUDGET, CODE_MODE_TOOL_INSTRUCTION_CHARACTER_BUDGET };
-
 /**
  * Style guardrails appended to every agent's `instructions` to curb
  * common LLM-isms (em dashes, emojis, sycophantic openers, excessive
@@ -627,17 +622,7 @@ function appendDefaultInstructions(
   const workflow = mcpSkills
     ? `${DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS}\n\n${MCP_SKILL_ROUTING_INSTRUCTIONS}`
     : DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS;
-  const suffix = style ? `${workflow}\n\n${style}` : workflow;
-  if (typeof instructions === "string") {
-    return `${instructions.trimEnd()}\n\n${suffix}`;
-  }
-  if (Array.isArray(instructions)) {
-    if (instructions.every((instruction) => typeof instruction === "string")) {
-      return [...instructions, suffix] as AgentInstructions;
-    }
-    return [...instructions, { role: "system", content: suffix }] as AgentInstructions;
-  }
-  return [instructions, { role: "system", content: suffix }] as AgentInstructions;
+  return appendInstructionBlock(instructions, style ? `${workflow}\n\n${style}` : workflow);
 }
 
 /**
@@ -1209,15 +1194,8 @@ export function approvalGatedToolIds(tools: MastraTools): string[] {
   return [
     ...sequence(Object.entries(tools))
       .filter(([, tool]) => hasApprovalGate(tool))
-      .map(([key, tool]) => resolveToolId(tool, key)),
+      .map(([key, tool]) => toolId(tool, key)),
   ];
-}
-
-function resolveToolId(tool: unknown, fallbackKey: string): string {
-  if (tool && typeof tool === "object" && typeof (tool as { id?: string }).id === "string") {
-    return (tool as { id: string }).id;
-  }
-  return fallbackKey;
 }
 
 /**

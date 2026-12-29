@@ -4,7 +4,7 @@ import { USER_TRACE_ATTRIBUTE } from "@dbx-tools/appkit";
 
 import {
   assistantTextFromJson,
-  assistantTextFromSse,
+  AssistantResponseCollector,
   CHAT_GENIE_USED_ATTR,
   CHAT_IDENTITY_ATTR,
   CHAT_MESSAGES_ATTR,
@@ -25,7 +25,17 @@ import {
   MLFLOW_SP_AUTH_TAG_ATTR,
 } from "../src/trace-attributes.ts";
 
-describe("assistantTextFromSse", () => {
+/** Collect a response written in small chunks, as the transport delivers it. */
+function collect(body: string): string {
+  const collector = new AssistantResponseCollector();
+  const bytes = Buffer.from(body);
+  for (let start = 0; start < bytes.length; start += 7) {
+    collector.write(bytes.subarray(start, start + 7));
+  }
+  return collector.finish();
+}
+
+describe("AssistantResponseCollector", () => {
   it("reassembles text-delta frames and ignores keepalives", () => {
     const body = [
       ": keepalive",
@@ -35,7 +45,7 @@ describe("assistantTextFromSse", () => {
       "data: not-json",
       "",
     ].join("\n");
-    assert.equal(assistantTextFromSse(body), "Hello world");
+    assert.equal(collect(body), "Hello world");
   });
 
   it("reads official AI SDK text-delta frames", () => {
@@ -45,17 +55,17 @@ describe("assistantTextFromSse", () => {
       "data: [DONE]",
       "",
     ].join("\n");
-    assert.equal(assistantTextFromSse(body), "Hello world");
+    assert.equal(collect(body), "Hello world");
   });
 
   it("returns empty string when no text-delta frames are present", () => {
-    assert.equal(assistantTextFromSse('data: {"type":"finish"}\n'), "");
+    assert.equal(collect('data: {"type":"finish"}\n'), "");
   });
 
   it("caps the assembled answer at the trace payload limit", () => {
     const answer = "x".repeat(TRACE_IO_LIMIT + 100);
     assert.equal(
-      assistantTextFromSse(`data: ${JSON.stringify({ type: "text-delta", delta: answer })}\n`),
+      collect(`data: ${JSON.stringify({ type: "text-delta", delta: answer })}\n`),
       "x".repeat(TRACE_IO_LIMIT),
     );
   });

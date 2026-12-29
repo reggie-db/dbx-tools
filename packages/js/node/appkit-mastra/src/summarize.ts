@@ -18,15 +18,11 @@ import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import type { RequestContext } from "@mastra/core/request-context";
 import { createTool } from "@mastra/core/tools";
-import { type LanguageModelMiddleware, wrapLanguageModel } from "ai";
 import { z } from "zod";
 
 import type { MastraPluginConfig } from "./config.ts";
 import { buildModel, withModelCaller } from "./model.ts";
 import { TYPOGRAPHY_RULE } from "./style.ts";
-
-const TITLE_INPUT_CHAR_LIMIT = 4_000;
-const TITLE_OUTPUT_TOKEN_LIMIT = 32;
 
 /** System prompt for the summarizer agent (and the `summarize` tool). */
 const SUMMARIZER_INSTRUCTIONS = [
@@ -40,19 +36,6 @@ const SUMMARIZER_INSTRUCTIONS = [
 ].join("\n");
 
 /**
- * Instructions Mastra's `generateTitle` hands the agent model to name a
- * conversation thread from its opening turn. Kept terse so the model returns
- * a bare title with no decoration.
- */
-export const TITLE_INSTRUCTIONS = [
-  "Generate a short, specific title for this conversation, 3 to 6 words.",
-  "Capture the user's topic, not the assistant's response.",
-  "Plain text only: no surrounding quotes and no trailing punctuation.",
-  TYPOGRAPHY_RULE,
-  "Output only the title.",
-].join(" ");
-
-/**
  * Resolve the small-tier model for summarization.
  *
  * Returned as a `requestContext`-taking function (a Mastra
@@ -63,42 +46,6 @@ export function summaryModel(
   config: MastraPluginConfig,
 ): (args: { requestContext: RequestContext }) => Promise<MastraModelConfig> {
   return ({ requestContext }) => buildModel(config, requestContext, { optimizeFor: "speed" });
-}
-
-const titleModelLimits: LanguageModelMiddleware = {
-  async transformParams({ params }) {
-    let remaining = TITLE_INPUT_CHAR_LIMIT;
-    const prompt = params.prompt.map((message) => {
-      if (message.role !== "user") return message;
-      return {
-        ...message,
-        content: message.content.map((part) => {
-          if (part.type !== "text") return part;
-          const text = remaining > 0 ? part.text.slice(0, remaining) : "";
-          remaining -= text.length;
-          return { ...part, text };
-        }),
-      };
-    });
-    return {
-      ...params,
-      prompt,
-      maxOutputTokens: TITLE_OUTPUT_TOKEN_LIMIT,
-    };
-  },
-};
-
-/** Resolve a bounded, tool-free ChatFast model for automatic thread titles. */
-export function titleModel(
-  config: MastraPluginConfig,
-): (args: { requestContext: RequestContext }) => Promise<MastraModelConfig> {
-  return async ({ requestContext }) =>
-    wrapLanguageModel({
-      model: await buildModel(config, requestContext, {
-        optimizeFor: "speed",
-      }),
-      middleware: titleModelLimits,
-    });
 }
 
 /**

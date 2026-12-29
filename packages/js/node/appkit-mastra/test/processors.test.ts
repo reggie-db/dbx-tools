@@ -17,6 +17,7 @@ import {
   buildResponsesProviderOptionsProcessor,
   sanitizeResponsesReasoningReplay,
   stripForeignResponsesState,
+  stripStaleChartsProcessor,
 } from "../src/processors.ts";
 import { MASTRA_AI_DECIDE_REASONING_EFFORT_KEY } from "../src/serving.ts";
 
@@ -578,5 +579,22 @@ describe("Responses model history compatibility", () => {
       }),
       undefined,
     );
+  });
+});
+
+describe("stale chart ids", () => {
+  it("drops nested ids from replayed results and leaves other results untouched", () => {
+    const untouched = { rows: [{ store: 7, total: undefined }] };
+    const parts = [
+      { chartId: "old", datasets: [{ chartId: "nested", title: "Sales" }] },
+      untouched,
+    ].map((result) => ({ type: "tool-invocation", toolInvocation: { result } }));
+
+    stripStaleChartsProcessor.processInput!({
+      messages: [{ role: "assistant", content: { parts } }],
+    } as never);
+
+    assert.deepEqual(parts[0]!.toolInvocation.result, { datasets: [{ title: "Sales" }] });
+    assert.equal(parts[1]!.toolInvocation.result, untouched);
   });
 });

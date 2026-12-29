@@ -220,18 +220,12 @@ interface ConversationState {
 const conversationContextKey = (spaceId: string): string =>
   `mastra__genie_conversation__${spaceId}`;
 
-/**
- * Read or initialize the per-space conversation state. The string branch
- * preserves compatibility with a context populated by an older package copy.
- */
+/** Read or initialize the per-space conversation state. */
 function conversationState(requestContext: RequestContext, spaceId: string): ConversationState {
   const key = conversationContextKey(spaceId);
-  const current = requestContext.get(key) as ConversationState | string | undefined;
-  if (current && typeof current === "object") return current;
-  const state: ConversationState = {
-    ...(typeof current === "string" ? { conversationId: current } : {}),
-    reusableConversationInFlight: false,
-  };
+  const current = requestContext.get(key) as ConversationState | undefined;
+  if (current) return current;
+  const state: ConversationState = { reusableConversationInFlight: false };
   requestContext.set(key, state);
   return state;
 }
@@ -1214,16 +1208,6 @@ const _suggestionCache = createCache({
   ttl: SUGGESTION_CACHE_TTL_MS,
 });
 
-/** Read a space's cached questions, or `undefined` on miss / expiry. */
-function readSuggestionCache(spaceId: string): Promise<string[] | undefined> {
-  return _suggestionCache.get<string[]>(spaceId);
-}
-
-/** Cache a space's parsed questions for {@link SUGGESTION_CACHE_TTL_MS}. */
-async function writeSuggestionCache(spaceId: string, questions: string[]): Promise<void> {
-  await _suggestionCache.set(spaceId, questions);
-}
-
 /**
  * Collect the curated starter questions across every resolved Genie
  * space, deduped and capped. Each space's `sample_questions` are
@@ -1248,7 +1232,7 @@ export async function collectSpaceSuggestions(opts: {
   const seen = new Set<string>();
 
   for (const { spaceId } of Object.values(opts.spaces)) {
-    let questions = await readSuggestionCache(spaceId);
+    let questions = await _suggestionCache.get<string[]>(spaceId);
     if (!questions) {
       try {
         const space = await getGenieSpace(spaceId, {
@@ -1256,7 +1240,7 @@ export async function collectSpaceSuggestions(opts: {
           ...(opts.signal ? { context: opts.signal } : {}),
         });
         questions = genieSampleQuestions(space);
-        await writeSuggestionCache(spaceId, questions);
+        await _suggestionCache.set(spaceId, questions);
       } catch (err) {
         if (opts.signal?.aborted) return merged;
         logger.warn("suggestions:fetch-error", {

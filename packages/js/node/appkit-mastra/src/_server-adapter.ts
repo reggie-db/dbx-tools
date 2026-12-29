@@ -118,11 +118,7 @@ export class MastraServer extends ExpressMastraServer {
         resourceId: requestContext.get(MASTRA_RESOURCE_ID_KEY),
         userName: requestContext.get(MASTRA_USER_NAME_KEY),
         userEmail: requestContext.get(MASTRA_USER_EMAIL_KEY),
-        modelOverride: requestContext.get(
-          // imported below; logged so a misrouted request shows
-          // up alongside its model selection in `LOG_LEVEL=debug`.
-          "mastra__model_override",
-        ),
+        modelOverride: requestContext.get(MASTRA_MODEL_OVERRIDE_KEY),
       });
       next();
     });

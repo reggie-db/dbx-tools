@@ -11,6 +11,12 @@ import { buildGenieTools, GENIE_INSTRUCTIONS } from "../src/genie.ts";
 const SPACE_ID = "space-1";
 const CONTEXT_KEY = `mastra__genie_conversation__${SPACE_ID}`;
 
+/** An idle reusable conversation, as an earlier call in the same request leaves it. */
+const conversation = (conversationId: string) => ({
+  conversationId,
+  reusableConversationInFlight: false,
+});
+
 function completedMessage(
   conversationId: string,
   messageId: string,
@@ -104,7 +110,7 @@ describe("Genie Mastra tools", () => {
       id: "user-1",
       executionContext: { client, isUserContext: true },
     });
-    requestContext.set(CONTEXT_KEY, "reusable-conversation");
+    requestContext.set(CONTEXT_KEY, conversation("reusable-conversation"));
 
     const askGenie = buildGenieTools({
       spaces: { default: SPACE_ID },
@@ -219,7 +225,7 @@ describe("Genie Mastra tools", () => {
       it(`reads an accepted question after Continue instead of asking again${seeded ? " in a reused conversation" : ""}`, async () => {
         const { requests, first, second } = genie();
         const context = userContext(first);
-        if (seeded) context.set(CONTEXT_KEY, "conversation-1");
+        if (seeded) context.set(CONTEXT_KEY, conversation("conversation-1"));
         const paused = await ask(context);
         const accepted = { conversationId: "conversation-1", messageId: "message-1" };
         assert.deepEqual(paused, {
@@ -243,7 +249,7 @@ describe("Genie Mastra tools", () => {
     it("asks once after Continue when Genie never accepted the question", async () => {
       const { requests, first, second } = genie({ rejectQuestion: true });
       const context = userContext(first);
-      context.set(CONTEXT_KEY, "conversation-1");
+      context.set(CONTEXT_KEY, conversation("conversation-1"));
       const paused = await ask(context);
       assert.deepEqual(paused.suspensions, [{ reason: "reauth-required", trigger: "rejected" }]);
       const continued = await ask(userContext(second), {

@@ -772,15 +772,6 @@ async function resolveSkillFolderFilesystem(
   return resolved ? { ...resolved, root, writable } : undefined;
 }
 
-async function resolveCacheConfig(
-  value: DatabricksWorkspaceCache | undefined,
-  context: DatabricksWorkspaceContext,
-): Promise<
-  boolean | DatabricksWorkspaceCacheFilter | readonly DatabricksWorkspaceCacheFilter[] | undefined
-> {
-  return typeof value === "function" ? value(context) : value;
-}
-
 function requestContextValues(requestContext: RequestContext | undefined): Record<string, unknown> {
   return requestContext?.toJSON() ?? {};
 }
@@ -837,7 +828,7 @@ async function resolveFileCacheOptions(
   skillPaths: readonly string[],
 ): Promise<FileSystemCacheOptions | undefined> {
   const requestContext = requestContextValues(context.requestContext);
-  const resolved = await resolveCacheConfig(configured, context);
+  const resolved = typeof configured === "function" ? await configured(context) : configured;
   if (resolved === false) return undefined;
   const roots = skillPaths.map((path) => mountedSkillPath(root, path));
   if (resolved === undefined || resolved === true) {

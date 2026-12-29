@@ -58,6 +58,7 @@ import { z } from "zod";
 import type { AnyMastraAgentDefinition, MastraTools } from "./agents.ts";
 import type { GenieSpacesConfig } from "./genie.ts";
 import type { LocalSkillMount, RemoteSkillsOption } from "./remote-skills.ts";
+import { MASTRA_MODEL_OVERRIDE_KEY } from "./serving.ts";
 
 /** Opt-in availability policy for request-scoped Genie One API tools. */
 export const GenieOneModeSchema = z
@@ -167,9 +168,7 @@ export const TRACE_REQUEST_CONTEXT_KEYS: readonly string[] = [
   MASTRA_USER_NAME_KEY,
   MASTRA_USER_EMAIL_KEY,
   MASTRA_AUTH_MODE_KEY,
-  // Model override key is owned by `serving.ts`; spelled inline here
-  // so this module stays leaf-level (no cycles with `serving.ts`).
-  "mastra__model_override",
+  MASTRA_MODEL_OVERRIDE_KEY,
 ];
 
 /**
@@ -556,22 +555,6 @@ export interface MastraPluginConfig extends BasePluginConfig {
    */
   genieVisualization?: GenieVisualizationMode;
   /**
-   * TTL for the in-memory Genie space metadata cache, in
-   * milliseconds. Defaults to 5 minutes. The Genie agent calls
-   * `client.genie.getSpace(...)` on every cold-start to get the
-   * title / description / warehouse id; cached responses skip the
-   * round-trip and concurrent callers coalesce on a single
-   * in-flight fetch. Drop to a smaller value when analysts are
-   * actively editing space metadata and you want changes visible
-   * within seconds; raise it to amortise the round-trip when
-   * space metadata is effectively frozen.
-   *
-   * Backed by AppKit's `CacheManager`, so the cache participates
-   * in telemetry spans (`cache.getOrExecute`) and benefits from
-   * Lakebase persistence when the `lakebase` plugin is wired up.
-   */
-  genieSpaceCacheTtlMs?: number;
-  /**
    * Initial model-step budget each agent gets per turn. A step is one
    * model call plus all tools it calls; parallel tool calls do not
    * each consume a separate step. A final-text model call also counts.
@@ -911,10 +894,6 @@ export const MastraPluginOptionsSchema = z
     genieVisualization: GenieVisualizationModeSchema.optional().describe(
       "Direct Genie chart renderer. Defaults to appkit; image displays Genie's original PNG with the backing query in the Table tab, using the same Agent Mode conversation and OBO identity.",
     ),
-    genieSpaceCacheTtlMs: z
-      .number()
-      .optional()
-      .describe("TTL in ms for the Genie space metadata cache. Defaults to 5 minutes."),
     agentMaxSteps: z
       .number()
       .optional()

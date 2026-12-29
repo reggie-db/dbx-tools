@@ -15,6 +15,7 @@ import {
   ToolRegistryPlugin,
   type FilesCacheExports,
 } from "@dbx-tools/appkit";
+import { CODE_MODE_INSTRUCTION_CHARACTER_BUDGET } from "@dbx-tools/mastra-code-mode";
 import { logger } from "@dbx-tools/shared-core";
 import {
   cache as cacheFileSystem,
@@ -52,11 +53,7 @@ import {
   type DatabricksWorkspacePathOptions,
 } from "../src/_workspaces.ts";
 import { CREDENTIAL_PAUSE_TOOL_ID } from "../src/_credential-pause.ts";
-import {
-  backgroundTurnsAvailable,
-  buildAgents,
-  CODE_MODE_INSTRUCTION_CHARACTER_BUDGET,
-} from "../src/agents.ts";
+import { backgroundTurnsAvailable, buildAgents } from "../src/agents.ts";
 import { DATABRICKS_OAUTH_SCOPES_KEY, MASTRA_USER_EMAIL_KEY } from "../src/config.ts";
 import { filesystems } from "../src/filesystems.ts";
 import { MontySandbox } from "../src/monty-sandbox.ts";
