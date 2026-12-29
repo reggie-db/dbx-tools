@@ -174,6 +174,22 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     packageFiles: ["skills", "scripts"],
   },
   {
+    identifier: "genie-code",
+    tag: "node",
+    description: "Managed Genie Code installation, profile configuration and gateway supervision",
+    workspaceDeps: [
+      "appkit",
+      "appkit-model-gateway",
+      "auth",
+      "core",
+      "shared-core",
+      "shared-model",
+      "shared-model-gateway",
+    ],
+    devWorkspaceDeps: ["shared-auth"],
+    catalogDeps: ["concurrently", "get-port", "smol-toml", "zod"],
+  },
+  {
     identifier: "genie",
     tag: "node",
     description: "Server-side Databricks Genie chat drivers",

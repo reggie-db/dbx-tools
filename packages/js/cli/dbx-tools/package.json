@@ -43,20 +43,17 @@
     "@dbx-tools/databricks": "workspace:*",
     "@dbx-tools/dev": "workspace:*",
     "@dbx-tools/email": "workspace:*",
+    "@dbx-tools/genie-code": "workspace:*",
     "@dbx-tools/lakebase": "workspace:*",
     "@dbx-tools/opencode": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-graphiti": "workspace:*",
-    "@dbx-tools/shared-model": "workspace:*",
     "@dbx-tools/shared-model-gateway": "workspace:*",
     "@dbx-tools/tunnel": "workspace:*",
     "@types/bun": "1.4.5",
     "@types/node": "catalog:",
     "@types/semver": "catalog:",
-    "concurrently": "catalog:",
-    "get-port": "catalog:",
-    "smol-toml": "catalog:",
     "typescript": "^5.9.3"
   },
   "peerDependencies": {
@@ -72,15 +69,13 @@
     "@dbx-tools/databricks": "workspace:*",
     "@dbx-tools/dev": "workspace:*",
     "@dbx-tools/email": "workspace:*",
+    "@dbx-tools/genie-code": "workspace:*",
     "@dbx-tools/lakebase": "workspace:*",
     "@dbx-tools/opencode": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/shared-graphiti": "workspace:*",
     "@dbx-tools/shared-model-gateway": "workspace:*",
-    "@dbx-tools/tunnel": "workspace:*",
-    "concurrently": "catalog:",
-    "get-port": "catalog:",
-    "smol-toml": "catalog:"
+    "@dbx-tools/tunnel": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@clack/prompts": {
@@ -119,6 +114,9 @@
     "@dbx-tools/email": {
       "optional": true
     },
+    "@dbx-tools/genie-code": {
+      "optional": true
+    },
     "@dbx-tools/lakebase": {
       "optional": true
     },
@@ -135,15 +133,6 @@
       "optional": true
     },
     "@dbx-tools/tunnel": {
-      "optional": true
-    },
-    "concurrently": {
-      "optional": true
-    },
-    "get-port": {
-      "optional": true
-    },
-    "smol-toml": {
       "optional": true
     }
   },

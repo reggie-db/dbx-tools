@@ -10,7 +10,6 @@ import { delimiter, dirname } from "node:path";
 import { createWorkspaceClient } from "@dbx-tools/appkit";
 import { DatabricksModelRegistry, codexModelSlug } from "@dbx-tools/appkit-model-gateway";
 import * as auth from "@dbx-tools/auth";
-import { resolveServicePackageBin } from "@dbx-tools/cli-service";
 import { configUtils, type BinContext } from "@dbx-tools/core";
 import { formatListenAddress, listenClientUrl, log } from "@dbx-tools/shared-core";
 import type { ResolveModelInput } from "@dbx-tools/shared-model";
@@ -34,7 +33,6 @@ export interface GenieCodeRuntimeDependencies {
   createAuthClient: typeof auth.client.createAuthClient;
   install: typeof installGenieCode;
   port(options: { host: string; port?: number }): Promise<number>;
-  resolveBin(packageReference: string, binName: string): string;
   resolveCodexModel(
     model: string | undefined,
     profile: string,
@@ -49,7 +47,6 @@ const DEFAULT_DEPENDENCIES: GenieCodeRuntimeDependencies = {
   createAuthClient: auth.client.createAuthClient,
   install: installGenieCode,
   port: ({ host, port }) => getPort({ host, ...(port ? { port } : {}) }),
-  resolveBin: resolveServicePackageBin,
   resolveCodexModel,
   supervise: concurrently,
   token: () => randomBytes(32).toString("base64url"),
@@ -170,63 +167,64 @@ function childPath(...paths: string[]): string {
 }
 
 /** Run Genie Code and the model gateway until either process exits. */
-export async function runGenieCode(input: RunGenieCodeOptions = {}): Promise<void> {
+export async function runGenieCode(
+  input: RunGenieCodeOptions,
+  { gatewayBin, runnerBin }: { gatewayBin: string; runnerBin: string },
+): Promise<void> {
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...input.dependencies };
   const prepared = await prepareGenieCodeRuntime({
     ...input,
     dependencies,
   });
-  const gatewayBin = dependencies.resolveBin(import.meta.url, "dbx-model-gateway");
-  const runnerBin = dependencies.resolveBin(import.meta.url, "dbx-genie");
-  const path = childPath(gatewayBin, runnerBin);
-  const runnerOptions: GenieCodeRunnerOptions = {
-    executable: prepared.installation.path,
-    arguments: ["-p", prepared.home.overlayName, ...(input.genieArgs ?? [])],
-    home: prepared.home.home,
-    gatewayHealthUrl: prepared.gatewayHealthUrl,
-    bearerToken: prepared.bearerToken,
-  };
-  const { result } = dependencies.supervise(
-    [
-      {
-        command: shellExecutable(gatewayBin),
-        name: "gateway",
-        env: {
-          ...process.env,
-          PATH: path,
-          LISTEN: prepared.gatewayListen,
-          DATABRICKS_CONFIG_PROFILE: prepared.profile,
-          DBX_TOOLS_MODEL_GATEWAY_ALLOW_LOOPBACK: "false",
-          DBX_TOOLS_MODEL_GATEWAY_BEARER_TOKEN: prepared.bearerToken,
-        },
-      },
-      {
-        command: shellExecutable(runnerBin),
-        name: "genie",
-        env: {
-          ...process.env,
-          PATH: path,
-          DATABRICKS_CONFIG_PROFILE: prepared.profile,
-          [configUtils.name(RUNNER_OPTIONS_KEY)]: JSON.stringify(runnerOptions),
-        },
-      },
-    ],
-    {
-      cwd: input.cwd ?? process.cwd(),
-      raw: true,
-      killOthersOn: ["failure", "success"],
-      killSignal: "SIGTERM",
-      killTimeout: 17_000,
-      successCondition: "command-genie",
-    },
-  );
-  logger.info("started Genie Code and model gateway", {
-    profile: prepared.profile,
-    model: prepared.model,
-    gateway: prepared.gatewayBaseUrl,
-    home: prepared.home.home,
-  });
   try {
+    const path = childPath(gatewayBin, runnerBin);
+    const runnerOptions: GenieCodeRunnerOptions = {
+      executable: prepared.installation.path,
+      arguments: ["-p", prepared.home.overlayName, ...(input.genieArgs ?? [])],
+      home: prepared.home.home,
+      gatewayHealthUrl: prepared.gatewayHealthUrl,
+      bearerToken: prepared.bearerToken,
+    };
+    const { result } = dependencies.supervise(
+      [
+        {
+          command: shellExecutable(gatewayBin),
+          name: "gateway",
+          env: {
+            ...process.env,
+            PATH: path,
+            LISTEN: prepared.gatewayListen,
+            DATABRICKS_CONFIG_PROFILE: prepared.profile,
+            DBX_TOOLS_MODEL_GATEWAY_ALLOW_LOOPBACK: "false",
+            DBX_TOOLS_MODEL_GATEWAY_BEARER_TOKEN: prepared.bearerToken,
+          },
+        },
+        {
+          command: shellExecutable(runnerBin),
+          name: "genie",
+          env: {
+            ...process.env,
+            PATH: path,
+            DATABRICKS_CONFIG_PROFILE: prepared.profile,
+            [configUtils.name(RUNNER_OPTIONS_KEY)]: JSON.stringify(runnerOptions),
+          },
+        },
+      ],
+      {
+        cwd: input.cwd ?? process.cwd(),
+        raw: true,
+        killOthersOn: ["failure", "success"],
+        killSignal: "SIGTERM",
+        killTimeout: 17_000,
+        successCondition: "command-genie",
+      },
+    );
+    logger.info("started Genie Code and model gateway", {
+      profile: prepared.profile,
+      model: prepared.model,
+      gateway: prepared.gatewayBaseUrl,
+      home: prepared.home.home,
+    });
     await result;
   } finally {
     await rm(prepared.home.overlayPath, { force: true });

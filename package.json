@@ -190,6 +190,7 @@
     "packages/js/node/email",
     "packages/js/node/fs",
     "packages/js/node/genie",
+    "packages/js/node/genie-code",
     "packages/js/node/lakebase",
     "packages/js/node/lakebox",
     "packages/js/node/mastra-code-mode",

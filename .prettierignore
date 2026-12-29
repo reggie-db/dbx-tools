@@ -290,6 +290,15 @@ packages/js/node/genie/LICENSE
 packages/js/node/genie/package.json
 packages/js/node/genie/test/tsconfig.json
 packages/js/node/genie/tsconfig.json
+packages/js/node/genie-code/.gitattributes
+packages/js/node/genie-code/.gitignore
+packages/js/node/genie-code/.projen/deps.json
+packages/js/node/genie-code/.projen/files.json
+packages/js/node/genie-code/.projen/tasks.json
+packages/js/node/genie-code/LICENSE
+packages/js/node/genie-code/package.json
+packages/js/node/genie-code/test/tsconfig.json
+packages/js/node/genie-code/tsconfig.json
 packages/js/node/lakebase/.gitattributes
 packages/js/node/lakebase/.gitignore
 packages/js/node/lakebase/.projen/deps.json
@@ -609,6 +618,7 @@ packages/js/node/dev/index*.ts
 packages/js/node/email/index*.ts
 packages/js/node/fs/index*.ts
 packages/js/node/genie/index*.ts
+packages/js/node/genie-code/index*.ts
 packages/js/node/lakebase/index*.ts
 packages/js/node/lakebox/index*.ts
 packages/js/node/mastra-code-mode/index*.ts

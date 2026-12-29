@@ -893,6 +893,27 @@
     },
     {
       "files": [
+        "packages/js/node/genie-code/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@dbx-tools/genie-code",
+                  "@dbx-tools/genie-code/**"
+                ],
+                "message": "Use relative imports within this package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/js/node/lakebase/**/*.{ts,tsx}"
       ],
       "rules": {

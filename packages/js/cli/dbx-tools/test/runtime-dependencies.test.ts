@@ -175,7 +175,7 @@ const COMMAND_ENTRIES: Readonly<Record<FeatureName, readonly string[]>> = {
   "lakebase-proxy": ["src/lakebase-proxy/cli.ts"],
   "auth-proxy": ["src/auth-proxy/cli.ts"],
   "model-gateway": ["src/model-gateway/cli.ts"],
-  genie: ["src/genie-code/cli.ts", "src/genie-code/runner.ts"],
+  genie: ["src/genie-code/cli.ts", "bin/dbx-genie.ts"],
   graphiti: ["src/graphiti/cli.ts"],
 };
 

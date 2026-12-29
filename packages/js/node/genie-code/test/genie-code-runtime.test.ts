@@ -5,12 +5,12 @@ import type { AuthClient, DatabricksAuthOptions } from "@dbx-tools/auth";
 import { configUtils, type BinContext } from "@dbx-tools/core";
 import { AuthType, TargetKind } from "@dbx-tools/shared-auth";
 
-import { RUNNER_OPTIONS_KEY } from "../src/genie-code/runner.ts";
+import { RUNNER_OPTIONS_KEY } from "../src/runner.ts";
 import {
   prepareGenieCodeRuntime,
   runGenieCode,
   type GenieCodeRuntimeDependencies,
-} from "../src/genie-code/runtime.ts";
+} from "../src/runtime.ts";
 
 function fakeAuth(profile: string | undefined): AuthClient {
   return {
@@ -145,30 +145,32 @@ describe("managed Genie Code runtime", () => {
       commands: Parameters<GenieCodeRuntimeDependencies["supervise"]>[0];
       options: Parameters<GenieCodeRuntimeDependencies["supervise"]>[1];
     }> = [];
-    await runGenieCode({
-      cwd: "/workspace/project",
-      genieArgs: ["--search", "hello"],
-      options: { profile: "PROFILE", model: "grok" },
-      dependencies: {
-        createAuthClient: async () => fakeAuth("PROFILE"),
-        install: async () => INSTALLATION,
-        port: async () => 4312,
-        resolveBin: (_reference, name) => `/package/bin/${name}`,
-        resolveCodexModel: async () => "databricks/system.ai.grok-4-7",
-        supervise(commands, options) {
-          supervised.push({ commands, options });
-          return { commands: [], result: Promise.resolve([]) };
+    await runGenieCode(
+      {
+        cwd: "/workspace/project",
+        genieArgs: ["--search", "hello"],
+        options: { profile: "PROFILE", model: "grok" },
+        dependencies: {
+          createAuthClient: async () => fakeAuth("PROFILE"),
+          install: async () => INSTALLATION,
+          port: async () => 4312,
+          resolveCodexModel: async () => "databricks/system.ai.grok-4-7",
+          supervise(commands, options) {
+            supervised.push({ commands, options });
+            return { commands: [], result: Promise.resolve([]) };
+          },
+          token: () => "sidecar-token",
+          writeConfig: async () => ({
+            name: "profile-grok-hash",
+            home: "/home/genie",
+            configPath: "/home/genie/config.toml",
+            overlayName: "dbx-run",
+            overlayPath: "/home/genie/dbx-run.config.toml",
+          }),
         },
-        token: () => "sidecar-token",
-        writeConfig: async () => ({
-          name: "profile-grok-hash",
-          home: "/home/genie",
-          configPath: "/home/genie/config.toml",
-          overlayName: "dbx-run",
-          overlayPath: "/home/genie/dbx-run.config.toml",
-        }),
       },
-    });
+      { gatewayBin: "/package/bin/dbx-model-gateway", runnerBin: "/package/bin/dbx-genie" },
+    );
 
     assert.equal(supervised.length, 1);
     assert.deepEqual(supervised[0]?.options, {

@@ -61,6 +61,11 @@
       "type": "build"
     },
     {
+      "name": "@dbx-tools/genie-code",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/lakebase",
       "version": "workspace:*",
       "type": "build"
@@ -91,11 +96,6 @@
       "type": "build"
     },
     {
-      "name": "@dbx-tools/shared-model",
-      "version": "workspace:*",
-      "type": "build"
-    },
-    {
       "name": "@dbx-tools/tunnel",
       "version": "workspace:*",
       "type": "build"
@@ -112,21 +112,6 @@
     },
     {
       "name": "@types/semver",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
-      "name": "concurrently",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
-      "name": "get-port",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
-      "name": "smol-toml",
       "version": "catalog:",
       "type": "build"
     },
@@ -196,6 +181,11 @@
       "type": "peer"
     },
     {
+      "name": "@dbx-tools/genie-code",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
       "name": "@dbx-tools/lakebase",
       "version": "workspace:*",
       "type": "peer"
@@ -223,21 +213,6 @@
     {
       "name": "@dbx-tools/tunnel",
       "version": "workspace:*",
-      "type": "peer"
-    },
-    {
-      "name": "concurrently",
-      "version": "catalog:",
-      "type": "peer"
-    },
-    {
-      "name": "get-port",
-      "version": "catalog:",
-      "type": "peer"
-    },
-    {
-      "name": "smol-toml",
-      "version": "catalog:",
       "type": "peer"
     },
     {

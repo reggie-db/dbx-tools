@@ -5,18 +5,25 @@
  */
 
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
+import { resolveServicePackageBin } from "@dbx-tools/cli-service";
+import {
+  GenieCodeOptionsSchema,
+  runGenieCode,
+  type RunGenieCodeOptions,
+} from "@dbx-tools/genie-code";
 import { Command } from "commander";
-
-import { GenieCodeOptionsSchema } from "./options.ts";
-import { runGenieCode } from "./runtime.ts";
 
 /** Injectable managed Genie execution boundary for parser tests and embedding. */
 export interface GenieCodeCliDependencies {
-  run: typeof runGenieCode;
+  run(input: RunGenieCodeOptions): Promise<void>;
 }
 
 const DEFAULT_DEPENDENCIES: GenieCodeCliDependencies = {
-  run: runGenieCode,
+  run: (input) =>
+    runGenieCode(input, {
+      gatewayBin: resolveServicePackageBin(import.meta.url, "dbx-model-gateway"),
+      runnerBin: resolveServicePackageBin(import.meta.url, "dbx-genie"),
+    }),
 };
 
 /** Build the managed Genie Code command without executing it. */

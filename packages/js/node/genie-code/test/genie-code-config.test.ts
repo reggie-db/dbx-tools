@@ -11,7 +11,7 @@ import {
   genieCodeConfig,
   genieCodeHome,
   writeGenieCodeConfig,
-} from "../src/genie-code/config.ts";
+} from "../src/config.ts";
 
 describe("Genie Code configuration", () => {
   it("derives one readable home from the exact profile", () => {

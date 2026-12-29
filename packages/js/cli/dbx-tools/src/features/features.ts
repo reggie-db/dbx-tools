@@ -44,17 +44,7 @@ export const FEATURE_PACKAGES = {
     "@dbx-tools/databricks",
     "@dbx-tools/shared-model-gateway",
   ],
-  genie: [
-    "@databricks/appkit",
-    "@dbx-tools/appkit",
-    "@dbx-tools/appkit-model-gateway",
-    "@dbx-tools/auth",
-    "@dbx-tools/cli-service",
-    "@dbx-tools/shared-model-gateway",
-    "concurrently",
-    "get-port",
-    "smol-toml",
-  ],
+  genie: ["@dbx-tools/cli-service", "@dbx-tools/genie-code"],
   graphiti: [
     "@dbx-tools/appkit-memory",
     "@dbx-tools/auth",
