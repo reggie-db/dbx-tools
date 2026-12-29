@@ -14,6 +14,7 @@ import { parseArgs } from "node:util";
 import { createWorkspaceClient, MASTRA_AUTH_MODE_KEY, MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import { GeneratorPlugin } from "@dbx-tools/appkit-generator";
 import { buildAgents, MASTRA_APPLICATION_USER_KEY } from "@dbx-tools/appkit-mastra";
+import { createWebSearchRuntime, runWebFontFetch } from "@dbx-tools/appkit-web-search";
 import { deckBuilder, SlidesPlugin } from "@dbx-tools/appkit-slides";
 import { errorMessage, log } from "@dbx-tools/shared-core";
 import { SLIDES_USER_HEADER } from "@dbx-tools/shared-slides";
@@ -84,6 +85,13 @@ const brands: unknown[] = args.brand ? [JSON.parse(await readFile(args.brand, "u
 const generator = new GeneratorPlugin({});
 Object.assign(generator, { operations: {}, readBrandHistory: async () => brands });
 plugins.set("generator", generator);
+// A saved brand may only link to its fonts; the generator downloads them through this plugin.
+const web = createWebSearchRuntime({});
+plugins.set("web-search", {
+  exports: () => ({
+    fetchFont: (request: Parameters<typeof runWebFontFetch>[0]) => runWebFontFetch(request, web),
+  }),
+});
 const context = { getPlugins: () => plugins };
 for (const plugin of plugins.values()) Object.assign(plugin as object, { context });
 
