@@ -7,8 +7,7 @@
  * answers the login routes itself, applies the gate to everything else, and
  * forwards what survives to the child.
  *
- * The gating DECISION is not reimplemented here. `@dbx-tools/tunnel`'s
- * `gate.gateRequest` makes it - the same function the Express middleware calls -
+ * The gating DECISION is not reimplemented here. `gate.gateRequest` makes it - the same function the Express middleware calls -
  * and this module only differs in how the outcome is written: a proxied request
  * instead of `next()`, a `writeHead` instead of `res.json`. That is deliberate:
  * two independent implementations of "which requests are gated and which headers
@@ -17,28 +16,29 @@
  * @module
  */
 
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { isAuthPath } from "@dbx-tools/shared-auth";
 import { log, toError } from "@dbx-tools/shared-core";
+import ProxyModule, { type ServerOptions } from "http-proxy-3";
+
+import { proxyLifecycle } from "../_proxy-lifecycle.ts";
+import { type AuthGateApi, authOrigin } from "../auth.ts";
 import {
-  type AuthGateApi,
-  authOrigin,
-  wantsHostedLogin,
-  loginReturnTo,
-  webRequest,
-  sendWebResponse,
   type GateAction,
   type GateOptions,
   gateRequest,
-  wantsLoginPage,
+  loginReturnTo,
   requestReturnTo,
+  sendWebResponse,
   unauthorizedBody,
-  toHeaderPolicy,
-  loginPageHtml,
-} from "@dbx-tools/tunnel";
-import ProxyModule, { type ServerOptions } from "http-proxy-3";
-import type { TunnelRoute } from "./store.ts";
+  wantsHostedLogin,
+  wantsLoginPage,
+  webRequest,
+} from "../gate.ts";
+import { toHeaderPolicy } from "../headers.ts";
+import { loginPageHtml } from "../login-page.ts";
+import type { TunnelRoute } from "./route-store.ts";
 
 const logger = log.logger("tunnel:proxy");
 
@@ -127,8 +127,7 @@ export async function startProxy(options: ProxyOptions): Promise<() => Promise<v
   });
   const headerPolicy = toHeaderPolicy(options.forwardHeaders);
   const gate = options.gate;
-  const sockets = new Set<Socket>();
-  let stopping: Promise<void> | undefined;
+  const lifecycle = proxyLifecycle(proxy);
   const forwardingOptions = (request: IncomingMessage): ServerOptions => {
     // Keep rate limiting and authentication ahead of this boundary. Never let
     // client-supplied transport metadata survive, including in insecure mode.
@@ -177,14 +176,6 @@ export async function startProxy(options: ProxyOptions): Promise<() => Promise<v
   };
   proxy.on("proxyReq", rewriteSameOrigin);
   proxy.on("proxyReqWs", rewriteSameOrigin);
-  proxy.on("open", (socket) => {
-    if (stopping) {
-      socket.destroy();
-    } else {
-      sockets.add(socket);
-      socket.once("close", () => sockets.delete(socket));
-    }
-  });
   proxy.on("error", (error, _request, response) => {
     logger.debug("upstream unavailable", { error: toError(error) });
     if ("writeHead" in response) {
@@ -263,43 +254,20 @@ export async function startProxy(options: ProxyOptions): Promise<() => Promise<v
   // default 0.0.0.0) is what lets the gate front an overlay/LAN address while
   // loopback reaches the upstream ungated.
   const hosts = options.bindHosts?.length ? options.bindHosts : ["0.0.0.0"];
-  const servers: Server[] = [];
-  const stop = (): Promise<void> => {
-    stopping ??= (async () => {
-      const closed = servers.map(
-        (server) => new Promise<void>((resolve) => server.close(() => resolve())),
-      );
-      for (const socket of sockets) socket.destroy();
-      await Promise.all(closed);
-      proxy.close();
-    })();
-    return stopping;
-  };
   try {
     for (const host of hosts) {
       const server = createServer(onRequest);
-      server.on("connection", (socket) => {
-        sockets.add(socket);
-        socket.once("close", () => sockets.delete(socket));
-      });
       server.on("upgrade", onUpgrade);
-      servers.push(server);
-      await new Promise<void>((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(options.publicPort, host, () => {
-          server.off("error", reject);
-          logger.info("proxy listening", {
-            host,
-            publicPort: options.publicPort,
-            appPort: options.appPort,
-          });
-          resolve();
-        });
+      await lifecycle.listen(server, options.publicPort, host);
+      logger.info("proxy listening", {
+        host,
+        publicPort: options.publicPort,
+        appPort: options.appPort,
       });
     }
   } catch (error) {
-    await stop();
+    await lifecycle.stop();
     throw error;
   }
-  return stop;
+  return () => lifecycle.stop();
 }

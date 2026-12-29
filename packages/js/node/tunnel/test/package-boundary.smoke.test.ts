@@ -14,10 +14,15 @@ describe("framework-neutral package boundary", () => {
       assert.equal(Object.hasOwn(packageManifest.dependencies, "@dbx-tools/appkit"), false);
       const entrypoint = join(directory, "consumer.ts");
       const packageEntrypoint = fileURLToPath(new URL("../index.ts", import.meta.url));
+      const standaloneEntrypoint = fileURLToPath(
+        new URL("../index.standalone.ts", import.meta.url),
+      );
       await writeFile(
         entrypoint,
         [
           `import { resolvePortrConfig, resolveAuthGateConfig } from ${JSON.stringify(packageEntrypoint)};`,
+          `import { resolveTunnelOptions } from ${JSON.stringify(standaloneEntrypoint)};`,
+          'if (resolveTunnelOptions({}).transport !== "portr") throw new Error("Invalid standalone options");',
           'const route = resolvePortrConfig({ publicDomain: "consumer.example.com", token: "fixture", port: 5173 });',
           'if (route?.port !== 5173 || resolveAuthGateConfig({}).storage !== "auto") throw new Error("Invalid standalone configuration");',
           'process.stdout.write("standalone consumer loaded");',

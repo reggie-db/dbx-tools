@@ -2,18 +2,5 @@
 // Regenerated from the exporting modules in ./src.
 // Hand edits are overwritten on the next generation; this file is read-only.
 
-export * as app from "./src/tunnel/app.ts";
 export * as cli from "./src/tunnel/cli.ts";
-export * as options from "./src/tunnel/options.ts";
-export * as proxy from "./src/tunnel/proxy.ts";
-export * as routes from "./src/tunnel/routes.ts";
-export * as store from "./src/tunnel/store.ts";
-export { startGateApp } from "./src/tunnel/app.ts";
 export { buildProgram } from "./src/tunnel/cli.ts";
-export { TunnelOptionsSchema, ResolvedTunnelOptionsSchema, resolveTunnelOptions } from "./src/tunnel/options.ts";
-export type { TunnelOptions, TunnelResolveOptions, ResolvedTunnelOptions } from "./src/tunnel/options.ts";
-export { startProxy } from "./src/tunnel/proxy.ts";
-export type { ProxyOptions } from "./src/tunnel/proxy.ts";
-export { RouteCoordinator, startManagedRoutes, serveRoutes } from "./src/tunnel/routes.ts";
-export { TunnelRouteSchema, TunnelSettingsSchema, mergeSavedRoute, TunnelStoreConfigSchema, tunnelStoreConfig, openTunnelStore } from "./src/tunnel/store.ts";
-export type { TunnelRoute, TunnelSettings, SavedRouteOptions, TunnelStore, TunnelStoreConfig } from "./src/tunnel/store.ts";

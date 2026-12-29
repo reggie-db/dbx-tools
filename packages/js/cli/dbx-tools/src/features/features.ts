@@ -22,16 +22,7 @@ export const FEATURE_PACKAGES = {
   appkit: ["@databricks/appkit", "@dbx-tools/appkit"],
   auth: ["@dbx-tools/auth"],
   brand: ["@dbx-tools/appkit-generator"],
-  tunnel: [
-    "@dbx-tools/auth-gate",
-    "@dbx-tools/email",
-    "@dbx-tools/postgres",
-    "@dbx-tools/shared-auth",
-    "@dbx-tools/tunnel",
-    "get-port",
-    "http-proxy-3",
-    "pg",
-  ],
+  tunnel: ["@dbx-tools/email", "@dbx-tools/tunnel"],
   "lakebase-proxy": [
     "@dbx-tools/auth",
     "@dbx-tools/cli-service",

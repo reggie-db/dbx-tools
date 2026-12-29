@@ -298,7 +298,7 @@ route store does not require a saved subdomain for a direct port or FRP tunnel.
 
 Programmatic callers can validate route registrations and storage configuration
 with `TunnelRouteSchema` and `TunnelStoreConfigSchema` from
-`@dbx-tools/cli/tunnel`. `TunnelOptionsSchema` reuses the authentication and
+`@dbx-tools/tunnel/standalone`. `TunnelOptionsSchema` reuses the authentication and
 transport schemas; `ResolvedTunnelOptionsSchema` validates resolved settings.
 The exported contract types are inferred from those schemas.
 

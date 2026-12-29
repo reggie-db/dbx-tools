@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { createServer, request, type IncomingMessage, type IncomingHttpHeaders } from "node:http";
 import { connect } from "node:net";
 import { describe, it } from "node:test";
-import { startPathProxy } from "@dbx-tools/tunnel";
 import getPort from "get-port";
 
-import { startProxy, type ProxyOptions } from "../src/tunnel/proxy.ts";
+import { startPathProxy } from "../src/path-proxy.ts";
+import { startProxy, type ProxyOptions } from "../src/standalone/gate-proxy.ts";
 
 async function observedHeaders(
   options: Pick<ProxyOptions, "rewriteUpstreamHost" | "publicDomain"> = {},

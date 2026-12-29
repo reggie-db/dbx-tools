@@ -25,6 +25,7 @@
     "@dbx-tools/email": "workspace:*",
     "@types/bun": "1.4.5",
     "@types/node": "catalog:",
+    "@types/pg": "catalog:",
     "typescript": "^5.9.3"
   },
   "peerDependencies": {
@@ -40,13 +41,16 @@
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-gate": "workspace:*",
     "@dbx-tools/core": "workspace:*",
+    "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
     "@simplewebauthn/browser": "catalog:",
     "better-auth": "catalog:",
     "better-call": "catalog:",
+    "get-port": "catalog:",
     "http-proxy-3": "catalog:",
     "jose": "catalog:",
+    "pg": "catalog:",
     "zod": "catalog:"
   },
   "main": "index.ts",
@@ -59,6 +63,10 @@
       ".": {
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
+      },
+      "./standalone": {
+        "types": "./lib/index.standalone.d.ts",
+        "default": "./lib/index.standalone.js"
       },
       "./package.json": "./package.json"
     }
@@ -73,6 +81,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./standalone": "./index.standalone.ts",
     "./package.json": "./package.json"
   },
   "files": [

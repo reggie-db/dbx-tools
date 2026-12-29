@@ -1,34 +1,35 @@
 /**
- * Flag -> config -> default resolution for `dbx tunnel`.
+ * Flag -> config -> default resolution for a standalone tunnel.
  *
  * The point of this module is that it does almost NOTHING itself: every gate
- * setting is handed straight to `@dbx-tools/tunnel`'s own
- * `plugin.resolveAuthGateConfig`, which is the same function the in-process
- * plugin path calls. The CLI therefore cannot drift from the plugin on a default,
- * an env name, or a coercion rule - a flag is just a value passed where the
- * plugin's `config` object would go, and `config.*` fills the rest in from the
- * environment, a `.env` file, or `databricks.yml`.
+ * setting is handed straight to this package's own `resolveAuthGateConfig`, which
+ * is the same function the in-process plugin path calls. A command therefore
+ * cannot drift from the plugin on a default, an env name, or a coercion rule - a
+ * flag is just a value passed where the plugin's `config` object would go, and
+ * `config.*` fills the rest in from the environment, a `.env` file, or
+ * `databricks.yml`.
  *
  * @module
  */
 
 import { configUtils } from "@dbx-tools/core";
 import { databricksEnvironmentNames } from "@dbx-tools/shared-core";
+import { z } from "zod";
+
 import {
   AuthGateConfigSchema,
-  ResolvedAuthGateConfigSchema,
-  FrpConfigSchema,
-  PortrConfigSchema,
-  PortrOptionsSchema,
-  TunnelInterceptorOptionsSchema,
-  resolveFrpConfig,
-  TunnelTransportSchema,
-  resolveTunnelTransport,
   resolveAuthGateConfig,
-  resolvePortrConfig,
+  ResolvedAuthGateConfigSchema,
+} from "../auth.ts";
+import {
+  resolveTunnelTransport,
+  TunnelInterceptorOptionsSchema,
+  TunnelTransportSchema,
   type TunnelInterceptorOptions,
-} from "@dbx-tools/tunnel";
-import { z } from "zod";
+} from "../clients.ts";
+import { FrpConfigSchema, resolveFrpConfig } from "../frp.ts";
+import { PortrConfigSchema, PortrOptionsSchema, resolvePortrConfig } from "../portr.ts";
+import { TunnelRouteSchema } from "./route-store.ts";
 
 const gateFields = AuthGateConfigSchema.shape;
 const transportFields = TunnelInterceptorOptionsSchema.shape;
@@ -94,6 +95,41 @@ export const TunnelOptionsSchema = z
 
 export type TunnelOptions = z.output<typeof TunnelOptionsSchema>;
 
+/** Options of the commands that only read or edit saved routes. */
+export const TunnelRouteStoreOptionsSchema = TunnelOptionsSchema.pick({ routeStore: true });
+
+/** Options accepted when saving one route. */
+export const TunnelRegisterOptionsSchema = TunnelRouteStoreOptionsSchema.extend({
+  publicDomain: TunnelOptionsSchema.shape.publicDomain.meta({ env: [] }),
+  ...TunnelRouteSchema.pick({ rewriteUpstreamHost: true, restrictTo: true }).shape,
+});
+
+/** Options shared by every saved route the multi-route service keeps registered. */
+export const TunnelServeOptionsSchema = TunnelOptionsSchema.omit({
+  port: true,
+  appPort: true,
+  bindHosts: true,
+  gatePaths: true,
+  subdomain: true,
+  publicDomain: true,
+  frpServer: true,
+  frpPublicDomain: true,
+  frpServerPort: true,
+  frpProtocol: true,
+  frpToken: true,
+  frpProxyName: true,
+});
+
+/** Options accepted by the commands that open one tunnel. */
+export const TunnelCommandOptionsSchema = TunnelOptionsSchema.extend({
+  ...TunnelRouteSchema.pick({ rewriteUpstreamHost: true }).shape,
+  ...TunnelInterceptorOptionsSchema.pick({ frpPath: true, frpStripPrefix: true }).shape,
+});
+
+/** Parsed options of one tunnel command, plus a saved route's restriction. */
+export type TunnelCommandOptions = z.output<typeof TunnelCommandOptionsSchema> &
+  Pick<z.output<typeof TunnelRouteSchema>, "restrictTo">;
+
 /** Tunnel options plus the FRP path controls accepted by wrapping commands. */
 export type TunnelResolveOptions = TunnelOptions &
   Pick<z.output<typeof AuthGateConfigSchema>, "restrictTo"> &
@@ -123,7 +159,7 @@ export const ResolvedTunnelOptionsSchema = z
 
 export type ResolvedTunnelOptions = z.output<typeof ResolvedTunnelOptionsSchema>;
 
-/** Resolve CLI flag values through the owning tunnel and auth-gate configuration rules. */
+/** Resolve command flag values through the owning tunnel and auth-gate configuration rules. */
 export function resolveTunnelOptions(options: TunnelResolveOptions): ResolvedTunnelOptions {
   // The Databricks Apps runtime contract: the platform routes to
   // DATABRICKS_APP_PORT, so the WRAPPER claims it and the wrapped app is moved

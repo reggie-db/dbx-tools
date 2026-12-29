@@ -39,6 +39,24 @@ For persistent multi-route Portr service operation, registration, private route
 storage, authentication storage, and generated option references, see the
 [CLI guide](../../cli/dbx-tools#keep-multiple-portr-routes-registered).
 
+## Run the standalone commands in-process
+
+`@dbx-tools/tunnel/standalone` holds everything behind `dbx tunnel`: `runTunnel`
+and `runTunnelHttp` open the gate proxy and the selected transport,
+`tunnelStatus` resolves the configuration with tokens removed, and
+`registerTunnelRoute`, `listTunnelRoutes`, and `serveTunnelRoutes` manage saved
+routes. `TunnelOptionsSchema`, `TunnelRouteSchema`, and `TunnelStoreConfigSchema`
+validate their inputs.
+
+```ts
+import { runTunnelHttp, TunnelCommandOptionsSchema } from "@dbx-tools/tunnel/standalone";
+
+await runTunnelHttp(
+  TunnelCommandOptionsSchema.parse({ subdomain: "my-app", allow: "example.com" }),
+  5173,
+);
+```
+
 ## Use the transport runtime
 
 Applications that own their lifecycle can resolve and start clients directly:

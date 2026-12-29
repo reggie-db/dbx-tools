@@ -9,12 +9,12 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { configUtils, projectUtils } from "@dbx-tools/core";
 import { isRecord } from "@dbx-tools/shared-core";
-import { standaloneSigningKey } from "@dbx-tools/tunnel";
 import getPort from "get-port";
 import { SignJWT } from "jose";
 
-import { startGateApp } from "../src/tunnel/app.ts";
-import { startProxy } from "../src/tunnel/proxy.ts";
+import { standaloneSigningKey } from "../src/signing-key.ts";
+import { startGateApp } from "../src/standalone/gate-app.ts";
+import { startProxy } from "../src/standalone/gate-proxy.ts";
 
 describe("standalone tunnel gate", () => {
   it("fails a malformed named key before creating auth storage", async () => {

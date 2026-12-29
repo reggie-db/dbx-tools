@@ -36,11 +36,6 @@
       "type": "build"
     },
     {
-      "name": "@dbx-tools/auth-gate",
-      "version": "workspace:*",
-      "type": "build"
-    },
-    {
       "name": "@dbx-tools/auth",
       "version": "workspace:*",
       "type": "build"
@@ -136,16 +131,6 @@
       "type": "build"
     },
     {
-      "name": "http-proxy-3",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
-      "name": "jose",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
       "name": "pg",
       "version": "catalog:",
       "type": "build"
@@ -196,11 +181,6 @@
       "type": "peer"
     },
     {
-      "name": "@dbx-tools/auth-gate",
-      "version": "workspace:*",
-      "type": "peer"
-    },
-    {
       "name": "@dbx-tools/auth",
       "version": "workspace:*",
       "type": "peer"
@@ -241,11 +221,6 @@
       "type": "peer"
     },
     {
-      "name": "@dbx-tools/shared-auth",
-      "version": "workspace:*",
-      "type": "peer"
-    },
-    {
       "name": "@dbx-tools/shared-graphiti",
       "version": "workspace:*",
       "type": "peer"
@@ -267,11 +242,6 @@
     },
     {
       "name": "get-port",
-      "version": "catalog:",
-      "type": "peer"
-    },
-    {
-      "name": "http-proxy-3",
       "version": "catalog:",
       "type": "peer"
     },

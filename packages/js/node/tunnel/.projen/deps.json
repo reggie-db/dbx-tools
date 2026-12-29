@@ -16,6 +16,11 @@
       "type": "build"
     },
     {
+      "name": "@types/pg",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "typescript",
       "version": "^5.9.3",
       "type": "build"
@@ -46,6 +51,11 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/postgres",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/shared-auth",
       "version": "workspace:*",
       "type": "runtime"
@@ -71,12 +81,22 @@
       "type": "runtime"
     },
     {
+      "name": "get-port",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "http-proxy-3",
       "version": "catalog:",
       "type": "runtime"
     },
     {
       "name": "jose",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "pg",
       "version": "catalog:",
       "type": "runtime"
     },

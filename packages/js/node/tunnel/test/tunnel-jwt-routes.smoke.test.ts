@@ -8,9 +8,11 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { configUtils } from "@dbx-tools/core";
 import { isRecord } from "@dbx-tools/shared-core";
-import * as tunnel from "@dbx-tools/tunnel";
 import { SignJWT } from "jose";
-import { serveRoutes, startManagedRoutes } from "../src/tunnel/routes.ts";
+
+import * as portr from "../src/portr.ts";
+import * as sendCodeModule from "../src/send-code.ts";
+import { serveRoutes, startManagedRoutes } from "../src/standalone/route-coordinator.ts";
 
 describe("saved-route JWT scopes", () => {
   for (const defaultAvailable of [true, false]) {
@@ -29,10 +31,10 @@ describe("saved-route JWT scopes", () => {
           return keys.get(options?.secretScope ?? "");
         },
       );
-      const email = spyOn(tunnel, "ensureEmailAvailable").mockResolvedValue(undefined);
-      const install = spyOn(tunnel, "installPortr").mockResolvedValue({ HOME: directory });
+      const email = spyOn(sendCodeModule, "ensureEmailAvailable").mockResolvedValue(undefined);
+      const install = spyOn(portr, "installPortr").mockResolvedValue({ HOME: directory });
       let stoppedClients = 0;
-      const transport = spyOn(tunnel, "supervisePortr").mockImplementation(() => ({
+      const transport = spyOn(portr, "supervisePortr").mockImplementation(() => ({
         stop: async () => {
           stoppedClients++;
         },
@@ -92,7 +94,7 @@ describe("saved-route JWT scopes", () => {
           })),
         );
         for (const [configuration] of transport.mock.calls) {
-          const route = tunnel.PortrConfigSchema.parse(configuration);
+          const route = portr.PortrConfigSchema.parse(configuration);
           const url = `http://127.0.0.1:${route.port}/private`;
           const unauthenticated = await fetch(url);
           assert.equal(unauthenticated.status, 401);

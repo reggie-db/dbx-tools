@@ -5,22 +5,19 @@ import { dirname, join } from "node:path";
 import { acquireFileLock, onParentTerminationSignal, withProcessLock } from "@dbx-tools/core";
 import type { ProcessSupervisor } from "@dbx-tools/core";
 import { log, sleep, toError } from "@dbx-tools/shared-core";
-import {
-  installPortr,
-  resolveTunnelTransport,
-  resolveAuthGateConfig,
-  resolveJwtVerifier,
-  supervisePortr,
-  writePortrConfig,
-  type PortrConfig,
-  type PortrInstallOptions,
-  type AuthGateApi,
-} from "@dbx-tools/tunnel";
 import getPort from "get-port";
 
-import { startGateApp } from "./app.ts";
-import { resolveTunnelOptions, type TunnelOptions, type ResolvedTunnelOptions } from "./options.ts";
-import { startProxy } from "./proxy.ts";
+import { type AuthGateApi, resolveAuthGateConfig, resolveJwtVerifier } from "../auth.ts";
+import { resolveTunnelTransport } from "../clients.ts";
+import {
+  installPortr,
+  type PortrConfig,
+  type PortrInstallOptions,
+  supervisePortr,
+  writePortrConfig,
+} from "../portr.ts";
+import { startGateApp } from "./gate-app.ts";
+import { startProxy } from "./gate-proxy.ts";
 import {
   mergeSavedRoute,
   openTunnelStore,
@@ -28,7 +25,12 @@ import {
   type TunnelRoute,
   type TunnelSettings,
   type TunnelStore,
-} from "./store.ts";
+} from "./route-store.ts";
+import {
+  resolveTunnelOptions,
+  type TunnelOptions,
+  type ResolvedTunnelOptions,
+} from "./tunnel-options.ts";
 
 const logger = log.logger("tunnel:routes");
 

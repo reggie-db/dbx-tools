@@ -148,7 +148,11 @@
             "./test/node-adapter.smoke.test.ts",
             "./test/package-boundary.smoke.test.ts",
             "./test/path-proxy.smoke.test.ts",
-            "./test/portr-install.smoke.test.ts"
+            "./test/portr-install.smoke.test.ts",
+            "./test/tunnel-app.smoke.test.ts",
+            "./test/tunnel-jwt-routes.smoke.test.ts",
+            "./test/tunnel-proxy.smoke.test.ts",
+            "./test/tunnel-store.smoke.test.ts"
           ]
         }
       ]
@@ -170,7 +174,8 @@
             "./test/gate.test.ts",
             "./test/headers.test.ts",
             "./test/portr.test.ts",
-            "./test/request-context.test.ts"
+            "./test/request-context.test.ts",
+            "./test/tunnel-options.test.ts"
           ]
         }
       ]

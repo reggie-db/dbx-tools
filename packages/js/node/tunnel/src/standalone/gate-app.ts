@@ -11,12 +11,12 @@ import {
   type AuthGateConfig,
   authOrigin,
   createGateRuntimes,
-  ensureEmailAvailable,
   gateApi,
   resolveAuthGateConfig,
   resolveJwtVerifier,
-  standaloneSigningKey,
-} from "@dbx-tools/tunnel";
+} from "../auth.ts";
+import { ensureEmailAvailable } from "../send-code.ts";
+import { standaloneSigningKey } from "../signing-key.ts";
 
 /** Boot a proxy gate without AppKit, persisting sessions and its signing key locally. */
 export async function startGateApp(

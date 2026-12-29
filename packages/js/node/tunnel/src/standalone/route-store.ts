@@ -2,8 +2,10 @@
 import { chmodSync, lstatSync, mkdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { tcpPortSchema } from "@dbx-tools/shared-core";
-import { AuthGateConfigSchema, PortrOptionsSchema } from "@dbx-tools/tunnel";
 import { z } from "zod";
+
+import { AuthGateConfigSchema } from "../auth.ts";
+import { PortrOptionsSchema } from "../portr.ts";
 
 export const TunnelRouteSchema = z
   .object({

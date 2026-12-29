@@ -39,7 +39,6 @@
     "@dbx-tools/appkit-model-gateway": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-fetch": "workspace:*",
-    "@dbx-tools/auth-gate": "workspace:*",
     "@dbx-tools/cli-service": "workspace:*",
     "@dbx-tools/databricks": "workspace:*",
     "@dbx-tools/dev": "workspace:*",
@@ -58,8 +57,6 @@
     "@types/semver": "catalog:",
     "concurrently": "catalog:",
     "get-port": "catalog:",
-    "http-proxy-3": "catalog:",
-    "jose": "catalog:",
     "pg": "catalog:",
     "smol-toml": "catalog:",
     "typescript": "^5.9.3"
@@ -73,7 +70,6 @@
     "@dbx-tools/appkit-model-gateway": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-fetch": "workspace:*",
-    "@dbx-tools/auth-gate": "workspace:*",
     "@dbx-tools/cli-service": "workspace:*",
     "@dbx-tools/databricks": "workspace:*",
     "@dbx-tools/dev": "workspace:*",
@@ -81,13 +77,11 @@
     "@dbx-tools/lakebase": "workspace:*",
     "@dbx-tools/opencode": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
-    "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-graphiti": "workspace:*",
     "@dbx-tools/shared-model-gateway": "workspace:*",
     "@dbx-tools/tunnel": "workspace:*",
     "concurrently": "catalog:",
     "get-port": "catalog:",
-    "http-proxy-3": "catalog:",
     "pg": "catalog:",
     "smol-toml": "catalog:"
   },
@@ -116,9 +110,6 @@
     "@dbx-tools/auth-fetch": {
       "optional": true
     },
-    "@dbx-tools/auth-gate": {
-      "optional": true
-    },
     "@dbx-tools/cli-service": {
       "optional": true
     },
@@ -140,9 +131,6 @@
     "@dbx-tools/postgres": {
       "optional": true
     },
-    "@dbx-tools/shared-auth": {
-      "optional": true
-    },
     "@dbx-tools/shared-graphiti": {
       "optional": true
     },
@@ -156,9 +144,6 @@
       "optional": true
     },
     "get-port": {
-      "optional": true
-    },
-    "http-proxy-3": {
       "optional": true
     },
     "pg": {
