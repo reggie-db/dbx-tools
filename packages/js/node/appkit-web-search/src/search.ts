@@ -22,14 +22,15 @@
  */
 
 import {
+  IdentityExpiredError,
   ConfigurationError,
   ConnectionError,
   ExecutionError,
-  getExecutionContext,
 } from "@databricks/appkit";
-import type {
-  AgentToolExecutionContext,
-  WorkspaceClientLike as AppKitWorkspaceClientLike,
+import {
+  type AgentToolExecutionContext,
+  resolveCaller,
+  type WorkspaceClientLike as AppKitWorkspaceClientLike,
 } from "@dbx-tools/appkit";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import { invoke, policy, selection, modelCatalog } from "@dbx-tools/model";
@@ -69,6 +70,12 @@ const MAX_GROUNDING_WALK_DEPTH = 6;
 const GEMINI_CROSS_REGION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const GEMINI_CROSS_REGION_DISABLED = /cross-region processing is disabled/i;
 
+/** Longest a model-backed web search is expected to use the user's credential. */
+export const WEB_SEARCH_BUDGET_MS = 2 * 60_000;
+
+/** Status Model Serving uses for a rejected or expired credential. */
+const UNAUTHORIZED_STATUS = 401;
+
 /** Lowest HTTP status treated as a server-side (retryable) serving failure. */
 const SERVER_ERROR_STATUS = 500;
 
@@ -88,12 +95,10 @@ export type WebSearchModelSelectionOptions = Pick<
 >;
 
 /**
- * Resolve the OBO workspace client + host from the active AppKit execution
- * context. Inside `agent.stream`'s `asUser(req)` scope this hits the serving
- * endpoint as the requesting user; outside a user context AppKit falls back to
- * the service principal. An explicit operator-owned client overrides that
- * ambient client so customer data-plane identity never selects or invokes a
- * customer Model Serving endpoint.
+ * Resolve the workspace client and host for one search. A tool runs in the
+ * AppKit scope of the caller its policy allowed, so this reads that scope. An
+ * explicit operator-owned client overrides it so customer data-plane identity
+ * never selects or invokes a customer Model Serving endpoint.
  */
 export async function resolveWebSearchContext(
   modelWorkspaceClient?: WorkspaceClientLike,
@@ -101,9 +106,8 @@ export async function resolveWebSearchContext(
   if (modelWorkspaceClient) {
     return { client: modelWorkspaceClient, host: String(await modelWorkspaceClient.getHost()) };
   }
-  const ctx = getExecutionContext();
-  const host = await ctx.client.getHost();
-  return { client: ctx.client, host };
+  const { client } = resolveCaller(undefined, { policy: "obo-preferred" });
+  return { client, host: await client.getHost() };
 }
 
 /**
@@ -266,6 +270,8 @@ async function postServing(
         const retryable =
           response.status >= SERVER_ERROR_STATUS || response.status === RATE_LIMITED_STATUS;
         const message = `web-search: Model Serving rejected the search request (HTTP ${response.status})`;
+        // Keep a rejected credential distinct so the tool can ask for a fresh one.
+        if (response.status === UNAUTHORIZED_STATUS) throw new IdentityExpiredError();
         throw retryable
           ? new ConnectionError(message, { context: { status: response.status } })
           : new ExecutionError(message, { context: { status: response.status } });

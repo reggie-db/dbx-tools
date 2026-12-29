@@ -17,11 +17,7 @@ import {
 import { createMcpSkillTools } from "./_mcp-skills.ts";
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpProvider } from "./mcp.ts";
-import {
-  MASTRA_APPLICATION_USER_KEY,
-  MASTRA_MCP_APPROVAL_RUN_KEY,
-  MASTRA_MCP_RESOLVED_TOOLS_KEY,
-} from "./request-context.ts";
+import { MASTRA_APPLICATION_USER_KEY, MASTRA_MCP_APPROVAL_RUN_KEY } from "./request-context.ts";
 
 /** Avoid a waiting indicator for discovery that completes within one UI frame batch. */
 export const MCP_READINESS_PROGRESS_DELAY_MS = 150;
@@ -194,16 +190,17 @@ export function registerMCP(context: PluginContextLike | undefined) {
     return { ...tools, ...skillTools };
   };
 
+  // Keyed by the context object, not stored on it: a persisted context would
+  // restore the promise as an empty object and resume without MCP tools.
+  const resolved = new WeakMap<RequestContext, Promise<MastraTools>>();
   const resolve = (requestContext: RequestContext): Promise<MastraTools> => {
-    let pending = requestContext.get(MASTRA_MCP_RESOLVED_TOOLS_KEY) as
-      Promise<MastraTools> | undefined;
+    if (closed) return Promise.reject(new Error("MCP connections are shutting down."));
+    let pending = resolved.get(requestContext);
     if (!pending) {
       pending = resolveUnmemoized(requestContext);
-      requestContext.set(MASTRA_MCP_RESOLVED_TOOLS_KEY, pending);
+      resolved.set(requestContext, pending);
       void pending.catch(() => {
-        if (requestContext.get(MASTRA_MCP_RESOLVED_TOOLS_KEY) === pending) {
-          requestContext.set(MASTRA_MCP_RESOLVED_TOOLS_KEY, undefined);
-        }
+        if (resolved.get(requestContext) === pending) resolved.delete(requestContext);
       });
     }
     return pending;

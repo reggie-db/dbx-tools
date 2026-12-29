@@ -22,8 +22,12 @@ import {
   type ResourceRequirement,
 } from "@databricks/appkit";
 import { defineTool, type ToolRegistry } from "@databricks/appkit/beta";
-import { STREAMING_TOOL_META_KEY, ToolRegistryPlugin } from "@dbx-tools/appkit";
-import type { AgentToolExecutionContext } from "@dbx-tools/appkit";
+import {
+  STREAMING_TOOL_META_KEY,
+  type ToolCallerOptions,
+  ToolRegistryPlugin,
+  AgentToolExecutionContext,
+} from "@dbx-tools/appkit";
 import { log, trimToNull } from "@dbx-tools/shared-core";
 import {
   MODEL_ENV,
@@ -55,9 +59,12 @@ import type {
   WebSearchRequest,
   WebSearchResult,
 } from "./schema.ts";
-import { resolveWebSearchContext, runWebSearch } from "./search.ts";
+import { resolveWebSearchContext, runWebSearch, WEB_SEARCH_BUDGET_MS } from "./search.ts";
 
 const logger = log.logger("web-search");
+
+/** Tools that make no call with the user's Databricks credential. */
+const CREDENTIAL_FREE_CALLER: ToolCallerOptions = { policy: "obo-preferred", budgetMs: false };
 
 /**
  * The Model Serving endpoint the native web-search tool runs on. Declared
@@ -167,15 +174,23 @@ export class WebSearchPlugin extends ToolRegistryPlugin<WebSearchPluginConfig> {
         execute: async (args, signal) =>
           this.search(webSearchToolRequestSchema.parse(args), signal),
       }),
-      { mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } } },
+      {
+        mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } },
+        caller: this.config.modelWorkspaceClient
+          ? CREDENTIAL_FREE_CALLER
+          : { budgetMs: WEB_SEARCH_BUDGET_MS, replaySafe: true },
+      },
     ),
-    web_fetch: defineTool({
-      description: WEB_FETCH_TOOL_DESCRIPTION,
-      schema: webFetchRequestSchema,
-      annotations: { effect: "read", requiresUserContext: true },
-      autoInheritable: false,
-      execute: async (args, signal) => this.fetch(webFetchRequestSchema.parse(args), signal),
-    }),
+    web_fetch: Object.assign(
+      defineTool({
+        description: WEB_FETCH_TOOL_DESCRIPTION,
+        schema: webFetchRequestSchema,
+        annotations: { effect: "read", requiresUserContext: true },
+        autoInheritable: false,
+        execute: async (args, signal) => this.fetch(webFetchRequestSchema.parse(args), signal),
+      }),
+      { caller: CREDENTIAL_FREE_CALLER },
+    ),
   };
 
   /** Dispatch with the actual calling model and optional host progress sink. */

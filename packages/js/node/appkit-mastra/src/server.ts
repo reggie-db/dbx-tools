@@ -6,7 +6,15 @@
  */
 
 import { getExecutionContext } from "@databricks/appkit";
-import { openEventStream, writeEvent } from "@dbx-tools/appkit";
+import {
+  type CallerUser,
+  credentialExpiry,
+  executionContextAuth,
+  MASTRA_AUTH_MODE_KEY,
+  MASTRA_USER_KEY,
+  openEventStream,
+  writeEvent,
+} from "@dbx-tools/appkit";
 import { id, log, toError } from "@dbx-tools/shared-core";
 import { isStaleMastraResumeError } from "@dbx-tools/shared-mastra";
 import {
@@ -29,12 +37,9 @@ import {
 import {
   attributedUserId,
   DATABRICKS_OAUTH_SCOPES_KEY,
-  MASTRA_AUTH_MODE_KEY,
   MASTRA_REQUEST_ID_KEY,
   MASTRA_USER_EMAIL_KEY,
-  MASTRA_USER_KEY,
   MASTRA_USER_NAME_KEY,
-  type User,
 } from "./config.ts";
 import {
   FOLLOW_UP_NATIVE_QUESTIONS_KEY,
@@ -138,6 +143,9 @@ export interface AttributedIdentity {
  *
  * Idempotent: returns immediately when the user and resource id are already
  * present, so the middleware can call it over a context another layer stamped.
+ * A resumed run still gets the resuming request's user: every HTTP request
+ * starts with a new context whose trusted keys are cleared first, and Mastra
+ * drops the original user when it merges the suspended run's context.
  */
 export async function stampRequestContextUser(
   requestContext: RequestContext,
@@ -147,19 +155,21 @@ export async function stampRequestContextUser(
   requestContext.set(MASTRA_APPLICATION_USER_KEY, attributed.userId ?? attributed.email ?? null);
   const executionContext = getExecutionContext();
   void initializeRequestMlflowTraceInfo(executionContext.client);
-  const isUserContext = "isUserContext" in executionContext;
+  const auth = executionContextAuth(executionContext);
+  const expiry = await credentialExpiry(executionContext);
   // The Databricks CREDENTIAL is always the ambient execution context's client
   // (OBO in a user context, the service principal otherwise). WHO the turn is
   // attributed to can differ: in `service-principal` mode every request shares
   // the SP client, but the forwarded user id must still key the memory thread
   // and the per-user cache namespace so two callers don't share a conversation.
-  const user: User = {
+  const user: CallerUser = {
     id: attributedUserId(executionContext, attributed.userId),
     executionContext,
+    ...(expiry ? { expiry } : {}),
   };
   requestContext.set(MASTRA_USER_KEY, user);
   requestContext.set(MASTRA_RESOURCE_ID_KEY, user.id);
-  requestContext.set(MASTRA_AUTH_MODE_KEY, isUserContext ? "obo" : "service-principal");
+  requestContext.set(MASTRA_AUTH_MODE_KEY, auth);
   // AppKit's `UserContext` surfaces display name / email only on
   // OBO requests. Service-context calls (background tasks, server
   // start-up) leave these undefined and we skip the stamp so
@@ -168,7 +178,7 @@ export async function stampRequestContextUser(
   // so it is used for trace metadata even though the client is the SP.
   let userName: string | undefined;
   let email: string | undefined = attributed.email;
-  if (isUserContext) {
+  if ("isUserContext" in executionContext) {
     userName = executionContext.userName;
     email = executionContext.userEmail ?? email;
   } else if (process.env.NODE_ENV === "development") {

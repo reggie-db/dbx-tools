@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it, mock } from "node:test";
 import { ServiceContext, type WorkspaceClient } from "@databricks/appkit";
+import { MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import { countModelTokens } from "@dbx-tools/appkit-model-gateway";
 import { log } from "@dbx-tools/shared-core";
 import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
@@ -13,7 +14,7 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
 // Exercise the published package and native registration, not just helper output.
-import { buildAgents, MASTRA_USER_KEY } from "../index.ts";
+import { buildAgents } from "../index.ts";
 import {
   ProgressRequestSchema,
   stepBudgetOptions,

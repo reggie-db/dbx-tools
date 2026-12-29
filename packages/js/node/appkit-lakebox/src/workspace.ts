@@ -1,5 +1,5 @@
 import { ConfigurationError } from "@databricks/appkit";
-import { MASTRA_USER_KEY, type User } from "@dbx-tools/appkit-mastra";
+import { type CallerUser, MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import {
   MastraSandbox,
   type CommandResult,
@@ -148,7 +148,7 @@ export function lakeboxWorkspaceSandbox(
   options: LakeboxWorkspaceSandboxOptions = {},
 ): WorkspaceSandboxResolver {
   return async ({ requestContext }) => {
-    const user = requestContext.get(MASTRA_USER_KEY) as User | undefined;
+    const user = requestContext.get(MASTRA_USER_KEY) as CallerUser | undefined;
     if (!user) {
       throw ConfigurationError.resourceNotFound(
         "Lakebox user context",

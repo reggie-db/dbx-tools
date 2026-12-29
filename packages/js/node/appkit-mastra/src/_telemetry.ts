@@ -19,12 +19,13 @@
  */
 
 import { StringDecoder } from "node:string_decoder";
-
 import {
+  MASTRA_AUTH_MODE_KEY,
   USER_TRACE_ATTRIBUTE,
   registerNativeSpanProcessor,
   getRequestTags,
 } from "@dbx-tools/appkit";
+
 import {
   log,
   isDatabricksAppEnv,
@@ -56,7 +57,7 @@ import { getRPCMetadata, RPCType } from "@opentelemetry/core";
 import type { ReadableSpan, Span as SdkSpan, SpanProcessor } from "@opentelemetry/sdk-trace-base";
 import type express from "express";
 
-import { MASTRA_AUTH_MODE_KEY, MASTRA_USER_EMAIL_KEY, MASTRA_USER_NAME_KEY } from "./config.ts";
+import { MASTRA_USER_EMAIL_KEY, MASTRA_USER_NAME_KEY } from "./config.ts";
 import {
   appMlflowTraceInfoConfigured,
   directMlflowTracingActive,

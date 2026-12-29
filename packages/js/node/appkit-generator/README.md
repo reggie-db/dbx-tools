@@ -232,6 +232,10 @@ business questions, presentation mode, and bounded row count. It:
 7. Publishes an AI/BI dashboard with automatic companion Genie, or creates one
    standalone Genie space when dashboard mode is not requested.
 
+Each mutation step checks that the user's credential lasts long enough before it
+starts and otherwise suspends with reason `reauth-required`. Resume that step
+from a new request by the same user with `{ reauthorized: true }`.
+
 Schema names derive from the trusted user name, company, and purpose. Ownership
 markers prevent a slug collision from adopting another user's schema.
 

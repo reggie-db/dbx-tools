@@ -28,6 +28,7 @@
  */
 
 import { AppKitError, CacheManager, ExecutionError } from "@databricks/appkit";
+import type { CallerToolContext } from "@dbx-tools/appkit";
 import {
   log,
   type BrandContext,
@@ -36,6 +37,7 @@ import {
   id,
   isRecord,
   parseRecord,
+  ReauthResumeDataSchema,
   toNumber,
   toDescription,
 } from "@dbx-tools/shared-core";
@@ -53,7 +55,7 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
 import { resolveUserKey, type MastraPluginConfig } from "./config.ts";
-import { buildModel } from "./model.ts";
+import { buildModel, withModelCaller } from "./model.ts";
 
 const logger = log.logger("mastra/chart");
 
@@ -63,10 +65,16 @@ const logger = log.logger("mastra/chart");
  * TTL for cached chart entries. One hour balances "long enough for
  * the host UI to fetch the chart well after the model finished
  * talking" against "short enough that abandoned chart ids don't
- * pin storage". Matches the typical Databricks OBO token lifetime
- * so any data re-resolution stays inside the original auth window.
+ * pin storage".
  */
 const CHART_CACHE_TTL_SEC = 60 * 60;
+
+/**
+ * Longest a background chart task may use its credential. Chart tools check
+ * that the user's credential covers this before they start the task, and the
+ * task is aborted when it runs longer.
+ */
+export const CHART_TASK_BUDGET_MS = 3 * 60_000;
 
 /** Cache namespace; keeps the chart keyspace tidy. */
 const CHART_CACHE_NAMESPACE = "mastra:chart";
@@ -592,8 +600,7 @@ export interface PrepareChartOptions {
    * Cooperative cancellation. Forwarded to `resolveData` and the
    * planner agent. Note: the chart task continues running in the
    * background after the parent request ends, so external abort
-   * signals are best-effort; typical use is to leave this unset
-   * and let the 1h TTL cap stale entries.
+   * signals are best-effort. {@link CHART_TASK_BUDGET_MS} always applies.
    */
   signal?: AbortSignal;
 }
@@ -625,8 +632,10 @@ export async function prepareChart(opts: PrepareChartOptions): Promise<ChartTool
 
 async function runPrepareChart(chartId: string, opts: PrepareChartOptions): Promise<void> {
   const startedAt = Date.now();
+  const deadline = AbortSignal.timeout(CHART_TASK_BUDGET_MS);
+  const signal = opts.signal ? AbortSignal.any([opts.signal, deadline]) : deadline;
   try {
-    const data = await opts.resolveData(opts.signal);
+    const data = await opts.resolveData(signal);
     if (data.rows.length === 0) {
       throw new ExecutionError("Dataset has no rows; nothing to chart");
     }
@@ -641,7 +650,7 @@ async function runPrepareChart(chartId: string, opts: PrepareChartOptions): Prom
           },
           {
             ...(opts.requestContext ? { requestContext: opts.requestContext } : {}),
-            ...(opts.signal ? { abortSignal: opts.signal } : {}),
+            abortSignal: signal,
           },
         );
     await writeChart({ chartId, result }, opts.userKey);
@@ -1399,17 +1408,21 @@ export function buildRenderDataTool(config: MastraPluginConfig) {
     ]),
     inputSchema: chartPlannerRequestSchema,
     outputSchema: chartToolOutputSchema,
+    resumeSchema: ReauthResumeDataSchema,
     execute: async (input, ctxRaw) => {
       const { title, description, data } = input as ChartPlannerRequest;
-      const ctx = ctxRaw as { requestContext?: RequestContext } | undefined;
-      return prepareChart({
-        config,
-        userKey: resolveUserKey(ctx?.requestContext),
-        title,
-        ...(description ? { description } : {}),
-        resolveData: () => Promise.resolve({ rows: data }),
-        ...(ctx?.requestContext ? { requestContext: ctx.requestContext } : {}),
-      });
+      const ctx = ctxRaw as (CallerToolContext & { requestContext?: RequestContext }) | undefined;
+      const options = { tool: "render_data", budgetMs: CHART_TASK_BUDGET_MS };
+      return withModelCaller(config, ctx, options, () =>
+        prepareChart({
+          config,
+          userKey: resolveUserKey(ctx?.requestContext),
+          title,
+          ...(description ? { description } : {}),
+          resolveData: () => Promise.resolve({ rows: data }),
+          ...(ctx?.requestContext ? { requestContext: ctx.requestContext } : {}),
+        }),
+      );
     },
   });
 }

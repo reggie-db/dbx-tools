@@ -60,5 +60,5 @@ export { normalizeBrandGenerationRequest, brandRequestSubject, GENERATE_BRAND_TO
 export type { GeneratedBrandProfile } from "./src/schema.ts";
 export { generateStructured } from "./src/structured.ts";
 export type { StructuredGenerationOptions } from "./src/structured.ts";
-export { BRAND_WORKFLOW_KEY, BRAND_WORKFLOW_STEPS, brandProgressCacheKey, BrandWorkflowResultSchema, createBrandGenerationWorkflow, createGeneratorWorkflow } from "./src/workflow.ts";
+export { BRAND_WORKFLOW_KEY, BRAND_WORKFLOW_STEPS, brandProgressCacheKey, BrandWorkflowResultSchema, createBrandGenerationWorkflow, GENERATOR_STEP_BUDGET_MS, createGeneratorWorkflow } from "./src/workflow.ts";
 export type { BrandWorkflowOperations, BrandGenerationWorkflow, GeneratorWorkflowOperations, GeneratorWorkflowOptions, GeneratorWorkflow } from "./src/workflow.ts";

@@ -23,6 +23,8 @@
  */
 
 import { ValidationError } from "@databricks/appkit";
+import { type CallerPolicy, withCaller } from "@dbx-tools/appkit";
+import { ReauthResumeDataSchema } from "@dbx-tools/shared-core";
 import { createTool } from "@mastra/core/tools";
 import type { z } from "zod";
 import {
@@ -42,7 +44,7 @@ import {
   WEB_FETCH_TOOL_DESCRIPTION,
   WEB_SEARCH_TOOL_DESCRIPTION,
 } from "./schema.ts";
-import { resolveWebSearchContext, runWebSearch } from "./search.ts";
+import { resolveWebSearchContext, runWebSearch, WEB_SEARCH_BUDGET_MS } from "./search.ts";
 
 /**
  * Validate a tool call's arguments at the runtime boundary. Mastra checks the
@@ -72,6 +74,11 @@ export interface WebSearchToolOptions {
    * omit / `false` for no approval. See {@link ApprovalGate}.
    */
   approval?: ApprovalGate | ApprovalPolicy;
+  /**
+   * Credential `web_search` accepts. Defaults to `obo-preferred`: the signed-in
+   * user's when the host stamped one, otherwise the app's service principal.
+   */
+  policy?: CallerPolicy;
 }
 
 /** Resolve the isolated runtime captured by one standalone tool factory. */
@@ -110,12 +117,23 @@ export function webSearchTool(opts: WebSearchToolOptions = {}) {
     description: WEB_SEARCH_TOOL_DESCRIPTION,
     inputSchema: webSearchToolRequestSchema,
     outputSchema: webSearchResultSchema,
+    resumeSchema: ReauthResumeDataSchema,
     // A search's result URLs aren't known before the call, so a pattern gate
     // is treated as "always gate".
     ...(gate.mode === "none" ? {} : { requireApproval: () => true }),
-    execute: async (input) => {
+    execute: async (input, context) => {
       const request = parseToolInput(webSearchToolRequestSchema, input);
-      return runWebSearch(request, runtime, await resolveWebSearchContext());
+      return withCaller(
+        context,
+        {
+          tool: "web_search",
+          policy: opts.policy ?? "obo-preferred",
+          budgetMs: WEB_SEARCH_BUDGET_MS,
+          replaySafe: true,
+        },
+        async () =>
+          runWebSearch(request, runtime, await resolveWebSearchContext(), context?.abortSignal),
+      );
     },
   });
 }

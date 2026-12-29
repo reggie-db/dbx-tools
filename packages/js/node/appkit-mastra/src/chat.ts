@@ -4,7 +4,15 @@
  * @module
  */
 
-import { log, toError, isRecord, sleep } from "@dbx-tools/shared-core";
+import { stampedCaller } from "@dbx-tools/appkit";
+import {
+  log,
+  toError,
+  isRecord,
+  sleep,
+  ReauthSuspendPayloadSchema,
+  ReauthResumeDataSchema,
+} from "@dbx-tools/shared-core";
 import {
   MASTRA_ROUTES,
   MODEL_ROUTE_PART_TYPE,
@@ -53,6 +61,13 @@ export const CHAT_STREAM_KEEPALIVE_MS = 10_000;
 
 /** Bound reconnects to producerless durable-run topics before ingress times out. */
 export const CHAT_RUN_OBSERVE_IDLE_TIMEOUT_MS = 15_000;
+
+/** Workflow name Mastra persists plain agent runs under. */
+const AGENTIC_LOOP_WORKFLOW = "agentic-loop";
+
+/** Reads of a run that is not stored yet before a resume is treated as settled. */
+const RESUME_OWNER_ATTEMPTS = 10;
+const RESUME_OWNER_RETRY_MS = 100;
 
 /** Maximum age for a persisted `running` snapshot without a local producer. */
 const CHAT_REMOTE_RUN_FRESHNESS_MS = 60_000;
@@ -377,26 +392,116 @@ export async function backgroundRunAccess(
   }
   const memory = agent.runRegistry.getMemoryInfo(runId);
   if (memory?.resourceId && memory.threadId) return matches(memory.resourceId, memory.threadId);
+  const owner = await persistedRunOwner(agent, mastra, runId);
+  return owner ? matches(owner.resource, owner.thread) : false;
+}
+
+/** Read the trusted routing a persisted run started with, or undefined when it is unknown. */
+async function persistedRunOwner(
+  agent: Pick<Agent, "id">,
+  mastra: Pick<Mastra, "getStorage">,
+  runId: string,
+): Promise<{ resource: unknown; thread: unknown } | undefined> {
   const store = await mastra.getStorage()?.getStore("workflows");
-  for (const workflowName of [DurableStepIds.AGENTIC_LOOP, DurableStepIds.AGENTIC_EXECUTION]) {
+  for (const workflowName of [
+    DurableStepIds.AGENTIC_LOOP,
+    DurableStepIds.AGENTIC_EXECUTION,
+    AGENTIC_LOOP_WORKFLOW,
+  ]) {
     const run = await store?.getWorkflowRunById({ runId, workflowName });
     if (!run) continue;
     const snapshot: unknown =
       typeof run.snapshot === "string" ? JSON.parse(run.snapshot) : run.snapshot;
-    if (!isRecord(snapshot) || !isRecord(snapshot.context)) continue;
-    const input = snapshot.context.input;
-    if (
-      !isRecord(input) ||
-      input.__workflowKind !== "durable-agent" ||
-      input.agentId !== agent.id
-    ) {
-      continue;
+    if (!isRecord(snapshot)) continue;
+    let entries: unknown = snapshot.requestContext;
+    if (workflowName !== AGENTIC_LOOP_WORKFLOW) {
+      const input = isRecord(snapshot.context) ? snapshot.context.input : undefined;
+      if (
+        !isRecord(input) ||
+        input.__workflowKind !== "durable-agent" ||
+        input.agentId !== agent.id
+      ) {
+        continue;
+      }
+      entries = input.requestContextEntries;
     }
-    const entries = input.requestContextEntries;
-    if (!isRecord(entries)) return false;
-    return matches(entries[MASTRA_RESOURCE_ID_KEY], entries[MASTRA_THREAD_ID_KEY]);
+    return isRecord(entries)
+      ? { resource: entries[MASTRA_RESOURCE_ID_KEY], thread: entries[MASTRA_THREAD_ID_KEY] }
+      : { resource: undefined, thread: undefined };
   }
-  return false;
+  return undefined;
+}
+
+/**
+ * Whether this caller may resume a run: `denied` when it belongs to another
+ * user or thread, and `settled` when no suspended run can be found. A plain
+ * agent can publish a suspension just before storing it, so an unknown run is
+ * read again briefly.
+ */
+export async function resumeRunAccess(
+  agent: unknown,
+  mastra: Pick<Mastra, "getStorage">,
+  runId: string,
+  requestContext: RequestContext | undefined,
+  wait: (ms: number) => Promise<unknown> = sleep,
+): Promise<"allowed" | "denied" | "settled"> {
+  const scope = requestMemoryScope(requestContext);
+  if (!scope) return "denied";
+  if (isDurableAgent(agent) && agent.runRegistry.has(runId)) {
+    return (await backgroundRunAccess(agent, mastra, runId, requestContext)) ? "allowed" : "denied";
+  }
+  for (let attempt = 0; attempt < RESUME_OWNER_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) await wait(RESUME_OWNER_RETRY_MS);
+    const owner = await persistedRunOwner(agent as Agent, mastra, runId);
+    if (!owner) continue;
+    return owner.resource === scope.resource && owner.thread === scope.thread
+      ? "allowed"
+      : "denied";
+  }
+  return "settled";
+}
+
+/**
+ * Whether this caller may start or resume `runId` through the workflow stream
+ * route. Mastra's custom workflow route opens any stored run by id, so a run
+ * belonging to another user is refused here.
+ */
+export async function workflowRunAccess(
+  mastra: Pick<Mastra, "getStorage" | "getWorkflowById">,
+  workflowId: string,
+  runId: string,
+  resourceId: unknown,
+): Promise<boolean> {
+  let workflowName: string;
+  try {
+    workflowName = mastra.getWorkflowById(workflowId).id;
+  } catch {
+    return true; // The route reports an unknown workflow.
+  }
+  const store = await mastra.getStorage()?.getStore("workflows");
+  const run = await store?.getWorkflowRunById({ runId, workflowName });
+  return !run || (typeof resourceId === "string" && run.resourceId === resourceId);
+}
+
+/** Run ids a chat request resumes, from resume data and from AI SDK approval responses. */
+function resumedRunIds(params: Record<string, unknown>): string[] {
+  if (params.resumeData) return typeof params.runId === "string" ? [params.runId] : [];
+  const last = Array.isArray(params.messages) ? params.messages.at(-1) : undefined;
+  if (!isRecord(last) || last.role !== "assistant") return [];
+  const ids = (params.messages as unknown[]).flatMap((message) =>
+    isRecord(message) && message.role === "assistant" && Array.isArray(message.parts)
+      ? message.parts.flatMap((part) => {
+          const id =
+            isRecord(part) && part.state === "approval-responded" && isRecord(part.approval)
+              ? part.approval.id
+              : undefined;
+          return typeof id === "string" && id.includes("::")
+            ? [id.slice(0, id.lastIndexOf("::"))]
+            : [];
+        })
+      : [],
+  );
+  return [...new Set(ids)];
 }
 
 /** Client request cancellation is detached only for durable background agents. */
@@ -424,7 +529,11 @@ function latestUserText(value: unknown): string | undefined {
   return undefined;
 }
 
-/** Register detached chat, durable observation, and explicit abort routes. */
+/**
+ * Register detached chat, durable observation, and explicit abort routes. The
+ * official `chatRoute({ resumable: true })` does not check who owns a resumed
+ * run and has no run-id observation, replay availability, or abort route.
+ */
 export function agentChatRoutes(config: MastraPluginConfig = {}) {
   const followUps = resolveFollowUpSuggestionsConfig(config.followUpSuggestions);
   const sendReasoning = config.sendReasoning !== false;
@@ -459,11 +568,48 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
         const status = rawStatus as "draft" | "published" | undefined;
         const agent = mastra.getAgentById(agentId);
         const abortSignal = agentAbortSignal(agent, context.req.raw.signal);
+        const resumes = await Promise.all(
+          resumedRunIds(params).map((id) => resumeRunAccess(agent, mastra, id, requestContext)),
+        );
+        if (isRecord(params.resumeData) && "reauthorized" in params.resumeData) {
+          const scope = requestMemoryScope(requestContext);
+          if (
+            !scope ||
+            !ReauthResumeDataSchema.strict().safeParse(params.resumeData).success ||
+            typeof params.toolCallId !== "string" ||
+            !params.toolCallId ||
+            resumes.length !== 1 ||
+            stampedCaller(requestContext)?.auth !== "obo"
+          ) {
+            return Response.json(
+              { error: "A current user credential and pending call are required" },
+              { status: 403 },
+            );
+          }
+          if (resumes[0] === "allowed") {
+            const { runs } = await agent.listSuspendedRuns({
+              resourceId: scope.resource,
+              threadId: scope.thread,
+            });
+            const call = runs
+              .find((run) => run.runId === params.runId)
+              ?.toolCalls.find((candidate) => candidate.toolCallId === params.toolCallId);
+            if (!call) resumes[0] = "settled";
+            else if (
+              call.requiresApproval ||
+              !ReauthSuspendPayloadSchema.safeParse(call.suspendPayload).success
+            )
+              resumes[0] = "denied";
+          }
+        }
+        if (resumes.includes("denied")) {
+          return Response.json({ error: "Run not found or no longer available" }, { status: 404 });
+        }
         const runId =
           typeof params.runId === "string" && params.runId ? params.runId : crypto.randomUUID();
         // A fresh server token prevents a caller from reusing an old run id to
         // inherit its approvals. Resumes retain the original trusted native context.
-        if (params.resumeData === undefined) {
+        if (!params.resumeData) {
           requestContext.setRaw(MASTRA_MCP_APPROVAL_RUN_KEY, crypto.randomUUID());
         }
         const userText = latestUserText(params.messages);
@@ -477,6 +623,7 @@ export function agentChatRoutes(config: MastraPluginConfig = {}) {
         const startTitle = () => startThreadTitle({ agent, requestContext, userText });
         const tracingOptions = activeChatTracingOptions(undefined);
         return deferredChatStream(async () => {
+          if (resumes.includes("settled")) throw new Error(STALE_MASTRA_RESUME_STREAM_TEXT);
           return {
             stream: (
               await handleChatStream({

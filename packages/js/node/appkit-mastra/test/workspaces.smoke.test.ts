@@ -6,9 +6,10 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, it, mock } from "node:test";
-import { CacheManager, type WorkspaceClient } from "@databricks/appkit";
+import { CacheManager } from "@databricks/appkit";
 import { defineTool } from "@databricks/appkit/beta";
 import {
+  MASTRA_USER_KEY,
   FilesCacheManager,
   STREAMING_TOOL_META_KEY,
   ToolRegistryPlugin,
@@ -47,7 +48,6 @@ import {
   databricksWorkspaceConfig,
   DEFAULT_DATABRICKS_WORKSPACE_PATHS,
   inlineSkillsFromLocalMounts,
-  requestWorkspaceClient,
   resolveDatabricksWorkspacePaths,
   type DatabricksWorkspacePathOptions,
 } from "../src/_workspaces.ts";
@@ -56,11 +56,7 @@ import {
   buildAgents,
   CODE_MODE_INSTRUCTION_CHARACTER_BUDGET,
 } from "../src/agents.ts";
-import {
-  DATABRICKS_OAUTH_SCOPES_KEY,
-  MASTRA_USER_EMAIL_KEY,
-  MASTRA_USER_KEY,
-} from "../src/config.ts";
+import { DATABRICKS_OAUTH_SCOPES_KEY, MASTRA_USER_EMAIL_KEY } from "../src/config.ts";
 import { filesystems } from "../src/filesystems.ts";
 import { MontySandbox } from "../src/monty-sandbox.ts";
 import { ORGANIZATION_ASSISTANT_PATH } from "../src/skill-paths.ts";
@@ -322,21 +318,6 @@ describe("databricksWorkspace sandbox", () => {
 });
 
 describe("databricksWorkspace skill source identity", () => {
-  it("uses only active user context to refresh the request workspace client", () => {
-    const initialClient = {} as WorkspaceClient;
-    const serviceClient = {} as WorkspaceClient;
-    const userClient = {} as WorkspaceClient;
-
-    assert.equal(
-      requestWorkspaceClient(initialClient, { client: serviceClient } as never),
-      initialClient,
-    );
-    assert.equal(
-      requestWorkspaceClient(initialClient, { client: userClient, isUserContext: true } as never),
-      userClient,
-    );
-  });
-
   it("does not mount /tmp unless requested", async () => {
     const workspace = databricksWorkspace({ assistantPaths: false, sandbox: false });
     const filesystem = await workspace.resolveFilesystem({
@@ -532,11 +513,11 @@ describe("databricksWorkspace skill source identity", () => {
     );
     await app.writeFile(
       "databricks-jobs/SKILL.md",
-      "---\nname: databricks-jobs\ndescription: User jobs guidance\n---\nUser instructions",
+      "---\nname: databricks-jobs\ndescription: CallerUser jobs guidance\n---\nUser instructions",
     );
     await app.writeFile(
       "personal-runbook/SKILL.md",
-      "---\nname: personal-runbook\ndescription: User-only runbook\n---\nPersonal instructions",
+      "---\nname: personal-runbook\ndescription: CallerUser-only runbook\n---\nPersonal instructions",
     );
     const workspace = databricksWorkspace({
       assistantPaths: false,

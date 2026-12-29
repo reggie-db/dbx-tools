@@ -21,7 +21,15 @@ import {
   type ExecutionContext,
   type WorkspaceClient,
 } from "@databricks/appkit";
-import { type IdentityMode, IDENTITY_MODES } from "@dbx-tools/appkit";
+import {
+  type CallerUser,
+  executionContextAuth,
+  executionContextUserId,
+  type IdentityMode,
+  IDENTITY_MODES,
+  MASTRA_AUTH_MODE_KEY,
+  MASTRA_USER_KEY,
+} from "@dbx-tools/appkit";
 import { configUtils, type ConfigOptions } from "@dbx-tools/core";
 import type { BrandContext } from "@dbx-tools/shared-core";
 import {
@@ -106,13 +114,6 @@ export function configuredMlflowExperiment(options?: ConfigOptions): {
 }
 
 /**
- * `RequestContext` key under which {@link MastraServer} stores the
- * resolved AppKit user. `model.ts` reads it to mint user-scoped
- * Databricks tokens.
- */
-export const MASTRA_USER_KEY = "mastra__user";
-
-/**
  * `RequestContext` keys for AppKit user metadata stamped by
  * {@link MastraServer}. Surfaced as trace metadata via
  * {@link TRACE_REQUEST_CONTEXT_KEYS} so traces are filterable by who
@@ -121,8 +122,6 @@ export const MASTRA_USER_KEY = "mastra__user";
 export const MASTRA_USER_NAME_KEY = "mastra__userName";
 /** Request-context key containing the authenticated user's email address. */
 export const MASTRA_USER_EMAIL_KEY = "mastra__userEmail";
-/** Request-context key identifying the Databricks credential used by the turn. */
-export const MASTRA_AUTH_MODE_KEY = "mastra__authMode";
 
 /**
  * `RequestContext` key for the per-HTTP-request id stamped by
@@ -173,22 +172,6 @@ export const TRACE_REQUEST_CONTEXT_KEYS: readonly string[] = [
   "mastra__model_override",
 ];
 
-/** AppKit execution context plus the canonical user id. */
-export interface User {
-  id: string;
-  executionContext: ExecutionContext;
-}
-
-/**
- * Canonical identity for an AppKit execution context: the OBO user id on a
- * user-scoped call, the service principal id otherwise.
- */
-export function executionContextUserId(context: ExecutionContext): string {
-  if ("principal" in context) return context.principal.userId;
-  if ("userId" in context) return context.userId;
-  return context.serviceUserId;
-}
-
 /**
  * Who a turn is ATTRIBUTED to, which is not always whose Databricks credential
  * runs it. An OBO context's own user id is authoritative. Under the service
@@ -208,7 +191,7 @@ export function attributedUserId(
   executionContext: ExecutionContext,
   forwardedUserId?: string,
 ): string {
-  if ("principal" in executionContext || "isUserContext" in executionContext) {
+  if (executionContextAuth(executionContext) === "obo") {
     return executionContextUserId(executionContext);
   }
   return forwardedUserId ?? executionContextUserId(executionContext);
@@ -218,7 +201,7 @@ export function attributedUserId(
  * Identity every per-user cache entry is namespaced under, so an OBO result
  * cannot be read back by another caller.
  *
- * Prefers the {@link User} that {@link MastraServer} stamps on the request
+ * Prefers the {@link CallerUser} that {@link MastraServer} stamps on the request
  * context, whose id already follows {@link attributedUserId}. The MCP transport
  * routes do not thread that context into tool execution, so those fall back to
  * the ambient execution context (the active OBO scope, or the service
@@ -226,7 +209,7 @@ export function attributedUserId(
  * {@link attributedUserId} instead, so the forwarded user is not lost.
  */
 export function resolveUserKey(requestContext?: RequestContext): string {
-  const user = requestContext?.get(MASTRA_USER_KEY) as User | undefined;
+  const user = requestContext?.get(MASTRA_USER_KEY) as CallerUser | undefined;
   return user?.id ?? executionContextUserId(getExecutionContext());
 }
 
@@ -433,7 +416,8 @@ export interface MastraPluginConfig extends BasePluginConfig {
   /**
    * Explicit Databricks workspace client for every model-backed plugin capability,
    * including primary agents, summaries, titles, charts, follow-up suggestions,
-   * approval explanations, step-budget checks, and image-model discovery. Use this when the request/OBO
+   * approval explanations, step-budget checks, image-model discovery, and the
+   * model list and default-model routes. Use this when the request/OBO
    * workspace is a customer data plane that must not provide Model Serving.
    * Per-call `buildModel` overrides retain precedence.
    */

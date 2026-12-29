@@ -1521,7 +1521,10 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     return this.execute(async () => {
       const context = getExecutionContext();
       const endpoints = await listModelEndpoints(this.config, context);
-      return withModelRouterEndpoints(endpoints, context.client);
+      return withModelRouterEndpoints(
+        endpoints,
+        this.config.modelWorkspaceClient ?? context.client,
+      );
     }, modelCatalogueDefaults);
   }
 

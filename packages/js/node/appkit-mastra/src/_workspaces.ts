@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { WorkspaceClient } from "@databricks/appkit";
 import {
-  tryGetExecutionContext,
+  stampedCaller,
   type PluginContextLike,
   instance,
   type FilesCacheExports,
@@ -69,13 +69,7 @@ import {
 import { stringify as stringifyYaml } from "yaml";
 
 import { withMastraSpan } from "./_telemetry.ts";
-import {
-  DATABRICKS_OAUTH_SCOPES_KEY,
-  MASTRA_USER_EMAIL_KEY,
-  MASTRA_USER_KEY,
-  resolveUserKey,
-  type User,
-} from "./config.ts";
+import { DATABRICKS_OAUTH_SCOPES_KEY, MASTRA_USER_EMAIL_KEY, resolveUserKey } from "./config.ts";
 import {
   filesystems,
   MountedCompositeFilesystem,
@@ -527,23 +521,54 @@ function hasWorkspaceFileScope(requestContext: RequestContext | undefined): bool
   );
 }
 
+/** Reads the client of a user's most recent request. */
+type CurrentWorkspaceClient = () => WorkspaceClient;
+
+const currentWorkspaceClients = new Map<string, WeakRef<{ client: WorkspaceClient }>>();
+
+/**
+ * Record a request's client and return a reader for the newest one. The files
+ * cache retains a user's filesystem across requests, so the filesystem must not
+ * hold the credential of the request that created it. Entries are weak: the
+ * retained filesystem keeps its own alive, and eviction releases the credential.
+ */
+function currentWorkspaceClient(key: string, client: WorkspaceClient): CurrentWorkspaceClient {
+  let entry = currentWorkspaceClients.get(key)?.deref();
+  if (!entry) {
+    for (const [existing, ref] of currentWorkspaceClients) {
+      if (!ref.deref()) currentWorkspaceClients.delete(existing);
+    }
+    entry = { client };
+    currentWorkspaceClients.set(key, new WeakRef(entry));
+  }
+  entry.client = client;
+  const current = entry;
+  return () => current.client;
+}
+
 /** Resolve the request client and authorization-safe files-cache scope. */
 async function resolveFilesCacheScope(context: DatabricksWorkspaceContext): Promise<
   | {
-      client: WorkspaceClient;
+      client: CurrentWorkspaceClient;
       scope: FilesCacheScope;
     }
   | undefined
 > {
   const requestContext = context.requestContext;
-  const user = requestContext?.get(MASTRA_USER_KEY) as User | undefined;
-  const client = user?.executionContext.client as WorkspaceClient | undefined;
-  if (!requestContext || !user || !client) return undefined;
+  const caller = stampedCaller(requestContext);
+  if (!requestContext || !caller) return undefined;
+  const host = String(await caller.client.getHost());
+  // Data read with the user's credential and data read as the app never share a
+  // retained filesystem or cache scope.
+  const userKey =
+    caller.auth === "obo"
+      ? resolveUserKey(requestContext)
+      : `service-principal:${resolveUserKey(requestContext)}`;
   return {
-    client,
+    client: currentWorkspaceClient(JSON.stringify([host, userKey]), caller.client),
     scope: {
-      host: String(await client.getHost()),
-      userKey: resolveUserKey(requestContext),
+      host,
+      userKey,
       ...(process.env.DATABRICKS_WORKSPACE_ID?.trim()
         ? { workspaceId: process.env.DATABRICKS_WORKSPACE_ID.trim() }
         : {}),
@@ -707,7 +732,7 @@ async function resolveSkillFolderFilesystem(
   context: DatabricksWorkspaceContext,
   cacheConfig: DatabricksWorkspaceCache | undefined,
   cache: {
-    client: WorkspaceClient | undefined;
+    client: CurrentWorkspaceClient | undefined;
     fileSystemCache: FileSystemCache | undefined;
   },
 ): Promise<
@@ -1206,8 +1231,7 @@ function filesystemClient(client: WorkspaceClient): Promise<DatabricksSdkClient>
   const owner = client as object;
   let pending = filesystemClients.get(owner);
   if (!pending) {
-    const auth = requestWorkspaceClient(client);
-    const created = createWorkspaceClientFromAuthentication(auth);
+    const created = createWorkspaceClientFromAuthentication(client);
     pending = created;
     filesystemClients.set(owner, pending);
     void created.catch(() => {
@@ -1218,7 +1242,7 @@ function filesystemClient(client: WorkspaceClient): Promise<DatabricksSdkClient>
 }
 
 async function databricksFilesystem(
-  client: WorkspaceClient,
+  client: CurrentWorkspaceClient,
   root: string,
   readOnly: boolean = true,
   createRoot: boolean = !readOnly,
@@ -1232,7 +1256,7 @@ async function databricksFilesystem(
   | undefined
 > {
   const fs = new DatabricksFileSystem({
-    client: () => filesystemClient(client),
+    client: () => filesystemClient(client()),
     root,
     readOnly,
     createRoot,
@@ -1252,21 +1276,6 @@ async function databricksFilesystem(
     });
   }
   return undefined;
-}
-
-/** @internal Keep service context from replacing the request-scoped workspace client. */
-export function requestWorkspaceClient(
-  initialClient: WorkspaceClient,
-  executionContext: ReturnType<typeof tryGetExecutionContext> = tryGetExecutionContext(),
-): WorkspaceClient {
-  if (
-    executionContext &&
-    "isUserContext" in executionContext &&
-    executionContext.isUserContext === true
-  ) {
-    return executionContext.client;
-  }
-  return initialClient;
 }
 
 function verifyFirstFileSystemAccess<TFileSystem extends FileSystem>(

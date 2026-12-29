@@ -26,9 +26,16 @@ import type {
 import {
   toolkitEntries,
   STREAMING_TOOL_META_KEY,
-  type AgentToolModelOutput,
+  type AgentToolHostOptions,
+  callerPolicy,
+  type CallerPolicy,
+  type CallerToolContext,
+  MASTRA_AUTH_MODE_KEY,
   type PluginContextLike,
-  AgentToolExecutionContext,
+  type AgentToolExecutionContext,
+  runAsCaller,
+  stampedCaller,
+  withCaller,
 } from "@dbx-tools/appkit";
 import {
   CODE_MODE_INSTRUCTION_CHARACTER_BUDGET,
@@ -46,6 +53,7 @@ import {
   sequence,
   toUniqueSlug,
   toIdentifier,
+  ReauthResumeDataSchema,
 } from "@dbx-tools/shared-core";
 import { TOOL_PROGRESS_PART_TYPE, ToolProgressEventSchema } from "@dbx-tools/shared-mastra";
 import type {
@@ -57,15 +65,24 @@ import type {
 import { Agent } from "@mastra/core/agent";
 import { createDurableAgent, isDurableAgent } from "@mastra/core/agent/durable";
 import { SkillSearchProcessor, ToolCallFilter, ToolSearchProcessor } from "@mastra/core/processors";
-import type { InputProcessor, OutputProcessor } from "@mastra/core/processors";
+import type {
+  InputProcessor,
+  OutputProcessor,
+  ProcessInputStepResult,
+} from "@mastra/core/processors";
 import { MASTRA_RESOURCE_ID_KEY, MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
 import type { RequestContext } from "@mastra/core/request-context";
 import { resolveAgentSkills, type InlineSkill } from "@mastra/core/skills";
-import type { CodeModeTransport, Tool } from "@mastra/core/tools";
+import type { CodeModeTransport, Tool, ToolHooks } from "@mastra/core/tools";
 import { createCodeMode, createTool } from "@mastra/core/tools";
 import type { Workspace } from "@mastra/core/workspace";
-import { createSkillTools, createWorkspaceTools } from "@mastra/core/workspace";
+import {
+  createSkillTools,
+  createWorkspaceTools,
+  WORKSPACE_TOOLS_PREFIX,
+} from "@mastra/core/workspace";
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
+import type { z } from "zod";
 
 import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
 import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
@@ -87,6 +104,7 @@ import {
 } from "./follow-up-suggestions.ts";
 import { buildGenieOneTools } from "./genie-one.ts";
 import { buildGenieToolkitProvider, resolveGenieSpaces } from "./genie.ts";
+import { resolveIdentityMode } from "./identity.ts";
 import { registerMCP } from "./mcp-client.ts";
 import { withRequestMemoryScope, type MemoryBuilder } from "./memory.ts";
 import {
@@ -101,17 +119,19 @@ import {
   providerHistoryCompatProcessor,
   stripStaleChartsProcessor,
 } from "./processors.ts";
-import {
-  MASTRA_APPLICATION_USER_KEY,
-  MASTRA_ORIGIN_KEY,
-  MASTRA_RESOLVED_CODE_MODE_KEY,
-} from "./request-context.ts";
+import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "./request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "./serving.ts";
 import { TYPOGRAPHY_RULE } from "./style.ts";
 import { buildSummarizeTool } from "./summarize.ts";
 import { buildTraceMessageProcessor } from "./trace-message.ts";
 
 const codeModeLogger = log.logger("mastra/code-mode");
+
+/** Mastra's default Code Mode tool name. */
+const CODE_MODE_TOOL_ID = "execute_typescript";
+
+/** Prefix Mastra gives every workspace tool. */
+const WORKSPACE_FILE_TOOL_PREFIX = `${WORKSPACE_TOOLS_PREFIX}_`;
 
 interface ResolvedCodeModeConfig extends Readonly<Pick<MastraCodeModeConfig, "id" | "timeout">> {
   readonly provider: CodeModeProvider;
@@ -520,7 +540,8 @@ export function backgroundTurnsAvailable(agents: Readonly<Record<string, unknown
  * time, but its constructor also probes an untyped `__model` slot and otherwise
  * calls `getModel()` with an empty request context. Temporarily filling that
  * probe avoids an eager service-principal lookup while preserving the wrapped
- * agent's request-scoped model resolver for real turns.
+ * agent's request-scoped model resolver for real turns. Mastra's `durable` agent
+ * option only makes streams resumable, so it cannot replace this wrapper.
  */
 function createBackgroundAgent(agent: Agent): Agent {
   const modelSlot = "__model";
@@ -814,13 +835,12 @@ function codeModeResolver<TRequestContext extends Record<string, unknown> | unkn
   workspace: Workspace | undefined,
 ): CodeModeResolver<TRequestContext> | undefined {
   if (!config) return undefined;
+  // Keyed by the context object, not stored on it, so a resumed run rebuilds its
+  // tools for the resuming request and nothing unserializable is persisted.
+  const resolved = new WeakMap<object, ReturnType<typeof buildCodeMode>>();
   return (args, resolvedTools) => {
-    const requestContext = args.requestContext as unknown as {
-      get: (key: string) => unknown;
-      set: (key: string, value: unknown) => void;
-    };
-    let pending = requestContext.get(MASTRA_RESOLVED_CODE_MODE_KEY) as
-      Promise<Awaited<ReturnType<typeof buildCodeMode>>> | undefined;
+    const key = args.requestContext as object;
+    let pending = resolved.get(key);
     if (!pending) {
       pending = withMastraSpan(
         "mastra.agent.resolve_code_mode",
@@ -834,11 +854,9 @@ function codeModeResolver<TRequestContext extends Record<string, unknown> | unkn
             args.requestContext,
           ),
       );
-      requestContext.set(MASTRA_RESOLVED_CODE_MODE_KEY, pending);
+      resolved.set(key, pending);
       void pending.catch(() => {
-        if (requestContext.get(MASTRA_RESOLVED_CODE_MODE_KEY) === pending) {
-          requestContext.set(MASTRA_RESOLVED_CODE_MODE_KEY, undefined);
-        }
+        if (resolved.get(key) === pending) resolved.delete(key);
       });
     }
     return pending;
@@ -942,7 +960,14 @@ export async function buildAgents(opts: {
     const inherited = Object.fromEntries(
       Object.entries(entries).filter(([, entry]) => entry.autoInheritable === true),
     );
-    Object.assign(inheritedPluginTools, toolkitEntriesToMastraTools(inherited, provider));
+    Object.assign(
+      inheritedPluginTools,
+      toolkitEntriesToMastraTools(
+        inherited,
+        provider,
+        callerPolicy(resolveIdentityMode(config.genieIdentity)),
+      ),
+    );
   }
   const ambientTools = {
     ...inheritedPluginTools,
@@ -1021,6 +1046,7 @@ export async function buildAgents(opts: {
         })
       : undefined;
     const modelUsageProcessor = buildModelUsageMessageProcessor();
+    const runModel = resolveRunModel(config, def.model);
     const agent = new Agent({
       id,
       name: def.name ?? id,
@@ -1037,7 +1063,7 @@ export async function buildAgents(opts: {
         nativeMcpTools.available,
       ),
       ...(def.requestContextSchema ? { requestContextSchema: def.requestContextSchema } : {}),
-      model: resolveModel(config, def.model),
+      model: runModel.model,
       defaultOptions: async ({ requestContext }) => {
         const budget = await stepBudgetOptions(
           config,
@@ -1046,9 +1072,12 @@ export async function buildAgents(opts: {
         let lastModel: string | undefined;
         const options: AgentExecutionOptions<undefined> = {
           ...budget,
-          ...(def.ambientTools !== false && nativeMcpTools.available
-            ? { hooks: nativeMcpTools.approvalHooks(requestContext) }
-            : {}),
+          hooks: {
+            ...(def.ambientTools !== false && nativeMcpTools.available
+              ? nativeMcpTools.approvalHooks(requestContext)
+              : {}),
+            beforeToolCall: credentialToolHook(agentCodeModeConfig),
+          },
           async prepareStep(args) {
             await budget.prepareStep?.(args);
             const route = modelRoutePartData(requestContext, args.runId);
@@ -1093,6 +1122,7 @@ export async function buildAgents(opts: {
         ...(def.ambientTools !== false && nativeMcpTools.available
           ? [nativeMcpTools.readinessProcessor()]
           : []),
+        ...(runModel.processor ? [runModel.processor] : []),
         modelUsageProcessor,
         ...inputProcessors,
         ...(toolSearchProcessor ? [toolSearchProcessor] : []),
@@ -1342,6 +1372,83 @@ function resolveModel(
 }
 
 /**
+ * Pair an agent's model with the processor that renews its credential. A durable
+ * run keeps the model it started with, whose headers hold the original request's
+ * token, so steps after a resume need the same endpoint with the resuming
+ * request's credential. Application-provided models manage their own credentials.
+ */
+function resolveRunModel(
+  config: MastraPluginConfig,
+  override: AnyMastraAgentDefinition["model"],
+): { model: AgentConfig["model"]; processor?: InputProcessor } {
+  const effective = override ?? config.defaultModel;
+  const model = resolveModel(config, override);
+  if (typeof model !== "function" || (effective !== undefined && typeof effective !== "string")) {
+    return { model };
+  }
+  const resolvedFor = new WeakSet<object>();
+  const renewed = new WeakMap<object, ReturnType<typeof buildModel>>();
+  return {
+    model: (args) => {
+      resolvedFor.add(args.requestContext);
+      return model(args);
+    },
+    processor: {
+      id: "databricks-model-credential",
+      description: "Uses the resuming request's credential for model calls after a run resumes.",
+      async processInputStep({ model: current, requestContext }) {
+        if (!requestContext || resolvedFor.has(requestContext)) return undefined;
+        let next = renewed.get(requestContext);
+        if (!next) {
+          next = buildModel(config, requestContext, { continueModelId: current.modelId });
+          renewed.set(requestContext, next);
+        }
+        return { model: (await next) as unknown as ProcessInputStepResult["model"] };
+      },
+    },
+  };
+}
+
+/** Longest a workspace file tool is expected to need the user's credential. */
+const WORKSPACE_TOOL_BUDGET_MS = 30_000;
+
+/** Default run time allowed for one Code Mode program; matches Mastra's timeout. */
+const CODE_MODE_BUDGET_MS = 30_000;
+
+/**
+ * Pause Mastra-owned tools that use the user's credential before it expires.
+ * Workspace file tools and Code Mode have no `execute` of ours to guard, and
+ * tools called from inside a Code Mode program cannot suspend on their own.
+ */
+function credentialToolHook(
+  codeMode: ResolvedCodeModeConfig | undefined,
+): NonNullable<ToolHooks["beforeToolCall"]> {
+  const codeModeId = codeMode ? (codeMode.id ?? CODE_MODE_TOOL_ID) : undefined;
+  return async ({ toolName, context }) => {
+    const isCodeMode = toolName === codeModeId;
+    if (!isCodeMode && !toolName.startsWith(WORKSPACE_FILE_TOOL_PREFIX)) return undefined;
+    const call = context as
+      (Pick<CallerToolContext, "requestContext"> & CallerToolContext["agent"]) | undefined;
+    if (call?.requestContext?.get(MASTRA_AUTH_MODE_KEY) !== "obo") return undefined;
+    let ready = false;
+    await withCaller(
+      { requestContext: call.requestContext, agent: call },
+      {
+        tool: toolName,
+        policy: "obo-required",
+        budgetMs: isCodeMode
+          ? (codeMode?.timeout ?? CODE_MODE_BUDGET_MS)
+          : WORKSPACE_TOOL_BUDGET_MS,
+      },
+      () => {
+        ready = true;
+      },
+    );
+    return ready ? undefined : { proceed: false, output: undefined };
+  };
+}
+
+/**
  * Resolve only the tools explicitly supplied by one agent definition.
  * Callback errors propagate verbatim so the original stack survives - the
  * caller already knows which agent was registering.
@@ -1431,7 +1538,11 @@ function resolveProvider(
     }) as MastraPluginToolkitProvider;
   }
   const plugin = context?.getPlugins().get(propName);
-  return adaptPluginToolkit(plugin, propName);
+  return adaptPluginToolkit(
+    plugin,
+    propName,
+    callerPolicy(resolveIdentityMode(config.genieIdentity)),
+  );
 }
 
 type ContextualToolProvider = Partial<Pick<ToolProvider, "getAgentTools">> & {
@@ -1457,6 +1568,7 @@ type ContextualToolProvider = Partial<Pick<ToolProvider, "getAgentTools">> & {
 function adaptPluginToolkit(
   plugin: unknown,
   pluginName: string,
+  userPolicy: CallerPolicy,
 ): MastraPluginToolkitProvider | null {
   if (!plugin || typeof plugin !== "object") return null;
   const p = plugin as ContextualToolProvider;
@@ -1473,9 +1585,9 @@ function adaptPluginToolkit(
           ? p.toolkit(opts)
           : toolkitEntriesFromDefinitions(pluginName, p.getAgentTools!(), opts);
       if (isPromiseLike(entries)) {
-        return entries.then((resolved) => toolkitEntriesToMastraTools(resolved, p));
+        return entries.then((resolved) => toolkitEntriesToMastraTools(resolved, p, userPolicy));
       }
-      return toolkitEntriesToMastraTools(entries, p);
+      return toolkitEntriesToMastraTools(entries, p, userPolicy);
     },
   };
 }
@@ -1495,10 +1607,11 @@ function isPromiseLike<T>(value: T | Promise<T>): value is Promise<T> {
 function toolkitEntriesToMastraTools(
   entries: Record<string, ToolkitEntry>,
   plugin: ContextualToolProvider,
+  userPolicy: CallerPolicy,
 ): MastraTools {
   const tools: MastraTools = {};
   for (const [key, entry] of Object.entries(entries)) {
-    tools[key] = toolkitEntryToMastraTool(entry, plugin);
+    tools[key] = toolkitEntryToMastraTool(entry, plugin, userPolicy);
   }
   return tools;
 }
@@ -1506,16 +1619,24 @@ function toolkitEntriesToMastraTools(
 /**
  * Wrap a single {@link AppKitToolkitEntry} as a Mastra tool whose
  * `execute` dispatches back through `plugin.executeAgentTool(...)` so
- * AppKit's OBO auth (`asUser`), telemetry spans, and the Mastra memory resource
- * id stay intact. JSON Schema parameters pass through unchanged - Mastra's
+ * telemetry spans and the Mastra memory resource id stay intact. The call runs in
+ * the AppKit scope of the request context's user, under the tool's declared
+ * `caller` policy or, for `requiresUserContext` tools, the policy of the
+ * configured identity mode. JSON Schema parameters pass through unchanged - Mastra's
  * `PublicSchema` accepts `JSONSchema7` directly via `@mastra/schema-compat`.
  */
-function toolkitEntryToMastraTool(entry: ToolkitEntry, plugin: ContextualToolProvider): Tool {
+function toolkitEntryToMastraTool(
+  entry: ToolkitEntry,
+  plugin: ContextualToolProvider,
+  userPolicy: CallerPolicy,
+): Tool {
   const annotations = entry.annotations ?? entry.def.annotations;
-  const definition = entry.def as AgentToolDefinition &
-    Pick<Tool, "mcp"> & { toModelOutput?: AgentToolModelOutput };
+  const definition = entry.def as AgentToolDefinition & Pick<Tool, "mcp"> & AgentToolHostOptions;
   const mcpMeta = definition.mcp?._meta;
   const effect = annotations?.effect;
+  const caller = definition.caller;
+  const policy = caller?.policy ?? (annotations?.requiresUserContext ? userPolicy : undefined);
+  const replaySafe = caller?.replaySafe ?? (effect === "read" || annotations?.readOnly === true);
   const requiresApproval = effect === "destructive" || annotations?.destructive === true;
   return createTool({
     id: `${entry.pluginName}__${entry.localName}`,
@@ -1525,6 +1646,7 @@ function toolkitEntryToMastraTool(entry: ToolkitEntry, plugin: ContextualToolPro
       ? { toModelOutput: definition.toModelOutput }
       : {}),
     ...(requiresApproval ? { requireApproval: true } : {}),
+    ...(policy ? { resumeSchema: ReauthResumeDataSchema as z.ZodType<unknown> } : {}),
     ...(annotations || mcpMeta
       ? {
           mcp: {
@@ -1544,7 +1666,7 @@ function toolkitEntryToMastraTool(entry: ToolkitEntry, plugin: ContextualToolPro
     execute: async (input: unknown, context: unknown) => {
       const execution = context as
         | {
-            agent?: { toolCallId?: string };
+            agent?: CallerToolContext["agent"] & { toolCallId?: string };
             abortSignal?: AbortSignal;
             requestContext?: { get(key: string): unknown };
             writer?: {
@@ -1559,29 +1681,44 @@ function toolkitEntryToMastraTool(entry: ToolkitEntry, plugin: ContextualToolPro
       const origin = execution?.requestContext?.get(MASTRA_ORIGIN_KEY);
       const toolCallId = execution?.agent?.toolCallId;
       const writer = execution?.writer;
-      return plugin.executeAgentTool!(entry.localName, input, execution?.abortSignal, {
-        ...(typeof applicationUserId === "string" || applicationUserId === null
-          ? { applicationUserId }
-          : {}),
-        ...(typeof resourceId === "string" ? { resourceId } : {}),
-        ...(typeof threadId === "string" ? { threadId } : {}),
-        ...(typeof model === "string" ? { model } : {}),
-        ...(typeof origin === "string" ? { origin } : {}),
-        ...(writer && toolCallId
-          ? {
-              writeProgress: async (event, options) => {
-                const parsed = ToolProgressEventSchema.parse(event);
-                await writer
-                  .custom({
-                    type: TOOL_PROGRESS_PART_TYPE,
-                    data: { toolCallId, event: parsed },
-                    ...(options?.transient ? { transient: true } : {}),
-                  })
-                  .catch(() => undefined);
-              },
-            }
-          : {}),
-      });
+      const run = () =>
+        plugin.executeAgentTool!(entry.localName, input, execution?.abortSignal, {
+          ...(typeof applicationUserId === "string" || applicationUserId === null
+            ? { applicationUserId }
+            : {}),
+          ...(typeof resourceId === "string" ? { resourceId } : {}),
+          ...(typeof threadId === "string" ? { threadId } : {}),
+          ...(typeof model === "string" ? { model } : {}),
+          ...(typeof origin === "string" ? { origin } : {}),
+          ...(writer && toolCallId
+            ? {
+                writeProgress: async (event, options) => {
+                  const parsed = ToolProgressEventSchema.parse(event);
+                  await writer
+                    .custom({
+                      type: TOOL_PROGRESS_PART_TYPE,
+                      data: { toolCallId, event: parsed },
+                      ...(options?.transient ? { transient: true } : {}),
+                    })
+                    .catch(() => undefined);
+                },
+              }
+            : {}),
+        });
+      if (policy) {
+        return withCaller(
+          execution,
+          {
+            tool: `${entry.pluginName}.${entry.localName}`,
+            policy,
+            replaySafe,
+            ...(caller?.budgetMs !== undefined ? { budgetMs: caller.budgetMs } : {}),
+          },
+          run,
+        );
+      }
+      const stamped = stampedCaller(execution?.requestContext);
+      return stamped ? runAsCaller(stamped, run) : run();
     },
   });
 }

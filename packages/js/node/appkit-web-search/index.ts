@@ -33,7 +33,7 @@ export type { WebSearchExecutor, WebSearchRuntime, WebSearchRuntimeInput } from 
 export { WEB_SEARCH_TOOL_DESCRIPTION, WEB_FETCH_TOOL_DESCRIPTION, webSearchRequestSchema, webSearchToolRequestSchema, webSearchCitationSchema, webSearchResultSchema, webFetchRequestSchema, webFetchResultSchema } from "./src/schema.ts";
 export type { WebSearchRequest, WebSearchToolRequest, WebSearchCitation, WebSearchResult, WebFetchRequest, WebFetchResult } from "./src/schema.ts";
 export { parseDdgHtml, runScrapeSearch } from "./src/scrape.ts";
-export { resolveWebSearchContext, selectWebSearchEndpoint, runWebSearch } from "./src/search.ts";
+export { WEB_SEARCH_BUDGET_MS, resolveWebSearchContext, selectWebSearchEndpoint, runWebSearch } from "./src/search.ts";
 export type { WebSearchContext, WebSearchModelSelectionOptions } from "./src/search.ts";
 export { webSearchTool, webFetchTool } from "./src/tool.ts";
 export type { WebSearchToolOptions } from "./src/tool.ts";

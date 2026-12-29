@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { getListeningPort, runWithRequestContext } from "@databricks/appkit/testing";
+import { MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import { Mastra } from "@mastra/core/mastra";
 import { createTool } from "@mastra/core/tools";
 import express from "express";
@@ -9,7 +10,7 @@ import { z } from "zod";
 
 import { MastraServer } from "../src/_server-adapter.ts";
 import type { MastraPluginConfig } from "../src/config.ts";
-import { MASTRA_USER_KEY } from "../src/config.ts";
+
 import { mcpServerOptions } from "../src/mcp.ts";
 
 describe("built-in MCP configuration", () => {

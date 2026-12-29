@@ -6,7 +6,7 @@
  * @module
  */
 
-import { type PluginContextLike, instance } from "@dbx-tools/appkit";
+import { type PluginContextLike, instance, runAsCaller, stampedCaller } from "@dbx-tools/appkit";
 import { log, toError, isRecord } from "@dbx-tools/shared-core";
 
 import type { MemoryTurn } from "./_contracts.ts";
@@ -40,16 +40,9 @@ export async function attachMastraTurnSaver(
       const assistant = latestText(messageList.get.response.db(), "assistant");
       if (!user || !assistant) return messageList;
       try {
-        await saveTurn(
-          {
-            agentId,
-            actorId,
-            threadId,
-            user,
-            assistant,
-          },
-          abortSignal,
-        );
+        const caller = stampedCaller(requestContext);
+        const save = () => saveTurn({ agentId, actorId, threadId, user, assistant }, abortSignal);
+        await (caller ? runAsCaller(caller, save) : save());
       } catch (error) {
         logger.warn("turn save failed", { error: toError(error), agentId });
       }

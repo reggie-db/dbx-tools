@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import { Agent } from "@mastra/core/agent";
 import {
   MASTRA_RESOURCE_ID_KEY,
@@ -14,7 +15,6 @@ import {
   DATABRICKS_OAUTH_SCOPES_KEY,
   MASTRA_REQUEST_ID_KEY,
   MASTRA_USER_EMAIL_KEY,
-  MASTRA_USER_KEY,
 } from "../src/config.ts";
 import {
   FOLLOW_UP_NATIVE_QUESTIONS_KEY,

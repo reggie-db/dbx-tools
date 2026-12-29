@@ -114,13 +114,17 @@ export class EmailPlugin extends ToolRegistryPlugin<EmailPluginConfig> {
    * arguments instead of `unknown`.
    */
   protected readonly toolRegistry: ToolRegistry = {
-    [SEND_TOOL]: defineTool({
-      description: SEND_EMAIL_DESCRIPTION,
-      schema: emailMessageSchema,
-      annotations: { effect: "write", requiresUserContext: true },
-      autoInheritable: false,
-      execute: async (args, signal) => this.send(emailMessageSchema.parse(args), undefined, signal),
-    }),
+    [SEND_TOOL]: Object.assign(
+      defineTool({
+        description: SEND_EMAIL_DESCRIPTION,
+        schema: emailMessageSchema,
+        annotations: { effect: "write", requiresUserContext: true },
+        autoInheritable: false,
+        execute: async (args, signal) =>
+          this.send(emailMessageSchema.parse(args), undefined, signal),
+      }),
+      { caller: { policy: "obo-preferred" as const, budgetMs: false as const } },
+    ),
   };
 
   /**

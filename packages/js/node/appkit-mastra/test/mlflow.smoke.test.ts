@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type WorkspaceClientLike } from "@dbx-tools/appkit";
+import { MASTRA_AUTH_MODE_KEY, type WorkspaceClientLike } from "@dbx-tools/appkit";
 import { Agent } from "@mastra/core/agent";
 import { MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
 import { createMockModel } from "@mastra/core/test-utils/llm-mock";
@@ -18,11 +18,7 @@ import type { ReadableSpan, Span, SpanProcessor } from "@opentelemetry/sdk-trace
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 
 import { AppMlflowTraceInfoSpanProcessor } from "../src/_telemetry.ts";
-import {
-  configuredMlflowExperiment,
-  MASTRA_AUTH_MODE_KEY,
-  MASTRA_USER_EMAIL_KEY,
-} from "../src/config.ts";
+import { configuredMlflowExperiment, MASTRA_USER_EMAIL_KEY } from "../src/config.ts";
 import {
   AgentTraceSpanProcessor,
   appMlflowTraceInfoConfigured,

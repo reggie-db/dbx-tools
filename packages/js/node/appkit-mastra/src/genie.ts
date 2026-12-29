@@ -15,9 +15,8 @@
  * Space description and serialized-space lookups are available for
  * grounding when the agent needs schema context.
  *
- * Each tool's `execute` pulls the per-request
- * {@link WorkspaceClient} off `ctx.requestContext` (stamped by
- * `MastraServer` under {@link MASTRA_USER_KEY}) and the per-call
+ * Each tool's `execute` resolves the per-request {@link WorkspaceClient}
+ * from `ctx.requestContext` through `withCaller` and reads the per-call
  * `writer` / `abortSignal` off `ctx`, so the tools are stateless
  * across requests and the central agent owns the loop.
  *
@@ -37,7 +36,6 @@
  */
 
 import {
-  AuthenticationError,
   CacheManager,
   ConfigurationError,
   ExecutionError,
@@ -46,25 +44,39 @@ import {
 } from "@databricks/appkit";
 import type { WorkspaceClient } from "@databricks/appkit";
 import {
+  callerPolicy,
   STREAMING_TOOL_META_KEY,
   type PluginContextLike,
   type IdentityMode,
   instance,
+  withCaller,
+  type WithCallerOptions,
 } from "@dbx-tools/appkit";
 import { createCache } from "@dbx-tools/cache";
 import { genieEventChat, getGenieSpace, genieSampleQuestions } from "@dbx-tools/genie";
-import { log, toError, errorContext, toDescription, toIdentifier } from "@dbx-tools/shared-core";
+import {
+  errorContext,
+  log,
+  ReauthResumeDataSchema,
+  toDescription,
+  toError,
+  toIdentifier,
+} from "@dbx-tools/shared-core";
 import { type GenieMessage, GenieMessageSchema } from "@dbx-tools/shared-genie";
 import type { StartedEvent } from "@dbx-tools/shared-mastra";
-import type { RequestContext } from "@mastra/core/request-context";
-import { MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
+import { MASTRA_THREAD_ID_KEY, RequestContext } from "@mastra/core/request-context";
 import { createTool, type ToolExecutionContext } from "@mastra/core/tools";
 import { z } from "zod";
 
 import { recordActiveTraceAuth, stampGenieToolSpan } from "./_telemetry.ts";
 import type { MastraTools } from "./agents.ts";
-import { chartPlannerRequestSchema, chartToolOutputSchema, prepareChart } from "./chart.ts";
-import { MASTRA_USER_KEY, resolveUserKey, type MastraPluginConfig, type User } from "./config.ts";
+import {
+  CHART_TASK_BUDGET_MS,
+  chartPlannerRequestSchema,
+  chartToolOutputSchema,
+  prepareChart,
+} from "./chart.ts";
+import { resolveUserKey, type MastraPluginConfig } from "./config.ts";
 import { FOLLOW_UP_NATIVE_QUESTIONS_KEY } from "./follow-up-suggestions.ts";
 import { resolveIdentityMode } from "./identity.ts";
 import { fetchStatementData } from "./statement.ts";
@@ -107,47 +119,35 @@ export type GenieSpacesConfig = Record<string, GenieSpaceConfig | string>;
 type ToolExecuteCtx =
   Pick<ToolExecutionContext, "requestContext" | "writer" | "abortSignal" | "agent"> | undefined;
 
-/**
- * Pull the per-request {@link WorkspaceClient} off the active
- * `RequestContext`. The Mastra plugin's server middleware stamps
- * a {@link User} on the context under {@link MASTRA_USER_KEY}
- * for every request; tools fail loudly when it's missing because
- * that means the Mastra plugin isn't running (e.g. a tool was
- * invoked outside the chat route).
- */
-function requireClient(
+/** Longest a Genie question is expected to run; later polling needs the same credential. */
+const ASK_BUDGET_MS = 2 * 60_000;
+
+/** Budget for a single space or statement read. */
+const READ_BUDGET_MS = 60_000;
+
+/** Run one Genie tool with the credential {@link MastraPluginConfig.genieIdentity} selects. */
+function withGenieCaller<T>(
   ctx: ToolExecuteCtx,
-  toolId: string,
-  identityMode: IdentityMode = "user",
-): {
-  client: WorkspaceClient;
-  requestContext: RequestContext;
-} {
-  const requestContext = ctx?.requestContext;
-  if (!requestContext) {
-    throw ConfigurationError.resourceNotFound(
-      `${toolId} request context`,
-      "Invoke the tool from an agent turn served by the mastra plugin.",
-    );
-  }
-  const user = requestContext.get(MASTRA_USER_KEY) as User | undefined;
-  if (!user) {
-    throw ConfigurationError.resourceNotFound(
-      `${toolId} user context`,
-      "Invoke the tool from an agent turn served by the mastra plugin, which stamps the AppKit user on the Mastra request context.",
-    );
-  }
-  const auth = "isUserContext" in user.executionContext ? "obo" : "service-principal";
-  if (identityMode === "user" && auth !== "obo") {
-    throw AuthenticationError.missingToken("user workspace identity");
-  }
-  if (identityMode === "service-principal" && auth !== "service-principal") {
-    throw new AuthenticationError(
-      "A service-principal workspace identity is required for this Genie tool",
-    );
-  }
-  recordActiveTraceAuth(auth);
-  return { client: user.executionContext.client, requestContext };
+  options: { tool: string; identityMode: IdentityMode } & Pick<
+    WithCallerOptions,
+    "budgetMs" | "replaySafe"
+  >,
+  fn: (client: WorkspaceClient, requestContext: RequestContext) => Promise<T>,
+): Promise<T | undefined> {
+  const { identityMode, ...callerOptions } = options;
+  return withCaller(
+    ctx,
+    {
+      budgetMs: READ_BUDGET_MS,
+      replaySafe: true,
+      ...callerOptions,
+      policy: callerPolicy(identityMode),
+    },
+    ({ client, auth }) => {
+      recordActiveTraceAuth(auth);
+      return fn(client, ctx?.requestContext ?? new RequestContext());
+    },
+  );
 }
 
 /**
@@ -452,122 +452,132 @@ function buildAskGenieTool(opts: {
     outputSchema: z.object({
       message: GenieMessageSchema,
     }),
+    resumeSchema: ReauthResumeDataSchema,
     execute: async ({ question }, ctxRaw) => {
       const ctx = ctxRaw as ToolExecuteCtx;
       stampGenieToolSpan();
-      const { client, requestContext } = requireClient(ctx, toolId, identityMode);
-      const writer = ctx?.writer;
-      const toolCallId = ctx?.agent?.toolCallId;
-      const signal = ctx?.abortSignal;
-      const threadId = requestContext.get(MASTRA_THREAD_ID_KEY) as string | undefined;
+      // Genie accepted the question once it reports an event. Asking again would
+      // duplicate it, so a later credential rejection is reported instead.
+      let asked = false;
+      return withGenieCaller(
+        ctx,
+        { tool: toolId, identityMode, budgetMs: ASK_BUDGET_MS, replaySafe: () => !asked },
+        async (client, requestContext) => {
+          const writer = ctx?.writer;
+          const toolCallId = ctx?.agent?.toolCallId;
+          const signal = ctx?.abortSignal;
+          const threadId = requestContext.get(MASTRA_THREAD_ID_KEY) as string | undefined;
 
-      // Bounce placeholder / no-op questions BEFORE spending a Genie
-      // round-trip on them. Genie answers any of these with "Your
-      // request 'noop' does not relate to..." - useless noise that
-      // shows up in the UI and eats one of the workspace's 5
-      // questions/minute. Returning a clear error here surfaces the
-      // issue to the agent loop so the model corrects course instead
-      // of wasting a turn.
-      const trimmed = question.trim();
-      if (trimmed.length === 0 || PLACEHOLDER_QUESTIONS.has(trimmed.toLowerCase())) {
-        throw ValidationError.invalidValue(
-          `${toolId}.question`,
-          question,
-          "a real natural-language question, not a placeholder; skip the call instead",
-        );
-      }
-
-      const state = conversationState(requestContext, spaceId);
-      const ownsReusableConversation = reserveConversation(state);
-      try {
-        // Only the reserved lane seeds and updates the thread's reusable
-        // conversation. Concurrent lanes deliberately start fresh conversations.
-        const cacheKey = ownsReusableConversation
-          ? await conversationCacheKey(spaceId, threadId, resolveUserKey(requestContext))
-          : undefined;
-        if (ownsReusableConversation) {
-          await ensureConversationSeeded(state, cacheKey);
-        }
-
-        // Each invocation keeps its conversation id locally. Only the reusable
-        // lane publishes updates to shared request and cross-request state.
-        let conversationId = ownsReusableConversation ? state.conversationId : undefined;
-
-        const startedEvent: StartedEvent = {
-          type: "started",
-          spaceId,
-          content: question,
-        };
-        await safeWriteProgress(logger, writer, toolCallId, startedEvent);
-
-        const runTurn = async (): Promise<GenieMessage> => {
-          const seedConversationId = conversationId;
-          let finalMessage: GenieMessage | undefined;
-          for await (const event of genieEventChat(spaceId, question, {
-            workspaceClient: client,
-            ...(agentMode !== undefined ? { agentMode } : {}),
-            ...(seedConversationId ? { conversationId: seedConversationId } : {}),
-            ...(signal ? { context: signal } : {}),
-          })) {
-            if (event.type !== "message") {
-              if (event.type === "suggested_questions") {
-                const current = requestContext.getRaw(FOLLOW_UP_NATIVE_QUESTIONS_KEY);
-                const questions = Array.isArray(current)
-                  ? current.filter((value): value is string => typeof value === "string")
-                  : [];
-                requestContext.setRaw(FOLLOW_UP_NATIVE_QUESTIONS_KEY, [
-                  ...new Set([...questions, ...event.questions]),
-                ]);
-              }
-              await safeWriteProgress(logger, writer, toolCallId, event);
-            }
-            const eventConversationId = event.conversation_id;
-            if (eventConversationId) {
-              conversationId = eventConversationId;
-              if (ownsReusableConversation) state.conversationId = eventConversationId;
-            }
-            if (event.type === "result") {
-              finalMessage = event.message;
-            }
+          // Bounce placeholder / no-op questions BEFORE spending a Genie
+          // round-trip on them. Genie answers any of these with "Your
+          // request 'noop' does not relate to..." - useless noise that
+          // shows up in the UI and eats one of the workspace's 5
+          // questions/minute. Returning a clear error here surfaces the
+          // issue to the agent loop so the model corrects course instead
+          // of wasting a turn.
+          const trimmed = question.trim();
+          if (trimmed.length === 0 || PLACEHOLDER_QUESTIONS.has(trimmed.toLowerCase())) {
+            throw ValidationError.invalidValue(
+              `${toolId}.question`,
+              question,
+              "a real natural-language question, not a placeholder; skip the call instead",
+            );
           }
-          if (!finalMessage) {
-            throw ExecutionError.missingData("Genie result event");
-          }
-          return finalMessage;
-        };
 
-        let finalMessage: GenieMessage;
-        try {
-          finalMessage = await runTurn();
-        } catch (err) {
-          // A rejected conversation id is stale or inaccessible. Reset this
-          // lane and retry once with a fresh Genie conversation.
-          const rejectedConversationId = conversationId;
-          if (rejectedConversationId && errorContext(err).notAccessible) {
-            logger.warn("conversation-cache:stale, resetting", {
-              spaceId,
-              conversationId: rejectedConversationId,
-              error: toError(err),
-            });
+          const state = conversationState(requestContext, spaceId);
+          const ownsReusableConversation = reserveConversation(state);
+          try {
+            // Only the reserved lane seeds and updates the thread's reusable
+            // conversation. Concurrent lanes deliberately start fresh conversations.
+            const cacheKey = ownsReusableConversation
+              ? await conversationCacheKey(spaceId, threadId, resolveUserKey(requestContext))
+              : undefined;
             if (ownsReusableConversation) {
-              await evictCachedConversationId(cacheKey);
-              state.conversationId = undefined;
+              await ensureConversationSeeded(state, cacheKey);
             }
-            conversationId = undefined;
-            finalMessage = await runTurn();
-          } else {
-            throw err;
+
+            // Each invocation keeps its conversation id locally. Only the reusable
+            // lane publishes updates to shared request and cross-request state.
+            let conversationId = ownsReusableConversation ? state.conversationId : undefined;
+
+            const startedEvent: StartedEvent = {
+              type: "started",
+              spaceId,
+              content: question,
+            };
+            await safeWriteProgress(logger, writer, toolCallId, startedEvent);
+
+            const runTurn = async (): Promise<GenieMessage> => {
+              const seedConversationId = conversationId;
+              let finalMessage: GenieMessage | undefined;
+              for await (const event of genieEventChat(spaceId, question, {
+                workspaceClient: client,
+                ...(agentMode !== undefined ? { agentMode } : {}),
+                ...(seedConversationId ? { conversationId: seedConversationId } : {}),
+                ...(signal ? { context: signal } : {}),
+              })) {
+                asked = true;
+                if (event.type !== "message") {
+                  if (event.type === "suggested_questions") {
+                    const current = requestContext.getRaw(FOLLOW_UP_NATIVE_QUESTIONS_KEY);
+                    const questions = Array.isArray(current)
+                      ? current.filter((value): value is string => typeof value === "string")
+                      : [];
+                    requestContext.setRaw(FOLLOW_UP_NATIVE_QUESTIONS_KEY, [
+                      ...new Set([...questions, ...event.questions]),
+                    ]);
+                  }
+                  await safeWriteProgress(logger, writer, toolCallId, event);
+                }
+                const eventConversationId = event.conversation_id;
+                if (eventConversationId) {
+                  conversationId = eventConversationId;
+                  if (ownsReusableConversation) state.conversationId = eventConversationId;
+                }
+                if (event.type === "result") {
+                  finalMessage = event.message;
+                }
+              }
+              if (!finalMessage) {
+                throw ExecutionError.missingData("Genie result event");
+              }
+              return finalMessage;
+            };
+
+            let finalMessage: GenieMessage;
+            try {
+              finalMessage = await runTurn();
+            } catch (err) {
+              // A rejected conversation id is stale or inaccessible. Reset this
+              // lane and retry once with a fresh Genie conversation.
+              const rejectedConversationId = conversationId;
+              if (rejectedConversationId && errorContext(err).notAccessible) {
+                logger.warn("conversation-cache:stale, resetting", {
+                  spaceId,
+                  conversationId: rejectedConversationId,
+                  error: toError(err),
+                });
+                if (ownsReusableConversation) {
+                  await evictCachedConversationId(cacheKey);
+                  state.conversationId = undefined;
+                }
+                conversationId = undefined;
+                finalMessage = await runTurn();
+              } else {
+                throw err;
+              }
+            }
+
+            if (ownsReusableConversation) {
+              await saveCachedConversationId(cacheKey, conversationId);
+            }
+
+            return { message: stripSuggestedQuestions(finalMessage) };
+          } finally {
+            if (ownsReusableConversation) state.reusableConversationInFlight = false;
           }
-        }
-
-        if (ownsReusableConversation) {
-          await saveCachedConversationId(cacheKey, conversationId);
-        }
-
-        return { message: stripSuggestedQuestions(finalMessage) };
-      } finally {
-        if (ownsReusableConversation) state.reusableConversationInFlight = false;
-      }
+        },
+      );
     },
   });
 }
@@ -598,25 +608,27 @@ function buildSpaceDescriptionTool(opts: {
       description: z.string().optional(),
       warehouseId: z.string().optional(),
     }),
+    resumeSchema: ReauthResumeDataSchema,
     execute: async (_input, ctxRaw) => {
       const ctx = ctxRaw as ToolExecuteCtx;
-      const { client } = requireClient(ctx, toolId, identityMode);
-      const signal = ctx?.abortSignal;
-      // Route through the package's central Genie space fetch. The
-      // description surface (title / description / warehouse id) lives
-      // on the directory-listing shape, so skip the larger
-      // `serialized_space` payload here.
-      const space = await getGenieSpace(spaceId, {
-        workspaceClient: client,
-        serialized: false,
-        ...(signal ? { context: signal } : {}),
+      return withGenieCaller(ctx, { tool: toolId, identityMode }, async (client) => {
+        const signal = ctx?.abortSignal;
+        // Route through the package's central Genie space fetch. The
+        // description surface (title / description / warehouse id) lives
+        // on the directory-listing shape, so skip the larger
+        // `serialized_space` payload here.
+        const space = await getGenieSpace(spaceId, {
+          workspaceClient: client,
+          serialized: false,
+          ...(signal ? { context: signal } : {}),
+        });
+        return {
+          spaceId,
+          ...(space.title ? { title: space.title } : {}),
+          ...(space.description ? { description: space.description } : {}),
+          ...(space.warehouse_id ? { warehouseId: space.warehouse_id } : {}),
+        };
       });
-      return {
-        spaceId,
-        ...(space.title ? { title: space.title } : {}),
-        ...(space.description ? { description: space.description } : {}),
-        ...(space.warehouse_id ? { warehouseId: space.warehouse_id } : {}),
-      };
     },
   });
 }
@@ -638,18 +650,20 @@ function buildSpaceSerializedTool(opts: {
     `),
     inputSchema: z.object({}),
     outputSchema: z.object({ space: z.unknown() }),
+    resumeSchema: ReauthResumeDataSchema,
     execute: async (_input, ctxRaw) => {
       const ctx = ctxRaw as ToolExecuteCtx;
-      const { client } = requireClient(ctx, toolId, identityMode);
-      const signal = ctx?.abortSignal;
-      // Central Genie space fetch with the opt-in `serialized_space`
-      // blob (catalogs, tables, sample questions, prompts) that the
-      // typed SDK `getSpace` omits - the whole point of this tool.
-      const space = await getGenieSpace(spaceId, {
-        workspaceClient: client,
-        ...(signal ? { context: signal } : {}),
+      return withGenieCaller(ctx, { tool: toolId, identityMode }, async (client) => {
+        const signal = ctx?.abortSignal;
+        // Central Genie space fetch with the opt-in `serialized_space`
+        // blob (catalogs, tables, sample questions, prompts) that the
+        // typed SDK `getSpace` omits - the whole point of this tool.
+        const space = await getGenieSpace(spaceId, {
+          workspaceClient: client,
+          ...(signal ? { context: signal } : {}),
+        });
+        return { space };
       });
-      return { space };
     },
   });
 }
@@ -711,21 +725,23 @@ function buildGetStatementTool(identityMode: IdentityMode) {
       rowCount: z.number(),
       truncated: z.boolean(),
     }),
+    resumeSchema: ReauthResumeDataSchema,
     execute: async ({ statement_id, limit }, ctxRaw) => {
       const ctx = ctxRaw as ToolExecuteCtx;
-      const { client } = requireClient(ctx, toolId, identityMode);
-      const signal = ctx?.abortSignal;
-      const effectiveLimit = limit ?? DEFAULT_STATEMENT_LIMIT;
-      const data = await fetchStatementData(client, statement_id, {
-        limit: effectiveLimit,
-        ...(signal ? { signal } : {}),
+      return withGenieCaller(ctx, { tool: toolId, identityMode }, async (client) => {
+        const signal = ctx?.abortSignal;
+        const effectiveLimit = limit ?? DEFAULT_STATEMENT_LIMIT;
+        const data = await fetchStatementData(client, statement_id, {
+          limit: effectiveLimit,
+          ...(signal ? { signal } : {}),
+        });
+        return {
+          columns: data.columns,
+          rows: data.rows,
+          rowCount: data.rowCount,
+          truncated: data.rows.length < data.rowCount,
+        };
       });
-      return {
-        columns: data.columns,
-        rows: data.rows,
-        rowCount: data.rowCount,
-        truncated: data.rows.length < data.rowCount,
-      };
     },
   });
 }
@@ -784,20 +800,26 @@ function buildPrepareChartTool(opts: { config: MastraPluginConfig; identityMode:
     ]),
     inputSchema: prepareChartRequestSchema,
     outputSchema: chartToolOutputSchema,
+    resumeSchema: ReauthResumeDataSchema,
     execute: async (request, ctxRaw) => {
       const ctx = ctxRaw as ToolExecuteCtx;
-      const { client, requestContext } = requireClient(ctx, toolId, identityMode);
-      return prepareChart({
-        config,
-        userKey: resolveUserKey(requestContext),
-        ...(request.title ? { title: request.title } : {}),
-        ...(request.description ? { description: request.description } : {}),
-        resolveData: (taskSignal) =>
-          fetchStatementData(client, request.statement_id, {
-            ...(taskSignal ? { signal: taskSignal } : {}),
-          }),
-        ...(ctx?.requestContext ? { requestContext: ctx.requestContext } : {}),
-      });
+      return withGenieCaller(
+        ctx,
+        { tool: toolId, identityMode, budgetMs: CHART_TASK_BUDGET_MS },
+        async (client, requestContext) => {
+          return prepareChart({
+            config,
+            userKey: resolveUserKey(requestContext),
+            ...(request.title ? { title: request.title } : {}),
+            ...(request.description ? { description: request.description } : {}),
+            resolveData: (taskSignal) =>
+              fetchStatementData(client, request.statement_id, {
+                ...(taskSignal ? { signal: taskSignal } : {}),
+              }),
+            ...(ctx?.requestContext ? { requestContext: ctx.requestContext } : {}),
+          });
+        },
+      );
     },
   });
 }

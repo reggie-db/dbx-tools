@@ -4,7 +4,7 @@
  * @module
  */
 
-import { getExecutionContext, toPlugin, type PluginManifest } from "@databricks/appkit";
+import { toPlugin, type PluginManifest } from "@databricks/appkit";
 import {
   defineTool,
   executeFromRegistry,
@@ -15,7 +15,7 @@ import {
 import {
   ToolRegistryPlugin,
   type AgentToolExecutionContext,
-  tryGetExecutionContext,
+  resolveCaller,
   entries,
 } from "@dbx-tools/appkit";
 import { errorContext, logger } from "@dbx-tools/shared-core";
@@ -70,7 +70,7 @@ export class MemoryPlugin extends ToolRegistryPlugin<MemoryPluginConfig> {
     this.resolved = resolved;
     if (resolved.databricks) {
       this.databricks = new DatabricksMemoryRuntime(
-        getExecutionContext().client,
+        resolveCaller(undefined, { policy: "service-principal" }).client,
         resolved.databricks,
       );
     }
@@ -129,22 +129,29 @@ export class MemoryPlugin extends ToolRegistryPlugin<MemoryPluginConfig> {
 
   private registry(resourceId?: string): ToolRegistry {
     return {
-      remember: defineTool({
-        description:
-          "Save a durable user preference, fact, decision, or instruction for future conversations.",
-        schema: RememberMemoryInputSchema,
-        annotations: { effect: "write", requiresUserContext: true },
-        autoInheritable: false,
-        execute: (input, signal) => this.remember(this.actorId(resourceId), input, signal),
-      }),
-      recall_memory: defineTool({
-        description:
-          "Search durable actor-scoped memory for facts and preferences relevant to the current task.",
-        schema: RecallMemoryInputSchema,
-        annotations: { effect: "read", requiresUserContext: true },
-        autoInheritable: false,
-        execute: (input, signal) => this.recall(this.actorId(resourceId), input, signal),
-      }),
+      // Saving a path twice updates the same entry, so a rejected call can run again.
+      remember: Object.assign(
+        defineTool({
+          description:
+            "Save a durable user preference, fact, decision, or instruction for future conversations.",
+          schema: RememberMemoryInputSchema,
+          annotations: { effect: "write", requiresUserContext: true },
+          autoInheritable: false,
+          execute: (input, signal) => this.remember(this.actorId(resourceId), input, signal),
+        }),
+        { caller: this.databricks ? { replaySafe: true } : { budgetMs: false as const } },
+      ),
+      recall_memory: Object.assign(
+        defineTool({
+          description:
+            "Search durable actor-scoped memory for facts and preferences relevant to the current task.",
+          schema: RecallMemoryInputSchema,
+          annotations: { effect: "read", requiresUserContext: true },
+          autoInheritable: false,
+          execute: (input, signal) => this.recall(this.actorId(resourceId), input, signal),
+        }),
+        { caller: this.databricks ? {} : { budgetMs: false as const } },
+      ),
     };
   }
 
@@ -241,9 +248,9 @@ export class MemoryPlugin extends ToolRegistryPlugin<MemoryPluginConfig> {
 
   private actorId(resourceId?: string): string {
     if (resourceId) return resourceId;
-    const context = tryGetExecutionContext();
-    if (!context) throw new Error("Memory tools require an AppKit execution context");
-    return "userId" in context ? context.userId : context.serviceUserId;
+    const { userId } = resolveCaller(undefined, { policy: "obo-preferred" });
+    if (!userId) throw new Error("Memory tools require an AppKit execution context");
+    return userId;
   }
 
   private requireConfig(): ResolvedMemoryPluginConfig {

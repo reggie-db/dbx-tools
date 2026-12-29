@@ -5,8 +5,8 @@
  * from the on-behalf-of user's email) and the message is dispatched through
  * the shared SMTP transport.
  *
- * The sender derivation runs inside the AppKit user scope, so
- * `getExecutionContext()` returns the OBO user whose local-part seeds
+ * The sender derivation reads the signed-in user from the request context, or
+ * from AppKit's user scope outside a Mastra turn. That user's local part seeds
  * the address (see {@link deriveSenderAddress}).
  *
  * The dispatch itself goes through the executor the plugin installs on the
@@ -17,7 +17,7 @@
  * @module
  */
 
-import { getExecutionContext } from "@databricks/appkit";
+import { resolveCaller } from "@dbx-tools/appkit";
 import { log, toDescription } from "@dbx-tools/shared-core";
 import {
   type EmailMessage,
@@ -89,8 +89,8 @@ export function emailTool(opts: EmailToolOptions = {}) {
     execute: async (input, context) => {
       const message = emailMessageSchema.parse(input);
       const { config } = getEmailRuntime();
-      const ctx = getExecutionContext();
-      const userEmail = "isUserContext" in ctx ? ctx.userEmail : undefined;
+      // Only the user's address is needed, so an expired credential still sends.
+      const { userEmail } = resolveCaller(context?.requestContext, { policy: "obo-preferred" });
       const from = resolveSenderAddress(config, userEmail);
       const result = await sendEmail(message, from, context?.abortSignal);
       logger.info("sent", {

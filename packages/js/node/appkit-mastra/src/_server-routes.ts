@@ -12,6 +12,8 @@ export const AGENT_SUSPENDED_RUNS = /^\/agents\/[^/]+\/suspended-runs$/i;
 export const AGENT_CHAT = /^\/chat\/[^/]+$/i;
 /** Durable run observation for one agent-owned chat stream. */
 export const AGENT_CHAT_RUN = /^\/chat\/[^/]+\/runs\/[^/]+$/i;
+/** Workflow start and resume stream. The capture is the workflow id. */
+export const WORKFLOW_STREAM = /^\/route\/workflows\/([^/]+)\/stream\/?$/i;
 /** Explicit cancellation for one durable chat run. */
 export const AGENT_CHAT_RUN_ABORT = /^\/chat\/[^/]+\/runs\/[^/]+\/abort$/i;
 /** Native resource-scoped memory reads used by history and the thread list. */

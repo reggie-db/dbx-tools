@@ -14,6 +14,8 @@
  * @module
  */
 
+import { type CallerPolicy, type CallerToolContext, withCaller } from "@dbx-tools/appkit";
+import { ReauthResumeDataSchema } from "@dbx-tools/shared-core";
 import {
   createIndexRequestSchema,
   indexInfoSchema,
@@ -44,6 +46,12 @@ export interface SearchToolOptions {
   config?: SearchPluginConfig;
   /** Provider used when creating a runtime from config. */
   readBackend?: SearchReadBackend;
+  /**
+   * Credential the tool accepts. Defaults to `obo-preferred`: the signed-in
+   * user's when the host stamped one, otherwise the app's service principal.
+   * Providers with app-owned storage ignore it.
+   */
+  policy?: CallerPolicy;
 }
 
 /** Resolve the isolated runtime captured by one standalone tool factory. */
@@ -58,6 +66,18 @@ function toolRuntime(options: SearchToolOptions): SearchRuntime {
       readBackend: options.readBackend,
     })
   );
+}
+
+/** Run one tool call as its caller, unless the provider reads app-owned storage. */
+function withSearchCaller<T>(
+  context: CallerToolContext | undefined,
+  options: SearchToolOptions,
+  runtime: SearchRuntime,
+  call: { tool: string; replaySafe: boolean },
+  fn: () => Promise<T>,
+): Promise<T | undefined> {
+  if (runtime.readBackend && !runtime.readBackend.requiresUserContext) return fn();
+  return withCaller(context, { ...call, policy: options.policy ?? "obo-preferred" }, fn);
 }
 
 /**
@@ -82,9 +102,12 @@ export function searchTool(options: SearchToolOptions = {}) {
     description: SEARCH_TOOL_DESCRIPTION,
     inputSchema: searchRequestSchema,
     outputSchema: searchResultSchema,
+    resumeSchema: ReauthResumeDataSchema,
     execute: async (input, context) => {
       const request = searchRequestSchema.parse(input);
-      return runtime.client.search(request.query, toSearchOptions(request, context?.abortSignal));
+      return withSearchCaller(context, options, runtime, { tool: "search", replaySafe: true }, () =>
+        runtime.client.search(request.query, toSearchOptions(request, context?.abortSignal)),
+      );
     },
   });
 }
@@ -102,11 +125,15 @@ export function createIndexTool(options: SearchToolOptions = {}) {
     description: CREATE_INDEX_TOOL_DESCRIPTION,
     inputSchema: createIndexRequestSchema,
     outputSchema: indexInfoSchema,
+    resumeSchema: ReauthResumeDataSchema,
     execute: async (input, context) => {
       const request = createIndexRequestSchema.parse(input);
-      return runtime.client.createIndex(
-        request.name,
-        toCreateIndexOptions(request, context?.abortSignal),
+      const call = { tool: "create_index", replaySafe: false };
+      return withSearchCaller(context, options, runtime, call, () =>
+        runtime.client.createIndex(
+          request.name,
+          toCreateIndexOptions(request, context?.abortSignal),
+        ),
       );
     },
   });
@@ -129,12 +156,16 @@ export function syncIndexTool(options: SearchToolOptions = {}) {
     description: SYNC_INDEX_TOOL_DESCRIPTION,
     inputSchema: syncIndexRequestSchema,
     outputSchema: syncIndexResultSchema,
+    resumeSchema: ReauthResumeDataSchema,
     execute: async (input, context) => {
       const request = syncIndexRequestSchema.parse(input);
       const { client, config } = runtime;
       const index = request.index ?? config.defaultIndex ?? "";
-      await client.syncIndex(index, context?.abortSignal);
-      return { index, synced: true };
+      const call = { tool: "sync_index", replaySafe: false };
+      return withSearchCaller(context, options, runtime, call, async () => {
+        await client.syncIndex(index, context?.abortSignal);
+        return { index, synced: true };
+      });
     },
   });
 }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { describe, it } from "node:test";
+import { getCallerContext, type WorkspaceClient } from "@databricks/appkit";
+import { type CallerUser, CredentialExpiry, MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import { poll } from "@dbx-tools/shared-core";
 import {
   GENERATOR_BASE_PATH,
@@ -548,6 +550,54 @@ describe("generator workflow", () => {
     const result = await run.start({ inputData: request });
     assert.equal(result.status, "suspended");
     assert.deepEqual(calls, ["brand", "kpis", "plan"]);
+  });
+
+  it("pauses before a mutation until the user continues with a fresh credential", async () => {
+    const calls: string[] = [];
+    const callers: (string | undefined)[] = [];
+    const operations = fakeOperations(calls);
+    const workflow = createGeneratorWorkflow(
+      {
+        ...operations,
+        provisionSchema: async (...args) => {
+          callers.push(getCallerContext()?.principal.userId);
+          return operations.provisionSchema(...args);
+        },
+      },
+      { approval: false },
+    );
+    const mastra = new Mastra({
+      workflows: { assets: workflow },
+      storage: new InMemoryStore(),
+      logger: false,
+    });
+    const context = (lifetimeMs: number) => {
+      const requestContext = new RequestContext();
+      requestContext.set(MASTRA_USER_KEY, {
+        id: "alice",
+        executionContext: {
+          client: { authenticate: async () => {} } as unknown as WorkspaceClient,
+          principal: { type: "user", userId: "alice" },
+          workspaceId: Promise.resolve("1"),
+        },
+        expiry: new CredentialExpiry(Date.now() + lifetimeMs),
+      } satisfies CallerUser);
+      return requestContext;
+    };
+
+    const run = await mastra.getWorkflow("assets").createRun();
+    const paused = await run.start({ inputData: request, requestContext: context(60_000) });
+    assert.equal(paused.status, "suspended");
+    assert.deepEqual(calls, ["brand", "kpis", "plan"]);
+
+    const resumed = await run.resume({
+      step: "provision-schema",
+      resumeData: { reauthorized: true },
+      requestContext: context(60 * 60_000),
+    });
+    assert.equal(resumed.status, "success");
+    assert.equal(calls.filter((call) => call === "schema").length, 1);
+    assert.deepEqual(callers, ["alice"]);
   });
 
   it("uses dashboard companion Genie after approval", async () => {

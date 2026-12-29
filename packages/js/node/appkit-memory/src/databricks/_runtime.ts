@@ -4,7 +4,8 @@
  * @module
  */
 
-import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
+import type { WorkspaceClient } from "@databricks/appkit";
+import { resolveCaller } from "@dbx-tools/appkit";
 import { createCache, getOrSet } from "@dbx-tools/cache";
 
 import {
@@ -89,15 +90,14 @@ export class DatabricksMemoryRuntime {
     workspaceClient: WorkspaceClient;
     cacheKey: string;
   } {
-    let workspaceClient = this.workspaceClient;
-    let credentialId = actorId;
-    try {
-      const execution = getExecutionContext();
-      workspaceClient = execution.client;
-      credentialId = "userId" in execution ? execution.userId : execution.serviceUserId;
-    } catch {
-      // Startup and tests have no active AppKit request context.
-    }
+    // Tools and routes open the caller's scope first. The app client applies to
+    // work outside any AppKit scope and to turns that run as the service principal.
+    const caller = resolveCaller(undefined, {
+      policy: "obo-preferred",
+      serviceClient: () => this.workspaceClient,
+    });
+    const workspaceClient = caller.client;
+    const credentialId = caller.userId ?? actorId;
     return {
       client: new ManagedAgentMemoryClient(workspaceClient, this.options),
       workspaceClient,

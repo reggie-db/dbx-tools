@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { WorkspaceClient } from "@databricks/appkit";
+import { getCallerContext, runInCallerContext, type WorkspaceClient } from "@databricks/appkit";
 import { fetchWorkspace } from "@dbx-tools/auth-fetch";
 import { errorContext } from "@dbx-tools/shared-core";
 import { z } from "zod";
@@ -78,13 +78,18 @@ export class ManagedAgentMemoryClient {
   }
 
   async available(signal?: AbortSignal): Promise<boolean> {
-    try {
-      await this.client.request({
+    const probe = () =>
+      this.client.request({
         path: `/api/2.0/agents/memory-stores/${encodeURIComponent(this.memoryStore)}`,
         method: "GET",
         headers: new Headers({ accept: "application/json" }),
         signal,
       });
+    try {
+      // Databricks answers 403 for an invalid token too. The caller scope reports
+      // that as an expired identity, which must not read as "no access to the store".
+      const caller = getCallerContext();
+      await (caller ? runInCallerContext(caller, probe) : probe());
       return true;
     } catch (error) {
       if (errorContext(error).hasStatusCode(403, 404)) return false;

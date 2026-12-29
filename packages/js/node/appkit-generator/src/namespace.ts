@@ -6,9 +6,9 @@
 
 import {
   ConfigurationError,
-  getExecutionContext,
   type WorkspaceClient as AppKitWorkspaceClient,
 } from "@databricks/appkit";
+import { resolveCaller } from "@dbx-tools/appkit";
 import {
   createWorkspaceClient,
   createWorkspaceClientFromAuthentication,
@@ -64,20 +64,20 @@ export function generatorSchemaName(principal: string, company: string, purpose:
 
 /** Resolve the active OBO caller and a separate app service-principal client. */
 export async function resolveGeneratorIdentity(): Promise<GeneratorIdentity> {
-  const context = getExecutionContext();
-  if (!("userId" in context)) {
+  const { client, userId } = resolveCaller(undefined, { policy: "obo-required" });
+  if (!userId) {
     throw new ConfigurationError("Generator operations require an on-behalf-of user context");
   }
-  const current = await context.client.currentUser.me({});
+  const current = await client.currentUser.me({});
   const principal = trimToNull(current.userName);
   if (!principal) {
     throw new ConfigurationError("The current Databricks user has no userName");
   }
   return {
-    userClient: context.client,
+    userClient: client,
     serviceClient: await createWorkspaceClient(),
     principal,
-    userId: context.userId,
+    userId,
   };
 }
 

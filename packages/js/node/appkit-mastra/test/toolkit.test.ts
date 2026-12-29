@@ -7,7 +7,7 @@ import {
 } from "@databricks/appkit";
 import type { AgentToolDefinition, ToolkitEntry } from "@databricks/appkit/beta";
 import { createTestPluginContext } from "@databricks/appkit/testing";
-import type { AgentToolExecutionContext } from "@dbx-tools/appkit";
+import { MASTRA_USER_KEY, type CallerUser, AgentToolExecutionContext } from "@dbx-tools/appkit";
 import { logger } from "@dbx-tools/shared-core";
 import { TOOL_PROGRESS_PART_TYPE } from "@dbx-tools/shared-mastra";
 import {
@@ -21,7 +21,7 @@ import { describe, it, vi } from "vitest";
 import { z } from "zod";
 
 import { buildAgents, type MastraTools } from "../src/agents.ts";
-import { DATABRICKS_OAUTH_SCOPES_KEY, MASTRA_USER_KEY, type User } from "../src/config.ts";
+import { DATABRICKS_OAUTH_SCOPES_KEY } from "../src/config.ts";
 import { createMemoryBuilder } from "../src/memory.ts";
 import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "../src/request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "../src/serving.ts";
@@ -259,7 +259,7 @@ describe("AppKit toolkit adaptation", () => {
           principal: { type: "user", userId: "alice" },
           workspaceId: Promise.resolve("123"),
         },
-      } satisfies User);
+      } satisfies CallerUser);
       requestContext.set(DATABRICKS_OAUTH_SCOPES_KEY, ["genie"]);
       const isolated = await built.agents.isolated!.listTools({ requestContext });
       assert.ok(!("ask_genie_one" in isolated));
@@ -340,6 +340,19 @@ describe("AppKit toolkit adaptation", () => {
     requestContext.set(MASTRA_ORIGIN_KEY, "https://dbx-tools-demo.example.databricksapps.com");
     const progress: unknown[] = [];
     assert.ok(tool.execute);
+    await assert.rejects(
+      async () => tool.execute!({ id: "record-1" }, { requestContext }),
+      /Missing user workspace identity/,
+    );
+    assert.deepEqual(calls, []);
+    requestContext.set(MASTRA_USER_KEY, {
+      id: "resource-7",
+      executionContext: {
+        client: createWorkspaceClient({ host: "https://workspace.example.com", token: "test" }),
+        principal: { type: "user", userId: "resource-7" },
+        workspaceId: Promise.resolve("123"),
+      },
+    } satisfies CallerUser);
     await tool.execute(
       { id: "record-1" },
       {

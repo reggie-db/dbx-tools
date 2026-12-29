@@ -23,6 +23,7 @@ import {
   type HeaderBearing,
   writeEvent,
   type AgentToolExecutionContext,
+  type AgentToolHostOptions,
 } from "@dbx-tools/appkit";
 import { mastra } from "@dbx-tools/appkit-mastra";
 import { webSearch } from "@dbx-tools/appkit-web-search";
@@ -93,6 +94,7 @@ import { GeneratorOperations } from "./operations.ts";
 import type { BrandProgressReporter, BrandResearchClient } from "./research.ts";
 import { GENERATE_BRAND_TOOL_DESCRIPTION } from "./schema.ts";
 import {
+  GENERATOR_STEP_BUDGET_MS,
   createBrandGenerationWorkflow,
   createGeneratorWorkflow,
   brandProgressCacheKey,
@@ -111,6 +113,19 @@ interface EmbeddedDataMetadata {
   readonly mediaType: string;
   readonly characters: number;
 }
+
+/** Tools that read or update app-owned storage without the user's Databricks credential. */
+const STORAGE_TOOLS: ReadonlySet<string> = new Set([
+  "list_brands",
+  "get_brand",
+  "get_default_brand",
+  "get_brand_schema",
+  "update_brand",
+  "delete_brand",
+  "get_brand_generation",
+  "list_brand_generations",
+  "cancel_brand_generation",
+]);
 
 /** Replace embedded binary data URLs while retaining portable brand semantics and provenance. */
 function compactEmbeddedData(value: unknown): unknown {
@@ -173,7 +188,7 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
       if (!identity) throw new Error("Brand tools require an authorized caller identity.");
       return identity;
     };
-    return {
+    const registry: ToolRegistry = {
       generate_brand: Object.assign(
         defineTool({
           description: GENERATE_BRAND_TOOL_DESCRIPTION,
@@ -381,6 +396,14 @@ export class GeneratorPlugin extends ToolRegistryPlugin<GeneratorPluginConfig> {
           operations.createGenie(CreateGeneratorPresentationRequestSchema.parse(input), signal),
       }),
     };
+    for (const [name, entry] of Object.entries(registry)) {
+      Object.assign(entry, {
+        caller: STORAGE_TOOLS.has(name)
+          ? { budgetMs: false }
+          : { budgetMs: GENERATOR_STEP_BUDGET_MS },
+      } satisfies AgentToolHostOptions);
+    }
+    return registry;
   }
 
   override executeAgentTool(

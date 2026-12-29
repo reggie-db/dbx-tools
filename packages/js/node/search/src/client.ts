@@ -19,9 +19,9 @@
  * @module
  */
 
-import { ExecutionError, getExecutionContext } from "@databricks/appkit";
+import { ExecutionError } from "@databricks/appkit";
 import { Context } from "@databricks/sdk-experimental";
-import { appkit, tryGetExecutionContext } from "@dbx-tools/appkit";
+import { type appkit, resolveCaller } from "@dbx-tools/appkit";
 import {
   createWorkspaceClientFromAuthentication,
   toContext,
@@ -806,17 +806,17 @@ function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
   });
 }
 
-/** The OBO workspace client from the active context, or a service-principal client. */
+/** Client for the credential in AppKit's current scope. */
 function defaultWorkspaceClient(): Promise<WorkspaceClientLike> {
   return createWorkspaceClientFromAuthentication(defaultAppKitWorkspaceClient());
 }
 
-/** AppKit workspace-client facade from the active request or service context. */
+/**
+ * Agent tools and routes open the caller's scope before they reach this client,
+ * so the service principal applies only to startup work such as `ensureOnSetup`.
+ */
 function defaultAppKitWorkspaceClient(): appkit.WorkspaceClientLike {
-  const ctx = tryGetExecutionContext();
-  if (ctx?.client) return ctx.client;
-  // Outside a request scope (a script, a test): a fresh env-auth client.
-  return getExecutionContext().client;
+  return resolveCaller(undefined, { policy: "obo-preferred" }).client;
 }
 
 /** Construct a {@link SearchClient} from a resolved config. */

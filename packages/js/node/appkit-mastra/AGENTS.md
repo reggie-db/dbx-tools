@@ -77,6 +77,13 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
 
 ## Durable Raw Events and run persistence
 
+Resolve credentials from the live `mastra__user` on the current request. Keep
+clients and credential expiry out of snapshots, logs, and suspension payloads.
+Check the original run, thread, resource, and pending call before resuming.
+Reauthorization requires the same user's current OBO request and never grants
+approval. Resume accepted work by its existing identifier; never repeat an
+unconfirmed write.
+
 Raw Events downloads are durable-only. Fetch the native server replay on demand,
 including failed turns, rather than retaining a second browser event collector.
 Include user input and requested/selected model metadata when available. Enforce

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, it, mock } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
+import { MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import type { ExecutionContextLike } from "@dbx-tools/appkit";
 import { AI_DECIDE_PATH, AiDecideRequestSchema } from "@dbx-tools/model";
 import { isRecord } from "@dbx-tools/shared-core";
@@ -12,7 +13,7 @@ import { RequestContext } from "@mastra/core/request-context";
 
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
-import { MASTRA_USER_KEY } from "../src/config.ts";
+
 import {
   buildImageModels,
   buildModel,
@@ -229,10 +230,9 @@ describe("Mastra serving API selection", () => {
       executionContext: { client: serializedClient, isUserContext: true },
     });
 
-    const client = resolveModelWorkspaceClient(requestContext);
-    assert.notEqual(client, serializedClient);
-    assert.equal(typeof client.getHost, "function");
-    assert.equal(typeof client.authenticate, "function");
+    assert.throws(() => resolveModelWorkspaceClient(requestContext), {
+      code: "AUTHENTICATION_ERROR",
+    });
   });
 
   it("uses the highest-ranked live model when no default is configured", () => {
@@ -666,6 +666,16 @@ describe("model catalog credentials", () => {
     return { listed, context };
   };
   const names = (endpoints: readonly ServingEndpointSummary[]) => endpoints.map(({ name }) => name);
+
+  it("lists and evicts the configured inference workspace for both model routes", async () => {
+    const { listed, context } = setup((token) => token === "configured");
+    const config = { modelWorkspaceClient: context("configured").client };
+    const request = context("caller");
+    assert.deepEqual(names(await listModelEndpoints(config, request)), ["databricks-gpt-test"]);
+    await evictModelEndpoints(config, request);
+    await listModelEndpoints(config, request);
+    assert.deepEqual(listed, ["configured", "configured"]);
+  });
 
   it("reuses one identity's catalog and refreshes it with the current token", async () => {
     const { listed, context } = setup(() => true);

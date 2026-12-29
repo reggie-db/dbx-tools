@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { IdentityExpiredError, runInCallerContext, type WorkspaceClient } from "@databricks/appkit";
+
 import { createWebSearchRuntime } from "../src/runtime.ts";
 import { resolveWebSearchContext, runWebSearch, type WebSearchContext } from "../src/search.ts";
 
@@ -15,6 +17,41 @@ describe("web-search provider fallback", () => {
       client,
       host: "https://developer.example.com",
     });
+  });
+
+  it("reports a rejected credential as an expired identity", async () => {
+    const client = {
+      config: { async authenticate(_headers: Headers) {} },
+      servingEndpoints: {
+        async *list() {
+          yield { name: "databricks-gpt-5-6-sol", task: "llm/v1/chat" };
+        },
+      },
+    } as unknown as WebSearchContext["client"];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input, init) =>
+      String(input).includes("/serving-endpoints/")
+        ? new Response("expired", { status: 401 })
+        : originalFetch(input, init)) as typeof fetch;
+    try {
+      await assert.rejects(
+        runInCallerContext(
+          {
+            client: client as unknown as WorkspaceClient,
+            principal: { type: "user", userId: "alice" },
+            workspaceId: Promise.resolve("1"),
+          },
+          () =>
+            runWebSearch({ query: "What changed?" }, createWebSearchRuntime(), {
+              client,
+              host: "https://workspace.example.com",
+            }),
+        ),
+        IdentityExpiredError,
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it("probes Gemini once and caches the GPT fallback across concurrent calls", async () => {

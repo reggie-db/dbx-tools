@@ -1,6 +1,12 @@
 /** Optional Express adapter for the AppKit-Mastra server. */
 
-import { requestUserEmail, requestUserId } from "@dbx-tools/appkit";
+import {
+  type CallerUser,
+  executionContextAuth,
+  MASTRA_USER_KEY,
+  requestUserEmail,
+  requestUserId,
+} from "@dbx-tools/appkit";
 import {
   getAccessTokenScopes,
   id,
@@ -26,20 +32,19 @@ import { MastraServer as ExpressMastraServer } from "@mastra/express";
 import { trace } from "@opentelemetry/api";
 import type express from "express";
 
-import { AGENT_CHAT, AGENT_INFERENCE } from "./_server-routes.ts";
+import { AGENT_CHAT, AGENT_INFERENCE, WORKFLOW_STREAM } from "./_server-routes.ts";
 import {
   activeChatTracingOptions,
   recordActiveTraceAuth,
   recordActiveTraceUser,
 } from "./_telemetry.ts";
+import { workflowRunAccess } from "./chat.ts";
 import {
   DATABRICKS_OAUTH_SCOPES_KEY,
   MASTRA_REQUEST_ID_KEY,
   MASTRA_USER_EMAIL_KEY,
-  MASTRA_USER_KEY,
   MASTRA_USER_NAME_KEY,
   type MastraPluginConfig,
-  type User,
 } from "./config.ts";
 import { MASTRA_ORIGIN_KEY } from "./request-context.ts";
 import { clearTrustedRequestContext, requestOrigin, stampRequestContextUser } from "./server.ts";
@@ -99,6 +104,10 @@ export class MastraServer extends ExpressMastraServer {
       this.configureRequestContextRequestId(req, res, requestContext);
       this.configureRequestContextOrigin(req, requestContext);
       this.configureRequestContextScopes(req, requestContext);
+      if (!(await this.workflowRunAllowed(req, requestContext))) {
+        res.status(404).json({ error: "Run not found or no longer available" });
+        return;
+      }
 
       this.configureMlflowTraceId(res);
       this.log.debug("auth:middleware", {
@@ -119,6 +128,22 @@ export class MastraServer extends ExpressMastraServer {
     });
   }
 
+  /** Refuse a workflow stream request that names another user's run. */
+  private async workflowRunAllowed(
+    req: express.Request,
+    requestContext: RequestContext,
+  ): Promise<boolean> {
+    const workflowId = WORKFLOW_STREAM.exec(req.path)?.[1];
+    const runId = isRecord(req.body) ? req.body.runId : undefined;
+    if (!workflowId || typeof runId !== "string" || !runId) return true;
+    return workflowRunAccess(
+      this.mastra,
+      decodeURIComponent(workflowId),
+      runId,
+      requestContext.get(MASTRA_RESOURCE_ID_KEY),
+    );
+  }
+
   async configureRequestContextUser(req: express.Request, requestContext: RequestContext) {
     // Pass the forwarded caller identity so `service-principal` mode still keys
     // memory / cache / traces per user even though the client is the app SP.
@@ -127,9 +152,9 @@ export class MastraServer extends ExpressMastraServer {
       userId: requestUserId(req),
       email: requestUserEmail(req),
     });
-    const user = requestContext.get(MASTRA_USER_KEY) as User | undefined;
+    const user = requestContext.get(MASTRA_USER_KEY) as CallerUser | undefined;
     if (user) {
-      recordActiveTraceAuth("isUserContext" in user.executionContext ? "obo" : "service-principal");
+      recordActiveTraceAuth(executionContextAuth(user.executionContext));
     }
     const traceUser = [
       requestContext.get(MASTRA_USER_EMAIL_KEY),

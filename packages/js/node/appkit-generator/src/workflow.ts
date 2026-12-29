@@ -4,7 +4,15 @@
  * @module
  */
 
-import { BrandContextSchema, log, toError } from "@dbx-tools/shared-core";
+import { type CallerRequestContext, stampedCaller, withCaller } from "@dbx-tools/appkit";
+import {
+  BrandContextSchema,
+  log,
+  ReauthResumeDataSchema,
+  type ReauthSuspendPayload,
+  ReauthSuspendPayloadSchema,
+  toError,
+} from "@dbx-tools/shared-core";
 import {
   BrandGenerationRequestSchema,
   BrandGenerationEventSchema,
@@ -327,6 +335,35 @@ const MaterializeOutputSchema = ProvisionOutputSchema.extend({
   materialized: MaterializedGeneratorDataSchema,
 }).strict();
 
+/** Longest one generator step is expected to use the user's credential. */
+export const GENERATOR_STEP_BUDGET_MS = 5 * 60_000;
+
+/** Native step fields used to pause a step for a fresh user credential. */
+interface CallerStepContext {
+  requestContext: CallerRequestContext;
+  resumeData?: unknown;
+  suspend(payload: ReauthSuspendPayload): unknown;
+}
+
+/**
+ * Run a step as the user stamped on the workflow's request context, pausing it
+ * when the credential cannot cover the step. Without a stamp, operations use
+ * AppKit's own user scope and reject the service principal themselves.
+ */
+function asStepCaller<T>(
+  step: string,
+  { requestContext, resumeData, suspend }: CallerStepContext,
+  fn: () => Promise<T>,
+): Promise<T> {
+  if (!stampedCaller(requestContext)) return fn();
+  // Mastra ignores the return value of a step that suspended.
+  return withCaller(
+    { requestContext, agent: { resumeData, suspend: async (payload) => suspend(payload) } },
+    { tool: step, policy: "obo-required", budgetMs: GENERATOR_STEP_BUDGET_MS },
+    fn,
+  ) as Promise<T>;
+}
+
 /** Build one typed workflow over an isolated generator operation owner. */
 export function createGeneratorWorkflow(
   operations: GeneratorWorkflowOperations,
@@ -398,59 +435,79 @@ export function createGeneratorWorkflow(
     id: "provision-schema",
     inputSchema: PlanOutputSchema,
     outputSchema: ProvisionOutputSchema,
-    execute: async ({ inputData, abortSignal, writer }) => {
-      await writer?.write({ type: "generator-progress", stage: "schema", status: "started" });
-      const location = await operations.provisionSchema(
-        {
-          request: {
-            company: inputData.request.company,
-            purpose: inputData.request.purpose,
+    suspendSchema: ReauthSuspendPayloadSchema,
+    resumeSchema: ReauthResumeDataSchema,
+    execute: async ({ inputData, abortSignal, writer, ...step }) =>
+      asStepCaller("provision-schema", step, async () => {
+        await writer?.write({ type: "generator-progress", stage: "schema", status: "started" });
+        const location = await operations.provisionSchema(
+          {
+            request: {
+              company: inputData.request.company,
+              purpose: inputData.request.purpose,
+            },
           },
-        },
-        abortSignal,
-      );
-      return { ...inputData, location };
-    },
+          abortSignal,
+        );
+        return { ...inputData, location };
+      }),
   });
 
   const materialize = createStep({
     id: "materialize-and-validate-data",
     inputSchema: ProvisionOutputSchema,
     outputSchema: MaterializeOutputSchema,
-    execute: async ({ inputData, abortSignal, writer }) => {
-      await writer?.write({ type: "generator-progress", stage: "data", status: "started" });
-      const materialized = await operations.materializeData(
-        {
-          location: inputData.location,
-          plan: inputData.plan,
-        },
-        abortSignal,
-      );
-      return { ...inputData, materialized };
-    },
+    suspendSchema: ReauthSuspendPayloadSchema,
+    resumeSchema: ReauthResumeDataSchema,
+    execute: async ({ inputData, abortSignal, writer, ...step }) =>
+      asStepCaller("materialize-and-validate-data", step, async () => {
+        await writer?.write({ type: "generator-progress", stage: "data", status: "started" });
+        const materialized = await operations.materializeData(
+          {
+            location: inputData.location,
+            plan: inputData.plan,
+          },
+          abortSignal,
+        );
+        return { ...inputData, materialized };
+      }),
   });
 
   const presentation = createStep({
     id: "create-presentation",
     inputSchema: MaterializeOutputSchema,
     outputSchema: GeneratedAssetsSchema,
-    execute: async ({ inputData, abortSignal, writer }) => {
-      await writer?.write({
-        type: "generator-progress",
-        stage: "presentation",
-        status: "started",
-      });
-      const presentationInput = {
-        request: {
-          company: inputData.request.company,
-          purpose: inputData.request.purpose,
-        },
-        location: inputData.location,
-        plan: inputData.plan,
-        brand: inputData.brand,
-      };
-      if (inputData.request.presentation === "dashboard") {
-        const dashboard = await operations.createDashboard(presentationInput, abortSignal);
+    suspendSchema: ReauthSuspendPayloadSchema,
+    resumeSchema: ReauthResumeDataSchema,
+    execute: async ({ inputData, abortSignal, writer, ...step }) =>
+      asStepCaller("create-presentation", step, async () => {
+        await writer?.write({
+          type: "generator-progress",
+          stage: "presentation",
+          status: "started",
+        });
+        const presentationInput = {
+          request: {
+            company: inputData.request.company,
+            purpose: inputData.request.purpose,
+          },
+          location: inputData.location,
+          plan: inputData.plan,
+          brand: inputData.brand,
+        };
+        if (inputData.request.presentation === "dashboard") {
+          const dashboard = await operations.createDashboard(presentationInput, abortSignal);
+          return GeneratedAssetsSchema.parse({
+            request: inputData.request,
+            schema: inputData.location,
+            tables: inputData.materialized.tables,
+            brand: inputData.brand,
+            kpiResearch: inputData.kpiResearch,
+            plan: inputData.plan,
+            dashboard,
+          });
+        }
+        const genie = await operations.createGenie(presentationInput, abortSignal);
         return GeneratedAssetsSchema.parse({
           request: inputData.request,
           schema: inputData.location,
@@ -458,20 +515,9 @@ export function createGeneratorWorkflow(
           brand: inputData.brand,
           kpiResearch: inputData.kpiResearch,
           plan: inputData.plan,
-          dashboard,
+          genie,
         });
-      }
-      const genie = await operations.createGenie(presentationInput, abortSignal);
-      return GeneratedAssetsSchema.parse({
-        request: inputData.request,
-        schema: inputData.location,
-        tables: inputData.materialized.tables,
-        brand: inputData.brand,
-        kpiResearch: inputData.kpiResearch,
-        plan: inputData.plan,
-        genie,
-      });
-    },
+      }),
   });
 
   return createWorkflow({

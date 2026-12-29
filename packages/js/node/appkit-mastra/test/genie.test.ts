@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
+import { MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import type { GenieMessage } from "@dbx-tools/shared-genie";
 import { RequestContext } from "@mastra/core/request-context";
 
-import { MASTRA_USER_KEY } from "../src/config.ts";
 import { buildGenieTools, GENIE_INSTRUCTIONS } from "../src/genie.ts";
 
 const SPACE_ID = "space-1";

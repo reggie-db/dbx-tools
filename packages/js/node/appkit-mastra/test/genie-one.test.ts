@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { createWorkspaceClient, type CallerContext } from "@databricks/appkit";
+import { MASTRA_USER_KEY, type CallerUser } from "@dbx-tools/appkit";
 import { GENIE_ONE_API_PATH, GenieOneResponseSchema } from "@dbx-tools/shared-genie";
 import { TOOL_PROGRESS_PART_TYPE } from "@dbx-tools/shared-mastra";
 import { RequestContext } from "@mastra/core/request-context";
@@ -10,8 +11,6 @@ import {
   buildGenieOneTools,
   type MastraAgentTools,
   type MastraTools,
-  type User,
-  MASTRA_USER_KEY,
   DATABRICKS_OAUTH_SCOPES_KEY,
 } from "../index.ts";
 
@@ -28,7 +27,7 @@ function caller(
     principal: { type: "user", userId },
     workspaceId: Promise.resolve("123"),
   };
-  const user: User = { id: userId, executionContext };
+  const user: CallerUser = { id: userId, executionContext };
   const context = new RequestContext();
   context.set(MASTRA_USER_KEY, user);
   context.set(DATABRICKS_OAUTH_SCOPES_KEY, scopes);
@@ -55,7 +54,7 @@ describe("request-scoped Genie One tools", () => {
     assert.deepEqual(await resolve(automatic, new RequestContext()), {});
     assert.deepEqual(await resolve(automatic, caller("alice", "token", ["ai-gateway"])), {});
     const service = caller();
-    const user = service.get(MASTRA_USER_KEY) as User;
+    const user = service.get(MASTRA_USER_KEY) as CallerUser;
     service.set(MASTRA_USER_KEY, {
       id: "alice",
       executionContext: {
@@ -63,7 +62,7 @@ describe("request-scoped Genie One tools", () => {
         serviceUserId: "service",
         workspaceId: Promise.resolve("123"),
       },
-    } satisfies User);
+    } satisfies CallerUser);
     assert.deepEqual(await resolve(automatic, service), {});
     await assert.rejects(resolve(buildGenieOneTools(true), service), /OBO identity/);
     assert.equal(fetcher.mock.callCount(), 0);

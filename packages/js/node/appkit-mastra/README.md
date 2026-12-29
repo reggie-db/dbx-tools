@@ -207,6 +207,14 @@ against an unsupported or unavailable provider fails without a compatibility
 fallback. Only configured providers are addressable, and trusted execution
 context—not model arguments or durable resource ids—selects the user.
 
+## User credentials in long runs
+
+Tools that act as the signed-in user pause before the forwarded credential
+expires, and the chat offers **Continue**. Only the user who started the run can
+continue it, and a paused tool never switches to the service principal. See
+[User credentials in long runs](../../../../docs/appkit-mastra.md#user-credentials-in-long-runs)
+for the limits and for adding the same check to your own tools.
+
 ## Chat diagnostics
 
 Mastra assistant messages link to their exact MLflow trace when the viewer can

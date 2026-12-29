@@ -23,15 +23,20 @@
  */
 
 import {
-  AuthenticationError,
   createWorkspaceClient as createNativeWorkspaceClient,
   ServiceContext,
   type WorkspaceClient,
 } from "@databricks/appkit";
 import {
+  type CallerAuth,
+  callerPolicy,
+  type CallerToolContext,
   createWorkspaceClient,
-  tryGetExecutionContext,
   type ExecutionContextLike,
+  executionContextUserId,
+  resolveCaller,
+  withCaller,
+  type WithCallerOptions,
 } from "@dbx-tools/appkit";
 import {
   aiDecideCandidates,
@@ -72,12 +77,7 @@ import { RequestContext } from "@mastra/core/request-context";
 import { z } from "zod";
 
 import { recordActiveTraceAuth, recordActiveTraceModel, withMastraSpan } from "./_telemetry.ts";
-import {
-  executionContextUserId,
-  MASTRA_USER_KEY,
-  type MastraPluginConfig,
-  type User,
-} from "./config.ts";
+import type { MastraPluginConfig } from "./config.ts";
 import { resolveIdentityMode } from "./identity.ts";
 import {
   MASTRA_AI_DECIDE_OBJECTIVE_KEY,
@@ -231,6 +231,12 @@ export interface BuildModelOverrides {
   smartRouterInput?: unknown;
   /** Explicit workspace client for standalone callers such as CLIs. */
   workspaceClient?: WorkspaceClient;
+  /**
+   * Endpoint a run already selected. Rebuilds that model with the current
+   * credential, ahead of every other selection input, and keeps the run's
+   * recorded route.
+   */
+  continueModelId?: string;
 }
 
 /** Optional workspace override accepted by image-model discovery. */
@@ -242,54 +248,56 @@ export interface BuildImageModelOverrides {
 /** Resolved workspace client and the authentication mode backing it. */
 interface ResolvedModelWorkspaceClient {
   client: WorkspaceClient;
-  auth: "obo" | "service-principal";
+  auth: CallerAuth;
   catalogIdentity: string;
 }
 
-function hasUsableWorkspaceClient(value: unknown): value is ExecutionContextLike {
-  if (typeof value !== "object" || value === null || !("client" in value)) return false;
-  const client = value.client;
-  return (
-    typeof client === "object" &&
-    client !== null &&
-    "getHost" in client &&
-    typeof client.getHost === "function" &&
-    "authenticate" in client &&
-    typeof client.authenticate === "function"
-  );
-}
-
-/** Resolve the request client, allowing SP only when the configured mode permits it. */
+/** Select the credential for model discovery and inference: the configured client, then the caller. */
 function resolveModelWorkspaceContext(
   requestContext?: RequestContext,
   config?: MastraPluginConfig,
+  override?: WorkspaceClient,
 ): ResolvedModelWorkspaceClient {
-  const mode = config ? resolveIdentityMode(config.genieIdentity) : undefined;
-  const user = requestContext?.get(MASTRA_USER_KEY) as User | undefined;
-  const requestExecutionContext = user?.executionContext;
-  const ambientExecutionContext = tryGetExecutionContext();
-  const executionContext = hasUsableWorkspaceClient(requestExecutionContext)
-    ? requestExecutionContext
-    : hasUsableWorkspaceClient(ambientExecutionContext)
-      ? ambientExecutionContext
-      : undefined;
-  if (executionContext) {
-    const auth = "isUserContext" in executionContext ? "obo" : "service-principal";
-    if (mode === "user" && auth === "service-principal") {
-      throw AuthenticationError.missingToken("user workspace identity");
-    }
+  const configured = override ?? config?.modelWorkspaceClient;
+  if (configured) {
     return {
-      client: executionContext.client,
-      auth,
-      catalogIdentity: executionContextUserId(executionContext),
+      client: configured,
+      auth: "service-principal",
+      catalogIdentity: workspaceClientIdentity(configured),
     };
   }
-  if (mode === "user") throw AuthenticationError.missingToken("user workspace identity");
+  const caller = resolveCaller(requestContext, {
+    policy: config ? callerPolicy(resolveIdentityMode(config.genieIdentity)) : "obo-preferred",
+    serviceClient: serviceModelWorkspaceClient,
+  });
   return {
-    client: serviceModelWorkspaceClient(),
-    auth: "service-principal",
-    catalogIdentity: "default-service-principal",
+    client: caller.client,
+    auth: caller.auth,
+    catalogIdentity: caller.userId ?? "default-service-principal",
   };
+}
+
+/**
+ * Run a model-backed tool with the credential its model call uses. A configured
+ * `modelWorkspaceClient` does not depend on the user's credential, so it skips
+ * the lifetime check.
+ */
+export function withModelCaller<T>(
+  config: MastraPluginConfig,
+  context: CallerToolContext | undefined,
+  options: Omit<WithCallerOptions, "policy">,
+  fn: () => T | Promise<T>,
+): Promise<T | undefined> {
+  if (config.modelWorkspaceClient) return Promise.resolve(fn());
+  return withCaller(
+    context,
+    {
+      ...options,
+      policy: callerPolicy(resolveIdentityMode(config.genieIdentity)),
+      serviceClient: serviceModelWorkspaceClient,
+    },
+    fn,
+  );
 }
 
 function workspaceClientIdentity(client: WorkspaceClient): string {
@@ -396,29 +404,44 @@ async function modelCatalogClient(
   return catalog;
 }
 
-/** List the serving endpoints visible to an execution context, using its current credentials. */
+/** Client and catalog identity the model routes share with inference. */
+function modelRouteContext(
+  config: MastraPluginConfig,
+  context: ExecutionContextLike,
+): Pick<ResolvedModelWorkspaceClient, "client" | "catalogIdentity"> {
+  return config.modelWorkspaceClient
+    ? resolveModelWorkspaceContext(undefined, config)
+    : { client: context.client, catalogIdentity: executionContextUserId(context) };
+}
+
+/**
+ * List the serving endpoints inference can select: the configured model
+ * workspace when there is one, otherwise the execution context's workspace.
+ */
 export async function listModelEndpoints(
   config: MastraPluginConfig,
   context: ExecutionContextLike,
 ): Promise<ServingEndpointSummary[]> {
+  const { client, catalogIdentity } = modelRouteContext(config, context);
   const catalog = await modelCatalogClient(
-    context.client,
-    await context.client.getHost(),
-    executionContextUserId(context),
+    client,
+    await client.getHost(),
+    catalogIdentity,
     resolveServingConfig(config).ttlMs,
   );
   return modelCatalog.loadServingEndpointSummaries(catalog);
 }
 
-/** Evict the catalog overlay for an execution context's workspace and identity. */
+/** Evict the catalog overlay {@link listModelEndpoints} reads for an execution context. */
 export async function evictModelEndpoints(
   config: MastraPluginConfig,
   context: ExecutionContextLike,
 ): Promise<void> {
+  const { client, catalogIdentity } = modelRouteContext(config, context);
   const catalog = await modelCatalogClient(
-    context.client,
-    await context.client.getHost(),
-    executionContextUserId(context),
+    client,
+    await client.getHost(),
+    catalogIdentity,
     resolveServingConfig(config).ttlMs,
   );
   await catalog.evictWorkspace();
@@ -466,6 +489,15 @@ export async function aiDecideAvailable(
     ),
     client,
   );
+}
+
+/** Read a memoized route. A persisted context restores the promise as an empty object. */
+function pendingResolution(
+  context: RequestContext,
+  key: string,
+): Promise<SmartRouterModelResolution> | undefined {
+  const value: unknown = context.get(key);
+  return value instanceof Promise ? (value as Promise<SmartRouterModelResolution>) : undefined;
 }
 
 function selectionInput(
@@ -536,15 +568,11 @@ export async function buildModel(
   // HTTP and MCP paths stamp the AppKit user on the request context via
   // `MastraServer`. Non-HTTP callers fall back to the ambient execution
   // context when no request context was supplied.
-  const workspaceClient = overrides.workspaceClient ?? config.modelWorkspaceClient;
-  const resolved = workspaceClient
-    ? {
-        client: workspaceClient,
-        auth: "service-principal" as const,
-        catalogIdentity: workspaceClientIdentity(workspaceClient),
-      }
-    : resolveModelWorkspaceContext(context, config);
-  const { client, auth, catalogIdentity } = resolved;
+  const { client, auth, catalogIdentity } = resolveModelWorkspaceContext(
+    context,
+    config,
+    overrides.workspaceClient,
+  );
   recordActiveTraceAuth(auth);
   const host = await withMastraSpan("mastra.model.workspace_host", {}, () => client.getHost());
   const headers = new Headers();
@@ -555,7 +583,7 @@ export async function buildModel(
   const serving = resolveServingConfig(config);
   const internalTierOnly = overrides.modelTier !== undefined && overrides.modelId === undefined;
   const override =
-    serving.allowOverride && !internalTierOnly
+    serving.allowOverride && !internalTierOnly && overrides.continueModelId === undefined
       ? (context.get(MASTRA_MODEL_OVERRIDE_KEY) as string | undefined)
       : undefined;
 
@@ -567,6 +595,7 @@ export async function buildModel(
   // planner) is authoritative unless that caller also pins `modelId`. It must
   // not inherit the primary agent's request or environment selection.
   const requested =
+    overrides.continueModelId ??
     override ??
     overrides.modelId ??
     (!internalTierOnly ? process.env.DATABRICKS_SERVING_ENDPOINT_NAME : undefined);
@@ -606,8 +635,7 @@ export async function buildModel(
     if (!isRecord(smartRouterInput)) {
       throw new Error("ai_decide requires an OpenAI Chat request body");
     }
-    let pending = context.get(MASTRA_AI_DECIDE_RESOLUTION_KEY) as
-      Promise<SmartRouterModelResolution> | undefined;
+    let pending = pendingResolution(context, MASTRA_AI_DECIDE_RESOLUTION_KEY);
     if (!pending) {
       pending = (async () => {
         const endpoints = await loadEligibleEndpoints();
@@ -657,8 +685,7 @@ export async function buildModel(
     overrides.modelTier === undefined &&
     smartRouterInput !== undefined
   ) {
-    let pending = context.get(MASTRA_SMART_ROUTER_RESOLUTION_KEY) as
-      Promise<SmartRouterModelResolution> | undefined;
+    let pending = pendingResolution(context, MASTRA_SMART_ROUTER_RESOLUTION_KEY);
     if (!pending) {
       pending = (async () => {
         const endpoints = await loadEligibleEndpoints();
@@ -738,7 +765,9 @@ export async function buildModel(
       selection: source,
     };
   }
-  if (requested) route = { ...route, requestedModel: requested };
+  const continued = context.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute | undefined;
+  if (overrides.continueModelId && continued?.model === modelId) route = continued;
+  else if (requested) route = { ...route, requestedModel: requested };
   const catalog = (await loadEndpoints()).find((endpoint) => endpoint.name === modelId)?.catalog;
   if (catalog) route = { ...route, catalog };
   context.set(MASTRA_AI_DECIDE_REASONING_EFFORT_KEY, route.aiDecide?.reasoningEffort);
@@ -762,15 +791,11 @@ export async function buildImageModels(
   overrides: BuildImageModelOverrides = {},
 ): Promise<DatabricksImageModel[]> {
   const context = requestContext ?? new RequestContext();
-  const workspaceClient = overrides.workspaceClient ?? config.modelWorkspaceClient;
-  const resolved = workspaceClient
-    ? {
-        client: workspaceClient,
-        auth: "service-principal" as const,
-        catalogIdentity: workspaceClientIdentity(workspaceClient),
-      }
-    : resolveModelWorkspaceContext(context, config);
-  const { client, auth, catalogIdentity } = resolved;
+  const { client, auth, catalogIdentity } = resolveModelWorkspaceContext(
+    context,
+    config,
+    overrides.workspaceClient,
+  );
   recordActiveTraceAuth(auth);
   const host = await withMastraSpan("mastra.image_model.workspace_host", {}, () =>
     client.getHost(),

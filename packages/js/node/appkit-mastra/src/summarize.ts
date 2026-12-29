@@ -12,7 +12,8 @@
  * @module
  */
 
-import { toDescription } from "@dbx-tools/shared-core";
+import type { CallerToolContext } from "@dbx-tools/appkit";
+import { ReauthResumeDataSchema, toDescription } from "@dbx-tools/shared-core";
 import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import type { RequestContext } from "@mastra/core/request-context";
@@ -21,7 +22,7 @@ import { type LanguageModelMiddleware, wrapLanguageModel } from "ai";
 import { z } from "zod";
 
 import type { MastraPluginConfig } from "./config.ts";
-import { buildModel } from "./model.ts";
+import { buildModel, withModelCaller } from "./model.ts";
 import { TYPOGRAPHY_RULE } from "./style.ts";
 
 const TITLE_INPUT_CHAR_LIMIT = 4_000;
@@ -191,17 +192,20 @@ export function buildSummarizeTool(config: MastraPluginConfig) {
       "content, notes, transcripts, or tool results into a short summary without " +
       "spending the main chat model.",
     inputSchema: summarizeInput,
+    resumeSchema: ReauthResumeDataSchema,
     execute: async (input, context) => {
       const { text, instructions, maxWords } = input as z.infer<typeof summarizeInput>;
       const ctx = context as
-        { requestContext?: RequestContext; abortSignal?: AbortSignal } | undefined;
-      const summary = await summarizeText(config, text, {
-        ...(instructions ? { instructions } : {}),
-        ...(maxWords !== undefined ? { maxWords } : {}),
-        ...(ctx?.requestContext ? { requestContext: ctx.requestContext } : {}),
-        ...(ctx?.abortSignal ? { abortSignal: ctx.abortSignal } : {}),
-      });
-      return { summary };
+        | (CallerToolContext & { requestContext?: RequestContext; abortSignal?: AbortSignal })
+        | undefined;
+      return withModelCaller(config, ctx, { tool: "summarize", replaySafe: true }, async () => ({
+        summary: await summarizeText(config, text, {
+          ...(instructions ? { instructions } : {}),
+          ...(maxWords !== undefined ? { maxWords } : {}),
+          ...(ctx?.requestContext ? { requestContext: ctx.requestContext } : {}),
+          ...(ctx?.abortSignal ? { abortSignal: ctx.abortSignal } : {}),
+        }),
+      }));
     },
   });
 }
