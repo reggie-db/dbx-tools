@@ -438,7 +438,7 @@ export const ThreadTabs = ({
                     }
                     aria-current={isActive ? "page" : undefined}
                   >
-                    {isStreaming && !isActive && (
+                    {isStreaming && (
                       <Loader2Icon
                         aria-label="Streaming"
                         className="size-3 shrink-0 animate-spin text-primary"

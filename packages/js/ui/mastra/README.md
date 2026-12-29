@@ -428,7 +428,7 @@ The composer accepts images from the upload action, drag and drop, or clipboard
 paste. Oversized images use the same client-side resize path before submission.
 
 The `top` placement is the editor-tab model: each open conversation is a tab with
-its title, a spinner while it streams in the background, and a close affordance
+its title, a spinner while it is working, and a close affordance
 that only takes the tab off the strip (the conversation stays in history). A `+`
 starts a fresh conversation. The history button opens the full sidebar as a
 menu, so rename, delete, and cancel still work on conversations that aren't on

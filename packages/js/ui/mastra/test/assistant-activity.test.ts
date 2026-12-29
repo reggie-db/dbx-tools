@@ -111,7 +111,7 @@ describe("assistant turn activity", () => {
     assert.match(html.replace(/<[^>]*>/g, ""), /Here is the answer/);
   });
 
-  it("does not repeat the active transcript loader in its conversation tab or sidebar", () => {
+  it("marks every working conversation in its tab and sidebar row, the open one too", () => {
     const props = {
       threads: [
         { id: "active", title: "Current" },
@@ -128,11 +128,11 @@ describe("assistant turn activity", () => {
         showActions: false,
       }),
     );
-    assert.equal((tabs.match(/animate-spin/g) ?? []).length, 1);
+    assert.equal((tabs.match(/animate-spin/g) ?? []).length, 2);
     const sidebar = renderToStaticMarkup(
       createElement(ThreadSidebar, { ...props, onCancel: () => undefined }),
     );
-    assert.equal((sidebar.match(/animate-spin/g) ?? []).length, 1);
+    assert.equal((sidebar.match(/animate-spin/g) ?? []).length, 2);
     assert.equal((sidebar.match(/aria-label="Conversation actions"/g) ?? []).length, 2);
   });
   for (const presentation of ["compact", "expanded"] as const) {
