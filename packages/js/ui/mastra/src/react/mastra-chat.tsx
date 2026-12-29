@@ -34,6 +34,7 @@ import {
   removeStoredActiveRun,
   storeActiveRun,
 } from "../support/active-runs.ts";
+import { followWithReconnect } from "../support/reconnect.ts";
 import {
   browserTranscriptStorageKey,
   readStoredBrowserTranscript,
@@ -848,6 +849,11 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
         followUpsStarted = true;
         void generateFollowUps(sessionThreadId, assistantId, userMessage);
       };
+      // The server answered neither with a refusal nor with a failed turn.
+      const isDisconnect = (error: unknown): boolean =>
+        !(error instanceof MastraChatRequestError) &&
+        getSession(threadId).runToken === token &&
+        getSession(threadId).status !== "error";
       try {
         try {
           openedStream = await open(controller.signal);
@@ -865,9 +871,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           const runId = runIdRef.current;
           if (
             controller.signal.aborted ||
-            getSession(threadId).runToken !== token ||
-            getSession(threadId).status === "error" ||
-            initialError instanceof MastraChatRequestError ||
+            !isDisconnect(initialError) ||
             !mastraClient.backgroundTurns ||
             !runId
           ) {
@@ -877,32 +881,43 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             runId,
             error: toError(initialError),
           });
-          const messagesBeforeReplay = getSession(threadId).messages;
-          writeMessages(
-            threadId,
-            messagesBeforeReplay.filter((message) => message.id !== assistantId),
-          );
           const streamThreadId = threadId === DEFAULT_THREAD_SESSION_KEY ? undefined : threadId;
-          try {
-            const stream = await mastraClient.observeAgentStream({
-              agentId,
-              runId,
-              threadId: streamThreadId,
+          await followWithReconnect(
+            async () => {
+              const stream = await mastraClient.observeAgentStream({
+                agentId,
+                runId,
+                threadId: streamThreadId,
+                signal: controller.signal,
+              });
+              // A connection replays the run from its start, so it replaces the partial message.
+              const messagesBeforeReplay = getSession(threadId).messages;
+              writeMessages(
+                threadId,
+                messagesBeforeReplay.filter((message) => message.id !== assistantId),
+              );
+              try {
+                await processStream(
+                  threadId,
+                  stream,
+                  assistantId,
+                  runIdRef,
+                  controller.signal,
+                  turnStartedAt,
+                  startFollowUps,
+                );
+              } catch (reconnectError) {
+                if (!getSession(threadId).messages.some(({ id }) => id === assistantId)) {
+                  writeMessages(threadId, messagesBeforeReplay);
+                }
+                throw reconnectError;
+              }
+            },
+            {
               signal: controller.signal,
-            });
-            await processStream(
-              threadId,
-              stream,
-              assistantId,
-              runIdRef,
-              controller.signal,
-              turnStartedAt,
-              startFollowUps,
-            );
-          } catch (reconnectError) {
-            writeMessages(threadId, messagesBeforeReplay);
-            throw reconnectError;
-          }
+              isDisconnect,
+            },
+          );
         }
         updateSession(sessionThreadId, (session) => {
           if (session.runToken !== token) return session;
@@ -952,6 +967,8 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
         logger.error("stream error", {
           error: toError(caught),
         });
+        // The run may still be working, so a reload can pick it up again.
+        const lostConnection = mastraClient.backgroundTurns && isDisconnect(caught);
         const messages = getSession(threadId).messages;
         if (messages.some((message) => message.id === assistantId)) {
           writeMessages(
@@ -969,7 +986,9 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           runId: runIdRef.current,
         }));
         const failedRunId = runIdRef.current;
-        if (activeRunsKey && failedRunId) await removeStoredActiveRun(activeRunsKey, failedRunId);
+        if (activeRunsKey && failedRunId && !lostConnection) {
+          await removeStoredActiveRun(activeRunsKey, failedRunId);
+        }
       }
     },
     [

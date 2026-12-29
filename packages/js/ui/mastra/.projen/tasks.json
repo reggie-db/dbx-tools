@@ -173,6 +173,7 @@
             "./test/message-text.test.ts",
             "./test/model-selection.test.ts",
             "./test/raw-events.test.ts",
+            "./test/reconnect.test.ts",
             "./test/request-context.test.ts",
             "./test/selected-model-pill.test.ts",
             "./test/statement-presentation.test.ts",
