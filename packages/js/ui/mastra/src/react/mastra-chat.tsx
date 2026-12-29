@@ -1,4 +1,9 @@
-import { getAuthStatus } from "@dbx-tools/shared-auth";
+import { usePluginClientConfig } from "@databricks/appkit-ui/react";
+import {
+  AUTH_GATE_PLUGIN_NAME,
+  getAuthStatus,
+  resolveAuthGateBasePath,
+} from "@dbx-tools/shared-auth";
 import { hash, log, toError } from "@dbx-tools/shared-core";
 import {
   FOLLOW_UP_SUGGESTIONS_PART_TYPE,
@@ -445,10 +450,19 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     mastraClient,
     mastraClient.diagnosticOwner === "mlflow",
   );
-  const [resourceScope, setResourceScope] = useState<string | null>(null);
+  const authGateBasePath = resolveAuthGateBasePath(
+    usePluginClientConfig<unknown>(AUTH_GATE_PLUGIN_NAME),
+  );
+  const [resourceScope, setResourceScope] = useState<string | null>(() =>
+    authGateBasePath ? null : "",
+  );
   useEffect(() => {
+    if (!authGateBasePath) {
+      setResourceScope("");
+      return;
+    }
     let cancelled = false;
-    void getAuthStatus()
+    void getAuthStatus(authGateBasePath)
       .then((status) => {
         if (cancelled) return;
         setResourceScope(
@@ -461,7 +475,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authGateBasePath]);
   const persistenceReady = resourceScope !== null;
   const threadKey = persistenceReady
     ? threadStorageKey(mastraClient.basePath, agentId, resourceScope || undefined)

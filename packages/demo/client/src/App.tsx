@@ -1,5 +1,10 @@
-import { Button, Separator } from "@databricks/appkit-ui/react";
-import { getAuthStatus, logout as logoutBrowser } from "@dbx-tools/shared-auth";
+import { Button, Separator, usePluginClientConfig } from "@databricks/appkit-ui/react";
+import {
+  AUTH_GATE_PLUGIN_NAME,
+  getAuthStatus,
+  logout as logoutBrowser,
+  resolveAuthGateBasePath,
+} from "@dbx-tools/shared-auth";
 import { defaultBrandContext, parseBrandContext, PACKAGE_VERSION } from "@dbx-tools/shared-core";
 import { BrandIcon, BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
 import {
@@ -275,12 +280,19 @@ const Nav = ({
 }) => {
   const { pathname } = useLocation();
   const { context } = useBrand();
+  const authGateBasePath = resolveAuthGateBasePath(
+    usePluginClientConfig<unknown>(AUTH_GATE_PLUGIN_NAME),
+  );
   const [logoutEnabled, setLogoutEnabled] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
+    if (!authGateBasePath) {
+      setLogoutEnabled(false);
+      return;
+    }
     let cancelled = false;
-    void getAuthStatus()
+    void getAuthStatus(authGateBasePath)
       .then((status) => {
         if (!cancelled) setLogoutEnabled(status.enabled && status.authenticated);
       })
@@ -290,17 +302,17 @@ const Nav = ({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authGateBasePath]);
 
   const logout = useCallback(async () => {
     if (!logoutEnabled || loggingOut) return;
     setLoggingOut(true);
     try {
-      if (!(await logoutBrowser())) setLoggingOut(false);
+      if (!(await logoutBrowser(authGateBasePath))) setLoggingOut(false);
     } catch {
       setLoggingOut(false);
     }
-  }, [loggingOut, logoutEnabled]);
+  }, [authGateBasePath, loggingOut, logoutEnabled]);
 
   return (
     <nav className="demo-nav flex w-full items-center gap-2 px-2 py-2 sm:px-4 md:px-6">

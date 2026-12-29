@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { getRequestTags } from "@dbx-tools/appkit";
-import { AUTH_BASE_PATH, SESSION_COOKIE_NAME } from "@dbx-tools/shared-auth";
+import { AUTH_BASE_PATH, AUTH_GATE_PLUGIN_NAME, SESSION_COOKIE_NAME } from "@dbx-tools/shared-auth";
 import {
   isTunnelHost,
   loginPageHtml,
@@ -12,6 +12,7 @@ import {
 } from "@dbx-tools/tunnel";
 import type { Request, RequestHandler, Response } from "express";
 import { mountGate } from "../src/gate.ts";
+import { AuthGatePlugin } from "../src/plugin.ts";
 import { mountGateOnContext } from "../src/plugin.ts";
 
 const PUBLIC_DOMAIN = "demo.apps.dbx.tools";
@@ -444,6 +445,14 @@ describe("gate middleware", () => {
       );
       assert.equal(res.statusCode, 404);
     }
+  });
+
+  it("publishes browser clientConfig matching whether the gate is mounted", () => {
+    assert.equal(AuthGatePlugin.manifest.name, AUTH_GATE_PLUGIN_NAME);
+    const enabled = new AuthGatePlugin({});
+    assert.deepEqual(enabled.clientConfig(), { enabled: true, basePath: AUTH_BASE_PATH });
+    const insecure = new AuthGatePlugin({ insecure: true });
+    assert.deepEqual(insecure.clientConfig(), { enabled: false, basePath: AUTH_BASE_PATH });
   });
 });
 

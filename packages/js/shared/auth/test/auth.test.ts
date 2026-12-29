@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { getAuthStatus, logout } from "../index.ts";
+import {
+  AUTH_GATE_SERVER_TIMING_NAME,
+  getAuthStatus,
+  logout,
+  resolveAuthGateBasePath,
+} from "../index.ts";
 import { AUTH_BASE_PATH, isAuthPath, passkeyDisplayName } from "../src/auth.ts";
 
 describe("isAuthPath", () => {
@@ -110,6 +115,40 @@ describe("browser auth response contracts", () => {
       globalThis.fetch = originalFetch;
       if (originalLocation) Object.defineProperty(globalThis, "location", originalLocation);
       else Reflect.deleteProperty(globalThis, "location");
+    }
+  });
+
+  it("resolves the gate base path only from published plugin config or proxy timing", () => {
+    const originalPerformance = Object.getOwnPropertyDescriptor(globalThis, "performance");
+    const withNavigationTiming = (names: string[]) => {
+      Object.defineProperty(globalThis, "performance", {
+        configurable: true,
+        value: {
+          getEntriesByType: (type: string) =>
+            type === "navigation" ? [{ serverTiming: names.map((name) => ({ name })) }] : [],
+        },
+      });
+    };
+    try {
+      withNavigationTiming([]);
+      assert.equal(resolveAuthGateBasePath(), undefined);
+      assert.equal(resolveAuthGateBasePath({}), undefined);
+      assert.equal(resolveAuthGateBasePath({ enabled: false }), undefined);
+      assert.equal(resolveAuthGateBasePath({ enabled: true }), AUTH_BASE_PATH);
+      assert.equal(
+        resolveAuthGateBasePath({ enabled: true, basePath: "/custom/auth" }),
+        "/custom/auth",
+      );
+
+      withNavigationTiming(["other", AUTH_GATE_SERVER_TIMING_NAME]);
+      assert.equal(resolveAuthGateBasePath({}), AUTH_BASE_PATH);
+      assert.equal(resolveAuthGateBasePath({ enabled: false }), undefined);
+    } finally {
+      if (originalPerformance) {
+        Object.defineProperty(globalThis, "performance", originalPerformance);
+      } else {
+        Reflect.deleteProperty(globalThis, "performance");
+      }
     }
   });
 });

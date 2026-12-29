@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, request, type IncomingMessage, type IncomingHttpHeaders } from "node:http";
 import { connect } from "node:net";
 import { describe, it } from "node:test";
+import { AUTH_GATE_SERVER_TIMING_NAME } from "@dbx-tools/shared-auth";
 import getPort from "get-port";
 
 import { startPathProxy } from "../src/path-proxy.ts";
@@ -150,6 +151,49 @@ describe("tunnel proxy", () => {
       assert.equal(await (await fetch(url)).text(), "online");
     } finally {
       await stop();
+      await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    }
+  });
+
+  it("advertises Server-Timing only when a standalone auth gate is configured", async () => {
+    const upstream = createServer((_incoming, response) => {
+      response.writeHead(200, { "server-timing": "app;dur=1" });
+      response.end("ok");
+    });
+    await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+    const address = upstream.address();
+    assert.ok(address && typeof address !== "string");
+    const openPort = await getPort({ host: "127.0.0.1" });
+    const gatedPort = await getPort({ host: "127.0.0.1" });
+    const stopOpen = await startProxy({
+      publicPort: openPort,
+      appPort: address.port,
+      bindHosts: ["127.0.0.1"],
+    });
+    const stopGated = await startProxy({
+      publicPort: gatedPort,
+      appPort: address.port,
+      bindHosts: ["127.0.0.1"],
+      gate: {
+        session: async () => "user@example.com",
+        handler: async () => new Response("ok"),
+        close: async () => {},
+      },
+    });
+    try {
+      const openResponse = await fetch(`http://127.0.0.1:${openPort}/`);
+      assert.equal(openResponse.headers.get("server-timing"), "app;dur=1");
+      await openResponse.text();
+
+      const gatedResponse = await fetch(`http://127.0.0.1:${gatedPort}/`);
+      assert.equal(
+        gatedResponse.headers.get("server-timing"),
+        `app;dur=1, ${AUTH_GATE_SERVER_TIMING_NAME}`,
+      );
+      await gatedResponse.text();
+    } finally {
+      await stopOpen();
+      await stopGated();
       await new Promise<void>((resolve) => upstream.close(() => resolve()));
     }
   });

@@ -18,7 +18,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
-import { isAuthPath } from "@dbx-tools/shared-auth";
+import { AUTH_GATE_SERVER_TIMING_NAME, isAuthPath } from "@dbx-tools/shared-auth";
 import { log, toError } from "@dbx-tools/shared-core";
 import ProxyModule, { type ServerOptions } from "http-proxy-3";
 
@@ -176,6 +176,14 @@ export async function startProxy(options: ProxyOptions): Promise<() => Promise<v
   };
   proxy.on("proxyReq", rewriteSameOrigin);
   proxy.on("proxyReqWs", rewriteSameOrigin);
+  if (gate) {
+    proxy.on("proxyRes", (proxyRes) => {
+      const existing = proxyRes.headers["server-timing"];
+      proxyRes.headers["server-timing"] = existing
+        ? `${Array.isArray(existing) ? existing.join(", ") : existing}, ${AUTH_GATE_SERVER_TIMING_NAME}`
+        : AUTH_GATE_SERVER_TIMING_NAME;
+    });
+  }
   proxy.on("error", (error, _request, response) => {
     logger.debug("upstream unavailable", { error: toError(error) });
     if ("writeHead" in response) {

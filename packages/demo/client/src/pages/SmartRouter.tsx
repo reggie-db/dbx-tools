@@ -4,8 +4,13 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
+  usePluginClientConfig,
 } from "@databricks/appkit-ui/react";
-import { getAuthStatus } from "@dbx-tools/shared-auth";
+import {
+  AUTH_GATE_PLUGIN_NAME,
+  getAuthStatus,
+  resolveAuthGateBasePath,
+} from "@dbx-tools/shared-auth";
 import {
   ChatComposer,
   ChatView,
@@ -149,9 +154,16 @@ const SmartRouter = () => {
     return () => controller.abort();
   }, [mastraClient]);
 
+  const authGateBasePath = resolveAuthGateBasePath(
+    usePluginClientConfig<unknown>(AUTH_GATE_PLUGIN_NAME),
+  );
   useEffect(() => {
+    if (!authGateBasePath) {
+      setGenieAvailable(true);
+      return;
+    }
     let cancelled = false;
-    void getAuthStatus()
+    void getAuthStatus(authGateBasePath)
       .then((status) => {
         if (!cancelled) setGenieAvailable(!status.enabled);
       })
@@ -161,7 +173,7 @@ const SmartRouter = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authGateBasePath]);
   useEffect(() => {
     if (
       defaultsInitialized.current ||

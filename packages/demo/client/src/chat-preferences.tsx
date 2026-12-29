@@ -8,8 +8,13 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  usePluginClientConfig,
 } from "@databricks/appkit-ui/react";
-import { getAuthStatus } from "@dbx-tools/shared-auth";
+import {
+  AUTH_GATE_PLUGIN_NAME,
+  getAuthStatus,
+  resolveAuthGateBasePath,
+} from "@dbx-tools/shared-auth";
 import type { GenieVisualizationMode } from "@dbx-tools/shared-mastra";
 import { useStoredState, type ActivityPresentation } from "@dbx-tools/ui/react";
 import { GenieLauncherIcon } from "@dbx-tools/ui-mastra/react";
@@ -76,11 +81,18 @@ export const ChatPreferencesProvider = ({ children }: { children: ReactNode }) =
       parse: parseGenieVisualization,
     },
   );
-  const [genieAvailable, setGenieAvailable] = useState(false);
+  const authGateBasePath = resolveAuthGateBasePath(
+    usePluginClientConfig<unknown>(AUTH_GATE_PLUGIN_NAME),
+  );
+  const [genieAvailable, setGenieAvailable] = useState(!authGateBasePath);
 
   useEffect(() => {
+    if (!authGateBasePath) {
+      setGenieAvailable(true);
+      return;
+    }
     let cancelled = false;
-    void getAuthStatus()
+    void getAuthStatus(authGateBasePath)
       .then((status) => {
         if (cancelled) return;
         const available = !status.enabled;
@@ -95,7 +107,7 @@ export const ChatPreferencesProvider = ({ children }: { children: ReactNode }) =
     return () => {
       cancelled = true;
     };
-  }, [setGenieOnly]);
+  }, [authGateBasePath, setGenieOnly]);
 
   return (
     <ChatPreferencesContext.Provider

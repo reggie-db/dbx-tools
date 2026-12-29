@@ -14,6 +14,12 @@ import { z } from "zod";
 /** Canonical mount for Better Auth and the dbx-tools compatibility routes. */
 export const AUTH_BASE_PATH = "/api/email/auth";
 
+/** AppKit plugin name for {@link authGateClientConfigSchema}. */
+export const AUTH_GATE_PLUGIN_NAME = "authGate" as const;
+
+/** Server-Timing metric emitted by a standalone tunnel auth proxy. */
+export const AUTH_GATE_SERVER_TIMING_NAME = "dbx-auth-gate" as const;
+
 /**
  * True only for the auth mount itself or one of its descendants.
  *
@@ -105,3 +111,20 @@ export const authStatusSchema = z
   .describe("Gate availability, session identity, and optional passkey capability.");
 
 export type AuthStatus = z.infer<typeof authStatusSchema>;
+
+/** Browser-visible configuration published by `AuthGatePlugin.clientConfig()`. */
+export const authGateClientConfigSchema = z
+  .object({
+    enabled: z
+      .boolean()
+      .describe("True when the passwordless auth gate routes are mounted on this app."),
+    basePath: z
+      .string()
+      .min(1)
+      .default(AUTH_BASE_PATH)
+      .describe("Mount path for the passwordless auth gate routes."),
+  })
+  .describe("Browser-visible configuration published by AuthGatePlugin.clientConfig().");
+
+/** Browser-visible configuration published by `AuthGatePlugin.clientConfig()`. */
+export type AuthGateClientConfig = z.infer<typeof authGateClientConfigSchema>;

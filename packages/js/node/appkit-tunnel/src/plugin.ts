@@ -12,6 +12,12 @@ import {
 import { getBrandContext, instance, type PluginContextLike } from "@dbx-tools/appkit";
 import { type PasswordlessAuthRuntime, resolveAuthStorageConfig } from "@dbx-tools/auth-gate";
 import { handlePoolDisconnects } from "@dbx-tools/postgres";
+import {
+  AUTH_BASE_PATH,
+  AUTH_GATE_PLUGIN_NAME,
+  type AuthGateClientConfig,
+  authGateClientConfigSchema,
+} from "@dbx-tools/shared-auth";
 import { log } from "@dbx-tools/shared-core";
 import {
   authOrigin,
@@ -71,8 +77,8 @@ export function mountGateOnContext(context: GateMountContext, options: GateOptio
  * other local callers pass through untouched (the gate keys on the `Host` header).
  */
 export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
-  static manifest = defineManifest<"authGate">({
-    name: "authGate",
+  static manifest = defineManifest<typeof AUTH_GATE_PLUGIN_NAME>({
+    name: AUTH_GATE_PLUGIN_NAME,
     displayName: "Auth Gate",
     description: "Better Auth email OTP and passkey access gate for a public tunnel.",
     stability: "beta",
@@ -92,7 +98,7 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
         },
       ],
     },
-  } satisfies PluginManifest<"authGate">);
+  } satisfies PluginManifest<typeof AUTH_GATE_PLUGIN_NAME>);
 
   private resolved!: ResolvedAuthGateConfig;
   private readonly runtimes = new Map<string, PasswordlessAuthRuntime>();
@@ -208,6 +214,12 @@ export class AuthGatePlugin extends Plugin<AuthGatePluginConfig> {
       brandName: this.resolved.brandName,
       passkeyNamePrefix: this.resolved.passkeyNamePrefix,
     });
+  }
+
+  /** Publish gate availability so browser clients probe status only when mounted. */
+  override clientConfig(): AuthGateClientConfig {
+    const enabled = this.resolved ? !this.resolved.insecure : !this.config.insecure;
+    return authGateClientConfigSchema.parse({ enabled, basePath: AUTH_BASE_PATH });
   }
 
   override exports(): AuthGateApi {
