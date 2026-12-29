@@ -24,7 +24,7 @@ import {
   type CodeSelector,
   type LiveDatabricksRoutingCatalog,
 } from "@dbx-tools/opencode-model-provider/api";
-import { errorNodes, isNetworkError } from "@dbx-tools/shared-core";
+import { errorNodes, isNetworkError, untilAborted } from "@dbx-tools/shared-core";
 import type { AiDecideUncertaintyPolicy, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { Model, Plugin, Provider } from "@opencode/plugin";
 import { z } from "zod";
@@ -172,10 +172,10 @@ const openCodeAiDecidePlugin = Plugin.define({
           index,
         );
         try {
-          const selection = await withinDeadline(signal, async () => {
+          const selection = await untilAborted(async () => {
             const client = await routerClients[index]!();
             return selectWithAiDecide({ ...input, client, signal, timeoutMs: remaining() });
-          });
+          }, signal);
           remaining();
           report?.();
           routerProfile = index;
@@ -1430,21 +1430,6 @@ function canRetryDecision(error: unknown): boolean {
     }
   }
   return false;
-}
-
-/** Include lazy authentication even when its implementation cannot accept cancellation. */
-async function withinDeadline<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
-  signal.throwIfAborted();
-  let abort: () => void;
-  const cancelled = new Promise<never>((_, reject) => {
-    abort = () => reject(signal.reason);
-    signal.addEventListener("abort", abort, { once: true });
-  });
-  try {
-    return await Promise.race([run(), cancelled]);
-  } finally {
-    signal.removeEventListener("abort", abort!);
-  }
 }
 
 function routingEndpoint(
