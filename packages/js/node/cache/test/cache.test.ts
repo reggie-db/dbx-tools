@@ -72,6 +72,34 @@ describe("createCache", () => {
     await closeCache(cache);
   });
 
+  it("does not read back an old value while a persisted delete is pending", async () => {
+    const store = new CountingStore();
+    const cache = createCache({ levels: [{ store }], writeDelayMs: 10_000 });
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    try {
+      await cache.set("key", "old");
+      await flushCache(cache);
+      store.delete = async (key) => {
+        entered.resolve();
+        await release.promise;
+        return store.values.delete(key);
+      };
+      await cache.delete("key");
+      const flushing = flushCache(cache);
+      await entered.promise;
+      assert.equal(await cache.get("key"), undefined);
+      await cache.set("key", "new");
+      release.resolve();
+      await flushing;
+      await cache.primary.delete("key");
+      assert.equal(await cache.get("key"), "new");
+    } finally {
+      release.resolve();
+      await closeCache(cache);
+    }
+  });
+
   it("recovers falsy values from a persistent secondary", async () => {
     const root = await mkdtemp(join(tmpdir(), "dbx-cache-falsy-"));
     const filename = join(root, "cache.json");

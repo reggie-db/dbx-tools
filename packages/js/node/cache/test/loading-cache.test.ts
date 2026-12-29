@@ -168,6 +168,43 @@ describe("LoadingCache", () => {
     }
   });
 
+  it("invalidates both the active snapshot and the cached-on-error fallback", async () => {
+    const cache = createLoadingCache();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<string>();
+    const settings = { ...options, returnCachedOnError: true, throwErrors: true };
+    try {
+      await cache.getOrSet("skill", () => "old", settings);
+      await cache.getOrSet(
+        "skill",
+        () => {
+          entered.resolve();
+          return release.promise;
+        },
+        settings,
+      );
+      const refreshing = cache.refresh();
+      await entered.promise;
+      await cache.invalidate("skill");
+      await assert.rejects(
+        cache.getOrSet(
+          "skill",
+          async () => {
+            throw new Error("reload failed");
+          },
+          settings,
+        ),
+        /reload failed/,
+      );
+      release.resolve("outdated");
+      await refreshing;
+      assert.equal(await cache.has("skill"), false);
+    } finally {
+      release.resolve("outdated");
+      await cache.close();
+    }
+  });
+
   it("stops scheduled refreshes after invalidation or shutdown", async () => {
     mock.timers.enable({ apis: ["Date", "setTimeout"] });
     const cache = createLoadingCache();

@@ -7,13 +7,15 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { log, toError } from "@dbx-tools/shared-core";
-import { shorthandToMilliseconds, type Cacheable, type GetOrSetFunctionOptions } from "cacheable";
+import type { Cacheable, GetOrSetFunctionOptions } from "cacheable";
 
+import { positiveInteger, resolveDuration } from "./_options.ts";
 import {
   cacheKeys,
   cacheWriteTime,
   closeCache,
   createCache,
+  deleteCachedValue,
   getOrSet,
   type CacheOptions,
   type GetOrSetOptions,
@@ -75,7 +77,7 @@ export class LoadingCache {
   private readonly loaders = new Map<string, RegisteredLoader>();
   private readonly maxLoaders: number;
   private lastActivityAt = Date.now();
-  private refreshSnapshot?: ReadonlyMap<string, unknown>;
+  private refreshSnapshot?: Map<string, unknown>;
   private refreshTimer?: ReturnType<typeof setTimeout>;
   private refreshing?: Promise<void>;
   private closed = false;
@@ -152,7 +154,8 @@ export class LoadingCache {
   /** Remove one retained value and stop refreshing its loader. */
   async invalidate(key: string): Promise<boolean> {
     this.loaders.delete(key);
-    return this.cache.delete(key);
+    this.refreshSnapshot?.delete(key);
+    return deleteCachedValue(this.cache, key);
   }
 
   /** Return whether one value is currently retained. */
@@ -308,25 +311,4 @@ export class LoadingCache {
 /** Create a Caffeine-style loading cache. */
 export function createLoadingCache(options: LoadingCacheOptions = {}): LoadingCache {
   return new LoadingCache(options);
-}
-
-function resolveDuration<T>(
-  configured: number | string | ((value: T) => number | string),
-  value: T,
-  name: string,
-): number {
-  const duration = typeof configured === "function" ? configured(value) : configured;
-  const resolved = typeof duration === "number" ? duration : shorthandToMilliseconds(duration);
-  if (resolved === undefined || !Number.isFinite(resolved) || resolved <= 0) {
-    throw new RangeError(`${name} must resolve to a positive duration`);
-  }
-  return resolved;
-}
-
-function positiveInteger(value: number | undefined, fallback: number, name: string): number {
-  const resolved = value ?? fallback;
-  if (!Number.isInteger(resolved) || resolved <= 0) {
-    throw new RangeError(`${name} must be a positive integer`);
-  }
-  return resolved;
 }

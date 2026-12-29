@@ -15,11 +15,12 @@ import {
   type CacheableOptions,
   type GetOrSetFunctionOptions,
   type KeyvStoreAdapter,
-  shorthandToMilliseconds,
 } from "cacheable";
 import envPaths from "env-paths";
 import { Keyv } from "keyv";
 import { KeyvFile } from "keyv-file";
+
+import { positiveInteger, resolveDuration } from "./_options.ts";
 
 const DEFAULT_MAX_ENTRIES = 1_000;
 const DEFAULT_WRITE_DELAY_MS = 25;
@@ -236,8 +237,8 @@ class TieredStoreAdapter extends EventEmitter implements KeyvStoreAdapter {
   private async flushPending(): Promise<void> {
     while (this.pending.size > 0) {
       const batch = new Map(this.pending);
-      for (const key of batch.keys()) this.pending.delete(key);
-      const failures: Array<{ key: string; mutation: Mutation; error: unknown }> = [];
+      // Reads must still see in-flight mutations until every level has applied them.
+      const failures: unknown[] = [];
       await Promise.all(
         [...batch].map(async ([key, mutation]) => {
           try {
@@ -249,17 +250,15 @@ class TieredStoreAdapter extends EventEmitter implements KeyvStoreAdapter {
                   : level.store.delete(key),
               mutation.kind,
             );
+            if (this.pending.get(key) === mutation) this.pending.delete(key);
           } catch (error) {
-            failures.push({ key, mutation, error });
+            failures.push(error);
           }
         }),
       );
       if (failures.length > 0) {
-        for (const failure of failures) {
-          if (!this.pending.has(failure.key)) this.pending.set(failure.key, failure.mutation);
-        }
         throw new AggregateError(
-          failures.map((failure) => failure.error),
+          failures,
           `Cache persistence failed for ${failures.length} mutation(s)`,
         );
       }
@@ -446,7 +445,7 @@ export async function getOrSet<T>(
     if (cached) {
       const value = cached.value as T;
       const writtenAt = resultWriteTimes.get(cached as object);
-      const refreshMs = resolveRefreshAfterWrite(refreshAfterWrite, value);
+      const refreshMs = resolveDuration(refreshAfterWrite, value, "refreshAfterWrite");
       if (writtenAt === undefined || Date.now() - writtenAt >= refreshMs) {
         startRefresh(cache, key, loadFresh, cacheableOptions);
       }
@@ -535,16 +534,6 @@ function startRefresh<T>(
   state.refreshes.set(key, refresh);
 }
 
-function resolveRefreshAfterWrite<T>(option: RefreshAfterWrite<T>, value: T): number {
-  const configured = typeof option === "function" ? option(value) : option;
-  const resolved =
-    typeof configured === "number" ? configured : shorthandToMilliseconds(configured);
-  if (resolved === undefined || !Number.isFinite(resolved) || resolved <= 0) {
-    throw new RangeError("refreshAfterWrite must resolve to a positive duration");
-  }
-  return resolved;
-}
-
 async function settleLevels(
   levels: readonly CacheLevel[],
   operation: (level: CacheLevel) => unknown | Promise<unknown>,
@@ -571,14 +560,6 @@ function requireState(cache: Cacheable): CacheState {
 
 function safeSegment(value: string): string {
   return encodeURIComponent(value.trim() || "default");
-}
-
-function positiveInteger(value: number | undefined, fallback: number, name: string): number {
-  const resolved = value ?? fallback;
-  if (!Number.isInteger(resolved) || resolved <= 0) {
-    throw new RangeError(`${name} must be a positive integer`);
-  }
-  return resolved;
 }
 
 function nonNegativeInteger(value: number | undefined, fallback: number, name: string): number {
