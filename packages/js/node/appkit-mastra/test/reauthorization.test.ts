@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { setSystemTime } from "bun:test";
 import { getCallerContext, type WorkspaceClient } from "@databricks/appkit";
 import {
   type CallerUser,
@@ -166,6 +167,7 @@ for (const durable of [false, true]) {
 it("calls the model with the resuming request's credential", async () => {
   const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
   const modelCalls: { token: string | null; model: string }[] = [];
+  setSystemTime(new Date(now()));
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const call =
@@ -248,7 +250,8 @@ it("calls the model with the resuming request's credential", async () => {
     });
     const agent = mastra.getAgent("assistant");
     const run = await agent.stream("Read", {
-      requestContext: signedIn("first", 30_000),
+      // Long enough for the model step, too short for the tool's budget.
+      requestContext: signedIn("first", 60_000),
       closeOnSuspend: true,
     });
     for await (const chunk of run.fullStream) {
@@ -270,6 +273,7 @@ it("calls the model with the resuming request's credential", async () => {
       { token: "Bearer second", model: MODEL },
     ]);
   } finally {
+    setSystemTime();
     globalThis.fetch = originalFetch;
     await closeModelCatalogs();
   }

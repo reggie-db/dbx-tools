@@ -422,11 +422,20 @@ the tool pauses the run and the chat shows **Continue**. Selecting it sends a ne
 authenticated request, and the paused tool and later model calls use that
 request's credential. Other tools in the same step keep running.
 
+Model steps pause the same way when the token is about to expire or the serving
+endpoint rejects it. The chat shows this as a **Refresh databricks sign in** step,
+which the model never sees. This covers agents whose model the plugin resolves; a
+model instance or resolver that you supply manages its own credential.
+
 - Only the user who started the run can continue it, from the same conversation.
 - A paused tool never falls back to the app's service principal.
 - Continue does not approve anything. A tool that needs approval still asks.
 - Writes pause only before they start. If the credential is rejected partway
   through a write, the tool fails instead of repeating it.
+- Workspace file reads can repeat. A failed Code Mode program can repeat only when
+  every tool it called is a workspace read or declares `readOnlyHint: true`.
+- A step that is rejected again right after Continue fails instead of pausing
+  again.
 - Schedules, timers, and restart recovery carry no user credential, so they
   cannot continue a paused run.
 - Paused runs need Mastra storage to survive a page reload.

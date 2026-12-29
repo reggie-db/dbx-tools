@@ -31,7 +31,7 @@ export type { AutoConfigureMode, DebugCaptureMode, CreateAppConfig, BootTraceRow
 export { loadBrandContext, getBrandContext } from "./src/brand-context.ts";
 export { AppKitCacheStorage, loadPersistentStorage, softenInitialize, probeStorage, createAppKitCacheStorage } from "./src/cache-storage.ts";
 export type { AppKitCacheStorageOptions, PersistentStorageBase } from "./src/cache-storage.ts";
-export { MASTRA_USER_KEY, MASTRA_AUTH_MODE_KEY, CREDENTIAL_MARGIN_MS, DEFAULT_CALLER_BUDGET_MS, CredentialExpiry, ReauthRequiredError, executionContextUserId, executionContextAuth, callerPolicy, credentialExpiry, stampedCaller, resolveCaller, runAsCaller, withCaller } from "./src/caller.ts";
+export { MASTRA_USER_KEY, MASTRA_AUTH_MODE_KEY, CREDENTIAL_MARGIN_MS, DEFAULT_CALLER_BUDGET_MS, CredentialExpiry, ReauthRequiredError, executionContextUserId, executionContextAuth, callerPolicy, credentialExpiry, stampedCaller, resolveCaller, runAsCaller, isCredentialRejection, withCaller } from "./src/caller.ts";
 export type { CallerPolicy, CallerAuth, CallerUser, CallerRequestContext, CallerToolContext, ResolveCallerOptions, ResolvedCaller, WithCallerOptions, ToolCallerOptions } from "./src/caller.ts";
 export { responseAbortSignal, openEventStream, writeEvent } from "./src/event-stream.ts";
 export type { ResponseCloseSource, EventStreamResponse, EventStreamEvent } from "./src/event-stream.ts";

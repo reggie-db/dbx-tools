@@ -332,6 +332,21 @@ function isRejectedCredential(error: unknown): boolean {
 }
 
 /**
+ * Whether `error` means `caller`'s user credential expired or was rejected, so a
+ * fresh credential could make the same call succeed.
+ */
+export async function isCredentialRejection(
+  caller: ResolvedCaller,
+  error: unknown,
+): Promise<boolean> {
+  if (caller.auth !== "obo") return false;
+  if (error instanceof ReauthRequiredError) return error.trigger !== "missing";
+  if (isRejectedCredential(error)) return true;
+  // AppKit classifies a rejected credential only as it leaves a caller scope.
+  return runAsCaller(caller, () => Promise.reject(error)).catch(isRejectedCredential);
+}
+
+/**
  * Run one tool call with the caller its policy allows.
  *
  * The call suspends through the host's native tool suspension when the user

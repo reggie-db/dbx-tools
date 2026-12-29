@@ -51,6 +51,7 @@ import {
   resolveDatabricksWorkspacePaths,
   type DatabricksWorkspacePathOptions,
 } from "../src/_workspaces.ts";
+import { CREDENTIAL_PAUSE_TOOL_ID } from "../src/_credential-pause.ts";
 import {
   backgroundTurnsAvailable,
   buildAgents,
@@ -2212,7 +2213,8 @@ describe("agent workspace selection", () => {
     const agent = built.agents.comparison;
     const tools = await agent?.listTools();
     const instructions = await agent?.getInstructions();
-    assert.deepEqual(tools, {});
+    // Only the internal tool that lets a run wait for a fresh user credential.
+    assert.deepEqual(Object.keys(tools), [CREDENTIAL_PAUSE_TOOL_ID]);
     assert.equal(await agent?.getWorkspace(), undefined);
     assert.ok(typeof instructions === "string");
     assert.doesNotMatch(instructions, /Code Mode|ambient_tool|render_data|summarize/);

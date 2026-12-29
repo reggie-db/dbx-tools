@@ -29,6 +29,7 @@ import {
   type AgentToolHostOptions,
   callerPolicy,
   type CallerPolicy,
+  type CallerRequestContext,
   type CallerToolContext,
   MASTRA_AUTH_MODE_KEY,
   type PluginContextLike,
@@ -95,6 +96,13 @@ import {
   type DatabricksWorkspaceOptions,
 } from "./_workspaces.ts";
 import { buildRenderDataTool } from "./chart.ts";
+import {
+  CREDENTIAL_PAUSE_TOOL_ID,
+  credentialPauseProcessor,
+  credentialPauseTool,
+  pausableCodeModeTransport,
+  pausableModel,
+} from "./_credential-pause.ts";
 import { DEFAULT_TOOL_SEARCH_RESULTS } from "./config.ts";
 import type { MastraCodeModeConfig, MastraPluginConfig } from "./config.ts";
 import {
@@ -113,7 +121,7 @@ import {
   emitModelUsagePart,
   modelRoutePartData,
 } from "./model-usage.ts";
-import { buildModel } from "./model.ts";
+import { buildModel, modelCaller } from "./model.ts";
 import {
   buildResponsesProviderOptionsProcessor,
   providerHistoryCompatProcessor,
@@ -806,7 +814,12 @@ async function buildCodeMode<TRequestContext extends Record<string, unknown> | u
       )
     : {};
   const contextTools = { ...tools, ...workspaceTools };
-  const codeMode = createBudgetedCodeMode(contextTools as ToolsInput, config.transport, {
+  const transport = pausableCodeModeTransport(
+    config.transport,
+    contextTools,
+    requestContext as CallerRequestContext,
+  );
+  const codeMode = createBudgetedCodeMode(contextTools as ToolsInput, transport, {
     ...(config.id !== undefined ? { id: config.id } : {}),
     ...(config.timeout !== undefined ? { timeout: config.timeout } : {}),
     exclude: (tool) =>
@@ -1042,11 +1055,15 @@ export async function buildAgents(opts: {
             minScore: config.toolSearch?.minScore ?? 0,
             autoLoad: false,
           },
+          filter: ({ toolName }) => toolName !== CREDENTIAL_PAUSE_TOOL_ID,
           storage: "context",
         })
       : undefined;
     const modelUsageProcessor = buildModelUsageMessageProcessor();
     const runModel = resolveRunModel(config, def.model);
+    const pauseTools: MastraTools = runModel.processor
+      ? { [CREDENTIAL_PAUSE_TOOL_ID]: credentialPauseTool }
+      : {};
     const agent = new Agent({
       id,
       name: def.name ?? id,
@@ -1110,12 +1127,14 @@ export async function buildAgents(opts: {
                 async () => {
                   const resolvedTools = await resolveMastraTools(tools, args);
                   const codeMode = await resolveCodeMode?.(args, resolvedTools);
-                  return codeMode
-                    ? { ...resolvedTools, [codeMode.tool.id]: codeMode.tool }
-                    : resolvedTools;
+                  return {
+                    ...resolvedTools,
+                    ...(codeMode ? { [codeMode.tool.id]: codeMode.tool } : {}),
+                    ...pauseTools,
+                  };
                 },
               )
-          : tools,
+          : { ...tools, ...pauseTools },
       ...(memory ? { memory } : {}),
       ...(workspace ? { workspace } : {}),
       inputProcessors: [
@@ -1127,6 +1146,13 @@ export async function buildAgents(opts: {
         ...inputProcessors,
         ...(toolSearchProcessor ? [toolSearchProcessor] : []),
         ...workspaceSkillInputProcessors(skillSearchWorkspace, config),
+        ...(runModel.processor
+          ? [
+              credentialPauseProcessor(
+                agentCodeModeConfig ? (agentCodeModeConfig.id ?? CODE_MODE_TOOL_ID) : undefined,
+              ),
+            ]
+          : []),
       ],
       maxProcessorRetries: AGENT_MAX_PROCESSOR_RETRIES,
       outputProcessors: [
@@ -1388,10 +1414,13 @@ function resolveRunModel(
   }
   const resolvedFor = new WeakSet<object>();
   const renewed = new WeakMap<object, ReturnType<typeof buildModel>>();
+  const pausing = async (next: ReturnType<typeof buildModel>, requestContext: RequestContext) =>
+    pausableModel(await next, modelCaller(config, requestContext));
   return {
-    model: (args) => {
-      resolvedFor.add(args.requestContext);
-      return model(args);
+    model: ({ requestContext }) => {
+      resolvedFor.add(requestContext);
+      const modelId = typeof effective === "string" ? { modelId: effective } : {};
+      return pausing(buildModel(config, requestContext, modelId), requestContext);
     },
     processor: {
       id: "databricks-model-credential",
@@ -1400,7 +1429,10 @@ function resolveRunModel(
         if (!requestContext || resolvedFor.has(requestContext)) return undefined;
         let next = renewed.get(requestContext);
         if (!next) {
-          next = buildModel(config, requestContext, { continueModelId: current.modelId });
+          next = pausing(
+            buildModel(config, requestContext, { continueModelId: current.modelId }),
+            requestContext,
+          );
           renewed.set(requestContext, next);
         }
         return { model: (await next) as unknown as ProcessInputStepResult["model"] };

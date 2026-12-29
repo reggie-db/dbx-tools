@@ -520,6 +520,11 @@ export function scratchFilesystem(): MastraFileSystemAdapter {
 
 /** Map a shared-fs error code onto the matching Mastra filesystem error. */
 function mapSharedError(err: FileSystemError, inputPath: string, preferDirectory: boolean): Error {
+  // Keep the backend failure: it tells a rejected credential from a real denial.
+  return Object.assign(toMastraError(err, inputPath, preferDirectory), { cause: err.cause });
+}
+
+function toMastraError(err: FileSystemError, inputPath: string, preferDirectory: boolean): Error {
   const path = err.path ?? inputPath;
   switch (err.code) {
     case "NOT_FOUND":

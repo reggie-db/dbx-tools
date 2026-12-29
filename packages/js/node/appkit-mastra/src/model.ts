@@ -35,6 +35,7 @@ import {
   type ExecutionContextLike,
   executionContextUserId,
   resolveCaller,
+  type ResolvedCaller,
   withCaller,
   type WithCallerOptions,
 } from "@dbx-tools/appkit";
@@ -252,6 +253,24 @@ interface ResolvedModelWorkspaceClient {
   catalogIdentity: string;
 }
 
+function resolveModelCaller(
+  requestContext?: RequestContext,
+  config?: MastraPluginConfig,
+): ResolvedCaller {
+  return resolveCaller(requestContext, {
+    policy: config ? callerPolicy(resolveIdentityMode(config.genieIdentity)) : "obo-preferred",
+    serviceClient: serviceModelWorkspaceClient,
+  });
+}
+
+/** Caller whose credential model calls use, or undefined with a configured model client. */
+export function modelCaller(
+  config: MastraPluginConfig,
+  requestContext: RequestContext,
+): ResolvedCaller | undefined {
+  return config.modelWorkspaceClient ? undefined : resolveModelCaller(requestContext, config);
+}
+
 /** Select the credential for model discovery and inference: the configured client, then the caller. */
 function resolveModelWorkspaceContext(
   requestContext?: RequestContext,
@@ -266,10 +285,7 @@ function resolveModelWorkspaceContext(
       catalogIdentity: workspaceClientIdentity(configured),
     };
   }
-  const caller = resolveCaller(requestContext, {
-    policy: config ? callerPolicy(resolveIdentityMode(config.genieIdentity)) : "obo-preferred",
-    serviceClient: serviceModelWorkspaceClient,
-  });
+  const caller = resolveModelCaller(requestContext, config);
   return {
     client: caller.client,
     auth: caller.auth,
