@@ -106,6 +106,16 @@ resources:
       # and deployment resource bindings remain here.
       config:
         env:
+          # Keep the managed runtime under the app so its optional browser import
+          # resolves from the demo's node_modules. Extract only on first render.
+          - name: DBX_SLIDES_CACHE_DIR
+            value: .dbx-tools/slides-runtime
+          - name: TURBOSLIDE_CHROME
+            value: sparticuz
+          - name: TURBOSLIDE_INSTALL_BROWSER
+            value: "true"
+          - name: TURBOSLIDE_WEB_SECURITY
+            value: strict
           - name: GRAPHITI_ENABLED
             value: "true"
           - name: GRAPHITI_DATABASE_SCHEMA

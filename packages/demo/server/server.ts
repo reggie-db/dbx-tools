@@ -295,6 +295,8 @@ function buildSupportDefinition(
     "For slides or presentation requests, discover native skills with `mcp_list_skills`",
     "and load the slides authoring entrypoint and relevant references with `mcp_read_skill`.",
     "Use the native slides tools; do not assume decks must be uploaded or in workspace files.",
+    "If the slide renderer cannot find or start its browser, explain that previews are unavailable",
+    "because the server could not start a browser. Report what was saved and which checks ran.",
     "Durable memory tools are also available. Use them when the user",
     "asks to save or retrieve durable knowledge and preferences.",
     "For branding, use list_brands and get_brand to reuse saved packages;",

@@ -188,6 +188,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "@mastra/core",
       "@mlflow/core",
       "@simplewebauthn/browser",
+      "@sparticuz/chromium",
       "better-auth",
       "better-call",
       "lucide-react",

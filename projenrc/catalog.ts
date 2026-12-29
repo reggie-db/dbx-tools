@@ -70,6 +70,7 @@ export const CATALOG: Catalog = {
   "@better-auth/utils": "0.4.2",
   "@better-fetch/fetch": "1.3.2",
   "@simplewebauthn/browser": "13.3.0",
+  "@sparticuz/chromium": "147.0.2",
   "better-call": "1.4.0",
   cacheable: "2.5.0",
   "env-paths": "^4.0.0",

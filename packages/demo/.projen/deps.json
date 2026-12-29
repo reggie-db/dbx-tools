@@ -216,6 +216,11 @@
       "type": "runtime"
     },
     {
+      "name": "@sparticuz/chromium",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@tailwindcss/vite",
       "version": "catalog:",
       "type": "runtime"

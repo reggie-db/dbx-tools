@@ -1,9 +1,11 @@
 ---
 id: TASK-139
 title: Render and export slides in the deployed demo
-status: Backlog
-assignee: []
+status: In Progress
+assignee:
+  - '@opencode'
 created_date: '2026-12-29T03:41:21Z'
+updated_date: '2026-12-29T05:35:16Z'
 labels: []
 dependencies: []
 priority: medium
@@ -30,3 +32,9 @@ Slide rendering in the deployed demo fails with "No installed Chromium or Google
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Verify the supported serverless browser package on Linux, configure it for the managed demo, then check a live PNG and the unavailable-render message.
+<!-- SECTION:PLAN:END -->

@@ -69,6 +69,7 @@
     "@mastra/core": "catalog:",
     "@mlflow/core": "catalog:",
     "@simplewebauthn/browser": "catalog:",
+    "@sparticuz/chromium": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "better-auth": "catalog:",
