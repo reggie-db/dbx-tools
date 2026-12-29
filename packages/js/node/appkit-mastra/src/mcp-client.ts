@@ -15,7 +15,7 @@ import {
   type RequireToolApprovalFn,
   type SerializableMCPToolCatalog,
 } from "@mastra/mcp";
-import { z } from "zod";
+import { ImageContentSchema } from "@modelcontextprotocol/core";
 import { createMcpSkillTools } from "./_mcp-skills.ts";
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpProvider } from "./mcp.ts";
@@ -24,12 +24,6 @@ import { MASTRA_APPLICATION_USER_KEY, MASTRA_MCP_APPROVAL_RUN_KEY } from "./requ
 /** Avoid a waiting indicator for discovery that completes within one UI frame batch. */
 export const MCP_READINESS_PROGRESS_DELAY_MS = 150;
 const logger = log.logger("mastra/mcp");
-
-const McpImageSchema = z.object({
-  type: z.literal("image"),
-  data: z.string(),
-  mimeType: z.string(),
-});
 
 /**
  * Mastra gives the model only the text of a structured MCP result. Add the images
@@ -43,7 +37,7 @@ function attachImageOutput(tools: MastraTools): void {
       const output = await textOutput(result);
       const content = getMcpCallToolContent(result);
       const images = (Array.isArray(content) ? content : []).flatMap((part) => {
-        const image = McpImageSchema.safeParse(part);
+        const image = ImageContentSchema.safeParse(part);
         return image.success ? [image.data] : [];
       });
       if (!images.length) return output;
