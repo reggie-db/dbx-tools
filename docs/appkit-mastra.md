@@ -283,7 +283,8 @@ Scoped mode exposes `POST /api/mastra/route/workflows/:workflowId/stream` in AI
 SDK v7 format while keeping Mastra's stock workflow administration routes
 closed. The route always uses the trusted request context stamped by
 AppKit-Mastra. Start and resume requests must provide fresh OBO context because
-workspace clients and tokens are never persisted in workflow snapshots.
+workspace clients and tokens are never persisted in workflow snapshots. A stored
+run opens only for the user who started it.
 
 `createAgent({ requireToolApproval })` forwards Mastra's native request-level
 approval gate. It may be an async Classifier-backed function that returns `true`
@@ -325,6 +326,12 @@ const agent = agents.createAgent({
 Tool calls dispatch back through the owning AppKit plugin, preserving
 on-behalf-of-user (OBO) authentication and AppKit telemetry behavior. Optional
 plugins should be guarded with `?.` when you spread their tools.
+
+A tool annotated `requiresUserContext` runs with the credential `genieIdentity`
+selects: the signed-in user for `"user"`, the user when present for `"auto"`, or
+the app for `"service-principal"`. See
+[User credentials in long runs](#user-credentials-in-long-runs) for what happens
+when that credential expires.
 
 ### Request-resolved tools
 
@@ -402,6 +409,52 @@ instance. The MCP endpoint exposes only tools marked read-only by default.
 tools remain available only through agents and resumable workflows. Boot still
 fails when an approval-gated agent tool has no Mastra storage for its suspended
 run.
+
+## User credentials in long runs
+
+Databricks Apps forward a user access token with each request and no refresh
+token. A background turn keeps running after the browser disconnects, but it can
+use the user's credential only until that token expires.
+
+Tools that act as the user check the remaining lifetime before they start. When
+it is too short, or Databricks rejects the credential during a repeatable read,
+the tool pauses the run and the chat shows **Continue**. Selecting it sends a new
+authenticated request, and the paused tool and later model calls use that
+request's credential. Other tools in the same step keep running.
+
+- Only the user who started the run can continue it, from the same conversation.
+- A paused tool never falls back to the app's service principal.
+- Continue does not approve anything. A tool that needs approval still asks.
+- Writes pause only before they start. If the credential is rejected partway
+  through a write, the tool fails instead of repeating it.
+- Schedules, timers, and restart recovery carry no user credential, so they
+  cannot continue a paused run.
+- Paused runs need Mastra storage to survive a page reload.
+
+Apply the same check to your own Mastra tools with `withCaller`:
+
+```ts
+import { withCaller } from "@dbx-tools/appkit";
+import { ReauthResumeDataSchema } from "@dbx-tools/shared-core";
+import { createTool } from "@mastra/core/tools";
+import { z } from "zod";
+
+const listCatalogs = createTool({
+  id: "list_catalogs",
+  description: "List catalogs the user can read.",
+  inputSchema: z.object({}),
+  resumeSchema: ReauthResumeDataSchema,
+  execute: (_input, context) =>
+    withCaller(
+      context,
+      { tool: "list_catalogs", policy: "obo-required", budgetMs: 30_000, replaySafe: true },
+      ({ client }) => readCatalogs(client),
+    ),
+});
+```
+
+`readCatalogs` stands for your own function. Do not declare a `suspendSchema` on
+these tools: Mastra then runs every tool call in the step one at a time.
 
 ## Memory and storage
 
