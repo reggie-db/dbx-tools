@@ -685,14 +685,6 @@ export const ToolStatusProgressEventSchema = z
     status: z.string().describe("Machine-readable tool status."),
     message: z.string().describe("Human-readable progress label."),
     url: z.string().optional().describe("Related URL when the tool is reading a page."),
-    step: z
-      .object({
-        id: z.string().min(1).describe("Stable id shared by every update of one step."),
-        status: z.enum(["running", "complete", "warning", "error"]).describe("Step state."),
-      })
-      .optional()
-      .catch(undefined)
-      .describe("Makes this update a row of its own under the call, such as a delegated tool."),
     groupId: z.string().optional().describe("Identifier grouping one search with its result."),
     detail: z.string().optional().describe("Optional secondary result detail."),
     data: z
@@ -705,10 +697,26 @@ export const ToolStatusProgressEventSchema = z
 /** Generic progress status emitted by non-Genie agent tools. */
 export type ToolStatusProgressEvent = z.infer<typeof ToolStatusProgressEventSchema>;
 
+/** A call made inside the call that carries it; clients show it like any other tool call. */
+export const NestedToolCallEventSchema = z
+  .object({
+    type: z.literal("tool_call").describe("Nested call discriminator."),
+    id: z.string().min(1).describe("Call id; later progress and nested calls refer to it."),
+    toolName: z.string().min(1).describe("Tool or stage name."),
+    status: z.enum(["running", "done", "error"]).describe("Call lifecycle state."),
+    input: z.unknown().optional().describe("Bounded arguments, repeated in every update."),
+    output: z.unknown().optional().describe("Bounded result, sent when the call ends."),
+  })
+  .describe("Lifecycle update for one call nested under another.");
+
+/** Validated lifecycle update for a nested call. */
+export type NestedToolCallEvent = z.infer<typeof NestedToolCallEventSchema>;
+
 /** Complete progress vocabulary rendered by the common tool-session pill. */
 export const ToolProgressEventSchema = z.union([
   GenieWriterEventSchema,
   ToolStatusProgressEventSchema,
+  NestedToolCallEventSchema,
 ]);
 
 /** Complete progress event rendered by the common tool-session pill. */

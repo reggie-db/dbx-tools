@@ -46,10 +46,10 @@ Show only a necessary response-in-progress indicator until the turn settles.
 A failed turn stays marked as failed, including after reload: read Mastra's
 saved `error` message part, mark its Activity as failed and keep Retry on the
 latest turn. Never render the saved provider error itself.
-Producer-declared steps, such as a delegated agent's tool calls or brand
-generation stages, render as ordered rows under their call, with the current one
-named on the closed row. Formatted payload views omit null and empty fields; the
-raw JSON view keeps them.
+A nested call renders through the same `toolActivityItem` as a top-level call, at
+any depth; never add a renderer for one producer's nested work. The closed row
+names the current nested call. Formatted payload views omit null and empty
+fields; the raw JSON view keeps them.
 Approval cards show one compact title row with a spinner while their description
 loads and hide decision controls until ready. Once ready, keep the short approval
 title separate from the softer description below it; raw request details remain

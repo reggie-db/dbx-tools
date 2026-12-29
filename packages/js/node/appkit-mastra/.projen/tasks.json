@@ -184,6 +184,7 @@
             "./test/chat.test.ts",
             "./test/config.test.ts",
             "./test/credential-pause.test.ts",
+            "./test/delegated-activity.test.ts",
             "./test/empty-answer-retry.test.ts",
             "./test/eval.test.ts",
             "./test/feedback-mode.test.ts",

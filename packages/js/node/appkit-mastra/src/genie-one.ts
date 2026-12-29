@@ -21,7 +21,6 @@ import {
 import type { RequestContext } from "@mastra/core/request-context";
 import { createTool } from "@mastra/core/tools";
 
-import { progressToolCallId } from "./request-context.ts";
 import { recordActiveTraceAuth, stampGenieToolSpan } from "./_telemetry.ts";
 import type { MastraAgentTools, MastraTools } from "./agents.ts";
 import {
@@ -134,38 +133,28 @@ function requestTools(scopeKey: string): MastraTools {
               for await (const event of genieOneChat(client, input, context?.abortSignal)) {
                 if ("response" in event && event.response) {
                   response = GenieOneResponseSchema.parse(event.response);
-                  await safeWriteProgress(
-                    logger,
-                    context?.writer,
-                    progressToolCallId(context?.requestContext, context?.agent?.toolCallId),
-                    {
-                      type: "tool_status",
-                      status: response.status,
-                      message:
-                        response.status === "in_progress"
-                          ? "Genie One is working"
-                          : `Genie One: ${response.status}`,
-                      detail: `conversation_id=${response.conversation_id} response_id=${response.id}`,
-                      groupId: response.id,
-                    },
-                  );
+                  await safeWriteProgress(logger, context?.writer, context?.agent?.toolCallId, {
+                    type: "tool_status",
+                    status: response.status,
+                    message:
+                      response.status === "in_progress"
+                        ? "Genie One is working"
+                        : `Genie One: ${response.status}`,
+                    detail: `conversation_id=${response.conversation_id} response_id=${response.id}`,
+                    groupId: response.id,
+                  });
                 } else if (
                   (event.type === "response.output_item.added" ||
                     event.type === "response.output_item.updated" ||
                     event.type === "response.output_item.done") &&
                   event.item.phase === "commentary"
                 ) {
-                  await safeWriteProgress(
-                    logger,
-                    context?.writer,
-                    progressToolCallId(context?.requestContext, context?.agent?.toolCallId),
-                    {
-                      type: "tool_status",
-                      status: "working",
-                      message: event.item.content.map((part) => part.text).join("\n\n"),
-                      groupId: `${response?.id}:${event.output_index}`,
-                    },
-                  );
+                  await safeWriteProgress(logger, context?.writer, context?.agent?.toolCallId, {
+                    type: "tool_status",
+                    status: "working",
+                    message: event.item.content.map((part) => part.text).join("\n\n"),
+                    groupId: `${response?.id}:${event.output_index}`,
+                  });
                 }
               }
             } catch (error) {

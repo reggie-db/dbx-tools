@@ -334,9 +334,8 @@ describe("generator brand tools", () => {
           writeProgress: async (event) => {
             const validated = ToolProgressEventSchema.parse(event);
             progress.push(validated);
-            if (validated.type === "tool_status" && validated.status === "search:running") {
-              receive();
-            }
+            // Any status opens the gate, so a wrong event fails an assertion instead of hanging.
+            if (validated.type === "tool_status") receive();
           },
         })
         .then((value) => {
@@ -354,6 +353,9 @@ describe("generator brand tools", () => {
             JSON.stringify(event.data).includes('"current":1'),
         ),
       );
+      const call = ToolProgressEventSchema.parse(progress[0]);
+      assert.ok(call.type === "tool_call");
+      assert.deepEqual([call.toolName, call.status], ["search", "running"]);
       release();
       assert.deepEqual(await result, brand);
       assert.equal(histories.get("alice")?.length, 1);

@@ -64,3 +64,73 @@ export function parseRecord(text: unknown): Record<string, unknown> | undefined 
   const parsed = parse(text);
   return isRecord(parsed) ? parsed : undefined;
 }
+
+/** Limits for {@link boundedPayload}. */
+export interface BoundedPayloadLimits {
+  /** Objects, arrays and leaf values kept in total. */
+  items: number;
+  /** Characters kept in total. */
+  characters: number;
+  /** Characters kept of one string. */
+  stringLength: number;
+}
+
+const BOUNDED_PAYLOAD_LIMITS: BoundedPayloadLimits = {
+  items: 100,
+  characters: 16_000,
+  stringLength: 8_000,
+};
+
+/** Copy a value of unknown size into a small preview, marking whatever was left out. */
+export function boundedPayload(
+  value: unknown,
+  limits: Partial<BoundedPayloadLimits> = {},
+): { value: unknown; truncated: boolean } {
+  const budget = { ...BOUNDED_PAYLOAD_LIMITS, ...limits };
+  const seen = new WeakSet<object>();
+  const visit = (current: unknown): { value: unknown; truncated: boolean } => {
+    if (budget.items <= 0) return { value: "[Preview truncated]", truncated: true };
+    budget.items -= 1;
+    if (typeof current === "string") {
+      const length = Math.min(budget.characters, budget.stringLength);
+      budget.characters -= Math.min(length, current.length);
+      return current.length > length
+        ? { value: `${current.slice(0, length)}\n\n[Preview truncated]`, truncated: true }
+        : { value: current, truncated: false };
+    }
+    if (current === null || typeof current !== "object") {
+      return { value: current, truncated: false };
+    }
+    if (seen.has(current)) return { value: "[Repeated reference]", truncated: true };
+    seen.add(current);
+    let truncated = false;
+    if (Array.isArray(current)) {
+      const result: unknown[] = [];
+      for (const item of current) {
+        if (budget.items <= 0) break;
+        const bounded = visit(item);
+        result.push(bounded.value);
+        truncated ||= bounded.truncated;
+      }
+      if (result.length < current.length) {
+        result.push(`[${current.length - result.length} more items]`);
+        truncated = true;
+      }
+      return { value: result, truncated };
+    }
+    const result: Record<string, unknown> = Object.create(null);
+    for (const key in current) {
+      if (!Object.prototype.hasOwnProperty.call(current, key)) continue;
+      if (budget.items <= 0) {
+        truncated = true;
+        break;
+      }
+      const bounded = visit((current as Record<string, unknown>)[key]);
+      result[key.slice(0, 120)] = bounded.value;
+      truncated ||= key.length > 120 || bounded.truncated;
+    }
+    if (truncated) result.__preview = "Additional fields or nested values may be omitted";
+    return { value: result, truncated };
+  };
+  return visit(value);
+}

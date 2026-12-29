@@ -11,6 +11,7 @@ import {
   Spinner,
   cn,
 } from "@databricks/appkit-ui/react";
+import { boundedPayload } from "@dbx-tools/shared-core";
 import type { DiagnosticDestination } from "@dbx-tools/shared-mastra";
 import { EmailFieldRow, joinAddresses } from "@dbx-tools/ui/email/react";
 import {
@@ -46,7 +47,7 @@ import {
   normalizeChatMetrics,
   type SelectedModelActivity,
 } from "./selected-model-pill.tsx";
-import { boundedToolPayload, humanizeToolName } from "./tool-pill.tsx";
+import { humanizeToolName } from "./tool-pill.tsx";
 import {
   isRespondingChatStatus,
   isActiveChatStatus,
@@ -155,7 +156,7 @@ const ApprovalDetails = ({ input, defaultOpen }: { input: unknown; defaultOpen: 
 };
 
 const ApprovalPreview = ({ input }: { input: unknown }) => {
-  const preview = boundedToolPayload(input);
+  const preview = boundedPayload(input);
   return (
     <>
       {preview.truncated ? (

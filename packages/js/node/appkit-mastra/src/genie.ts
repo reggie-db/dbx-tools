@@ -71,7 +71,6 @@ import { MASTRA_THREAD_ID_KEY, RequestContext } from "@mastra/core/request-conte
 import { createTool, type ToolExecutionContext } from "@mastra/core/tools";
 import { z } from "zod";
 
-import { progressToolCallId } from "./request-context.ts";
 import { recordActiveTraceAuth, stampGenieToolSpan } from "./_telemetry.ts";
 import type { MastraTools } from "./agents.ts";
 import {
@@ -481,7 +480,7 @@ function buildAskGenieTool(opts: {
         },
         async (client, requestContext, caller) => {
           const writer = ctx?.writer;
-          const toolCallId = progressToolCallId(ctx?.requestContext, ctx?.agent?.toolCallId);
+          const toolCallId = ctx?.agent?.toolCallId;
           const signal = ctx?.abortSignal;
           const threadId = requestContext.get(MASTRA_THREAD_ID_KEY) as string | undefined;
 

@@ -35,6 +35,7 @@ import {
 import { webSearch } from "@dbx-tools/appkit-web-search";
 import { brandContextJsonSchema, withProcessLock } from "@dbx-tools/core";
 import { defaultBrandContext, log, poll, toError } from "@dbx-tools/shared-core";
+import type { NestedToolCallEvent, ToolStatusProgressEvent } from "@dbx-tools/shared-mastra";
 import {
   BrandHistoryResponseSchema,
   BrandHistoryEntrySchema,
@@ -244,9 +245,10 @@ export class GeneratorPlugin
             signal?.throwIfAborted();
             const identity = userKey();
             const initial = await this.startBrandRun(identity, input);
+            const report = this.reportBrandProgress(context, initial.id);
             for await (const event of this.brandRunEvents(identity, initial.id, signal)) {
               if (event.type === "progress") {
-                await this.reportBrandProgress(context, initial.id)(event);
+                await report(event);
               } else if (event.type === "result") {
                 return event.package;
               } else {
@@ -465,18 +467,38 @@ export class GeneratorPlugin
     context?: AgentToolExecutionContext,
     groupId?: string,
   ): BrandProgressReporter {
+    // Each stage is a call of its own, and its messages are that call's progress.
+    const open = new Map<string, NestedToolCallEvent["status"]>();
     return async (input) => {
       const event = BrandGenerationProgressEventSchema.parse(input);
-      await context?.writeProgress?.({
-        type: "tool_status",
-        status: `${event.stage}:${event.status}`,
-        message: event.message,
-        step: { id: groupId ? `${groupId}:${event.stage}` : event.stage, status: event.status },
-        ...(groupId ? { groupId } : {}),
-        ...(event.detail ? { detail: event.detail } : {}),
-        ...(event.url ? { url: event.url } : {}),
-        data: event,
-      });
+      const callId = `${groupId ?? "brand"}:${event.stage}`;
+      const status =
+        event.status === "complete"
+          ? "done"
+          : event.status === "warning"
+            ? (open.get(callId) ?? "running")
+            : event.status;
+      if (open.get(callId) !== status) {
+        open.set(callId, status);
+        await context?.writeProgress?.({
+          type: "tool_call",
+          id: callId,
+          toolName: event.stage,
+          status,
+        } satisfies NestedToolCallEvent);
+      }
+      await context?.writeProgress?.(
+        {
+          type: "tool_status",
+          status: event.status,
+          message: event.message,
+          ...(groupId ? { groupId } : {}),
+          ...(event.detail ? { detail: event.detail } : {}),
+          ...(event.url ? { url: event.url } : {}),
+          data: event,
+        } satisfies ToolStatusProgressEvent,
+        { callId },
+      );
     };
   }
 

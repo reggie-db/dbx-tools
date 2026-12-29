@@ -134,7 +134,6 @@ import {
 } from "./processors.ts";
 import {
   MASTRA_DELEGATION_CALL_KEY,
-  progressToolCallId,
   MASTRA_APPLICATION_USER_KEY,
   MASTRA_ORIGIN_KEY,
 } from "./request-context.ts";
@@ -791,19 +790,14 @@ async function resolveMastraTools<
   return typeof tools === "function" ? tools(args) : tools;
 }
 
-/**
- * Tell each delegated run which call of the chat's agent started it, keeping the agent's own
- * delegation hooks. Deeper delegations keep that call, so their steps reach the chat too.
- */
+/** Tell each delegated run which call started it, keeping the agent's own delegation hooks. */
 function trackedDelegation(
   delegation: AgentExecutionOptions["delegation"],
 ): NonNullable<AgentExecutionOptions["delegation"]> {
   return {
     ...delegation,
     onDelegationStart: (context) => {
-      if (!context.requestContext.get(MASTRA_DELEGATION_CALL_KEY)) {
-        context.requestContext.set(MASTRA_DELEGATION_CALL_KEY, context.toolCallId);
-      }
+      context.requestContext.set(MASTRA_DELEGATION_CALL_KEY, context.toolCallId);
       return delegation?.onDelegationStart?.(context);
     },
   };
@@ -1788,10 +1782,7 @@ function toolkitEntryToMastraTool(
       const threadId = execution?.requestContext?.get(MASTRA_THREAD_ID_KEY);
       const model = execution?.requestContext?.get(MASTRA_RESOLVED_MODEL_KEY);
       const origin = execution?.requestContext?.get(MASTRA_ORIGIN_KEY);
-      const toolCallId = progressToolCallId(
-        execution?.requestContext,
-        execution?.agent?.toolCallId,
-      );
+      const toolCallId = execution?.agent?.toolCallId;
       const writer = execution?.writer;
       const run = () =>
         plugin.executeAgentTool!(entry.localName, input, execution?.abortSignal, {
@@ -1809,7 +1800,7 @@ function toolkitEntryToMastraTool(
                   await writer
                     .custom({
                       type: TOOL_PROGRESS_PART_TYPE,
-                      data: { toolCallId, event: parsed },
+                      data: { toolCallId: options?.callId ?? toolCallId, event: parsed },
                       ...(options?.transient ? { transient: true } : {}),
                     })
                     .catch(() => undefined);

@@ -40,3 +40,23 @@ describe("json.parseRecord", () => {
     assert.equal(json.parseRecord(undefined), undefined);
   });
 });
+
+describe("json.boundedPayload", () => {
+  it("bounds nested objects and strings without changing the original", () => {
+    const data = {
+      rows: Array.from({ length: 10_000 }, (_, i) => ({ index: i, payload: "x".repeat(20_000) })),
+    };
+    const preview = json.boundedPayload(data);
+    assert.equal(preview.truncated, true);
+    assert.ok(JSON.stringify(preview.value).length < 20_000);
+    assert.deepEqual(data.rows.at(-1), { index: 9_999, payload: "x".repeat(20_000) });
+    assert.ok(JSON.stringify(json.boundedPayload(data, { characters: 500 }).value).length < 5_000);
+  });
+
+  it("keeps small values and survives circular references", () => {
+    assert.equal(json.boundedPayload({ a: [1, null, "b"] }).truncated, false);
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    assert.equal(json.boundedPayload(loop).truncated, true);
+  });
+});

@@ -19,6 +19,8 @@ export const STREAMING_TOOL_META_KEY = "dbx.tools/streaming";
 export interface AgentToolProgressOptions {
   /** Stream the event to active clients without persisting it in message history. */
   readonly transient?: boolean;
+  /** Nested call this event belongs to, announced earlier by a `tool_call` event. */
+  readonly callId?: string;
 }
 
 /** Optional request state supplied by an agent host when dispatching a plugin tool. */

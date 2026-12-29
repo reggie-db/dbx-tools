@@ -265,3 +265,42 @@ describe("native persisted tool events", () => {
     );
   });
 });
+
+describe("nested calls", () => {
+  it("builds a tree in which progress belongs to the call that made it", () => {
+    const progress = (toolCallId: string, event: object) =>
+      ({ type: "data-tool-progress", data: { toolCallId, event } }) as const;
+    const [root, ...rest] = toolEventsFromParts([
+      {
+        type: "tool-agent-brand_generator",
+        toolCallId: "root",
+        state: "input-available",
+        input: { prompt: "Go" },
+      },
+      progress("root", {
+        type: "tool_call",
+        id: "brand",
+        toolName: "generate_brand",
+        status: "running",
+        input: { name: "Acme" },
+      }),
+      progress("brand", { type: "tool_call", id: "s", toolName: "search", status: "running" }),
+      progress("s", { type: "tool_status", status: "running", message: "Searching" }),
+      progress("brand", { type: "tool_call", id: "s", toolName: "search", status: "done" }),
+      progress("missing", { type: "tool_call", id: "x", toolName: "lost", status: "done" }),
+    ] as unknown as Parameters<typeof toolEventsFromParts>[0]);
+    assert.equal(rest.length, 0);
+    assert.equal(root?.progress, undefined);
+    const brand = root?.children?.[0];
+    assert.deepEqual(
+      [brand?.toolName, brand?.status, brand?.input],
+      ["generate_brand", "running", { name: "Acme" }],
+    );
+    assert.equal(brand?.children?.length, 1);
+    const stage = brand?.children?.[0];
+    assert.deepEqual(
+      [stage?.toolName, stage?.status, stage?.progress?.length],
+      ["search", "done", 1],
+    );
+  });
+});
