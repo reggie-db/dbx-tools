@@ -49,6 +49,7 @@
     "fontkit": "catalog:",
     "icojs": "^1.0.2",
     "sharp": "catalog:",
+    "yaml": "catalog:",
     "zod": "catalog:"
   },
   "main": "index.ts",
@@ -61,6 +62,10 @@
       ".": {
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
+      },
+      "./brand-export": {
+        "types": "./lib/index.brand-export.d.ts",
+        "default": "./lib/index.brand-export.js"
       },
       "./package.json": "./package.json"
     }
@@ -75,6 +80,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./brand-export": "./index.brand-export.ts",
     "./package.json": "./package.json"
   },
   "files": [

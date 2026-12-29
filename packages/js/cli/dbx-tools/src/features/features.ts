@@ -21,15 +21,7 @@ export const FEATURE_PACKAGES = {
   dev: ["@dbx-tools/dev"],
   appkit: ["@databricks/appkit", "@dbx-tools/appkit"],
   auth: ["@dbx-tools/auth"],
-  brand: [
-    "@databricks/appkit",
-    "@dbx-tools/appkit",
-    "@dbx-tools/appkit-generator",
-    "@dbx-tools/appkit-web-search",
-    "@dbx-tools/auth",
-    "@dbx-tools/shared-generator",
-    "yaml",
-  ],
+  brand: ["@dbx-tools/appkit-generator"],
   tunnel: [
     "@dbx-tools/auth-gate",
     "@dbx-tools/email",

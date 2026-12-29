@@ -60,6 +60,25 @@ original research sources and build events.
 returns the remaining list. Cancel an active update to that brand before deleting
 it; unrelated background research does not prevent deleting or selecting brands.
 
+## Export a brand package to disk
+
+`exportBrandFromPrompt()` runs the same research outside an AppKit application and
+writes `brand.yaml`, `brand-package.json`, `showcase.html`, and downloaded visual
+references. `dbx brand` calls the same function.
+
+```ts
+import {
+  BrandExportOptionsSchema,
+  exportBrandFromPrompt,
+} from "@dbx-tools/appkit-generator/brand-export";
+
+const written = await exportBrandFromPrompt(
+  "A neighborhood coffee company for morning commuters",
+  BrandExportOptionsSchema.parse({ profile: "DEVELOPER", output: "branding/coffee" }),
+);
+console.log(written.brandYamlPath);
+```
+
 ## Give the tools to an agent
 
 The plugin implements AppKit's `ToolProvider`. A native AppKit agent can opt in

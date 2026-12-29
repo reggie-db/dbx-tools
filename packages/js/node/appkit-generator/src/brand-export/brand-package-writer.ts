@@ -6,11 +6,12 @@
 
 import { access, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { BrandResearch } from "@dbx-tools/appkit-generator";
 import type { BrandPackage } from "@dbx-tools/shared-generator";
 import { BrandPackageSchema } from "@dbx-tools/shared-generator";
 import { stringify } from "yaml";
-import { renderBrandShowcase } from "./showcase.ts";
+
+import type { BrandResearch } from "../research.ts";
+import { renderBrandShowcase } from "./brand-showcase.ts";
 
 /** Inputs required to write a generated brand package. */
 export interface WriteBrandPackageOptions {

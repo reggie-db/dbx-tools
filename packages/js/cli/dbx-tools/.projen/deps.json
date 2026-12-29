@@ -26,11 +26,6 @@
       "type": "build"
     },
     {
-      "name": "@dbx-tools/appkit-web-search",
-      "version": "workspace:*",
-      "type": "build"
-    },
-    {
       "name": "@dbx-tools/appkit",
       "version": "workspace:*",
       "type": "build"
@@ -87,11 +82,6 @@
     },
     {
       "name": "@dbx-tools/shared-auth",
-      "version": "workspace:*",
-      "type": "build"
-    },
-    {
-      "name": "@dbx-tools/shared-generator",
       "version": "workspace:*",
       "type": "build"
     },
@@ -181,11 +171,6 @@
       "type": "build"
     },
     {
-      "name": "yaml",
-      "version": "catalog:",
-      "type": "build"
-    },
-    {
       "name": "@clack/prompts",
       "version": "catalog:",
       "type": "peer"
@@ -207,11 +192,6 @@
     },
     {
       "name": "@dbx-tools/appkit-model-gateway",
-      "version": "workspace:*",
-      "type": "peer"
-    },
-    {
-      "name": "@dbx-tools/appkit-web-search",
       "version": "workspace:*",
       "type": "peer"
     },
@@ -276,11 +256,6 @@
       "type": "peer"
     },
     {
-      "name": "@dbx-tools/shared-generator",
-      "version": "workspace:*",
-      "type": "peer"
-    },
-    {
       "name": "@dbx-tools/shared-graphiti",
       "version": "workspace:*",
       "type": "peer"
@@ -317,11 +292,6 @@
     },
     {
       "name": "smol-toml",
-      "version": "catalog:",
-      "type": "peer"
-    },
-    {
-      "name": "yaml",
       "version": "catalog:",
       "type": "peer"
     },

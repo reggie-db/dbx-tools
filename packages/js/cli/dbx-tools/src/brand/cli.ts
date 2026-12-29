@@ -4,11 +4,12 @@
  * @module
  */
 
+import {
+  BrandExportOptionsSchema,
+  exportBrandFromPrompt,
+} from "@dbx-tools/appkit-generator/brand-export";
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
 import { Command } from "commander";
-
-import { BrandExportOptionsSchema } from "./options.ts";
-import { exportBrandFromPrompt } from "./run.ts";
 
 /** Replaceable command boundaries used by tests and embedders. */
 export interface BrandCliDependencies {

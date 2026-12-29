@@ -368,6 +368,7 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
       "cheerio",
       "fontkit",
       "sharp",
+      "yaml",
       "zod",
     ],
     // Redistributable OFL font fixtures for verified font-face tests.

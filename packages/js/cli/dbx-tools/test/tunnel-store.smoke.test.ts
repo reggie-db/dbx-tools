@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import getPort from "get-port";
-import { parse } from "yaml";
+import { z } from "zod";
 
 import { buildProgram } from "../src/tunnel/cli.ts";
 import { RouteCoordinator, serveRoutes, startManagedRoutes } from "../src/tunnel/routes.ts";
@@ -70,8 +70,15 @@ describe("tunnel route storage", () => {
         { homeDir: directory },
       );
       const configDirectory = join(directory, ".portr", "tunnels");
+      const configSchema = z.object({
+        server_url: z.string(),
+        ssh_url: z.string(),
+        tunnels: z.array(z.object({ subdomain: z.string(), port: z.number() })),
+      });
       const configs = readdirSync(configDirectory)
-        .map((file) => parse(readFileSync(join(configDirectory, file), "utf8")))
+        .map((file) =>
+          configSchema.parse(Bun.YAML.parse(readFileSync(join(configDirectory, file), "utf8"))),
+        )
         .sort((left, right) => left.tunnels[0].subdomain.localeCompare(right.tunnels[0].subdomain));
       assert.equal(configs.length, 2);
       assert.ok(configs.every((config) => config.server_url === "override.example.com"));

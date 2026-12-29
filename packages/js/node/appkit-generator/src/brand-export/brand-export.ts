@@ -1,5 +1,5 @@
 /**
- * Standalone researched brand generation for the consolidated CLI.
+ * Standalone researched brand generation that writes a package to disk.
  *
  * @module
  */
@@ -8,8 +8,6 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createWorkspaceClient } from "@dbx-tools/appkit";
-import type { BrandResearch } from "@dbx-tools/appkit-generator";
-import { generateBrandPackage } from "@dbx-tools/appkit-generator";
 import {
   runWebAssetPageFetch,
   runWebFetch,
@@ -20,10 +18,12 @@ import {
 } from "@dbx-tools/appkit-web-search";
 import type { BrandGenerationProgressEvent } from "@dbx-tools/shared-generator";
 
-import { writeBrandPackage, type WrittenBrandPackage } from "./export.ts";
-import type { BrandExportOptions } from "./options.ts";
+import { generateBrandPackage } from "../generate.ts";
+import type { BrandResearch } from "../research.ts";
+import type { BrandExportOptions } from "./brand-export-options.ts";
+import { writeBrandPackage, type WrittenBrandPackage } from "./brand-package-writer.ts";
 
-/** Optional observers for one CLI brand generation run. */
+/** Optional observers for one brand export run. */
 export interface BrandExportCallbacks {
   readonly onProgress?: (event: BrandGenerationProgressEvent) => void | Promise<void>;
 }

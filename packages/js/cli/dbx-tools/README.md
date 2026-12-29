@@ -350,8 +350,9 @@ bun run barrels
 
 See [@dbx-tools/projen](../../../../projen) for workspace configuration and
 generation. Command implementations are available from `@dbx-tools/cli/appkit`,
-`/auth`, `/brand`, `/code`, `/genie`, `/graphiti`, `/lakebase-proxy`,
-`/model-gateway`, and `/tunnel` when a Node caller needs to embed one parser.
+`/auth`, `/auth-proxy`, `/brand`, `/genie-code`, `/graphiti`, `/lakebase-proxy`,
+`/model-gateway`, `/opencode`, and `/tunnel` when a Node caller needs to embed one
+parser.
 
 <!-- cli-reference:start -->
 

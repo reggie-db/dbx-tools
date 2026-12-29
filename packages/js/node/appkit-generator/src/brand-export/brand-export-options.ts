@@ -1,17 +1,19 @@
 /**
- * `dbx brand` option contracts.
+ * Brand export options, shared by `dbx brand` and in-process callers.
  *
  * @module
  */
 
-import { GeneratorConfigSchema } from "@dbx-tools/appkit-generator";
-import { DatabricksAuthOptionsSchema } from "@dbx-tools/auth";
+import { options as sharedOptions } from "@dbx-tools/shared-core";
 import { z } from "zod";
+
+import { GeneratorConfigSchema } from "../config.ts";
+import { DEFAULT_MAX_SOURCES, DEFAULT_SOURCE_MAX_LENGTH } from "../research.ts";
 
 /** Options for exporting one researched brand package. */
 export const BrandExportOptionsSchema = z
   .object({
-    profile: DatabricksAuthOptionsSchema.shape.profile,
+    profile: sharedOptions.DatabricksOptionsSchema.shape.profile,
     name: z.string().trim().min(1).optional().describe("Known canonical brand name."),
     website: z.string().url().optional().describe("Known official HTTPS website."),
     output: z
@@ -28,19 +30,15 @@ export const BrandExportOptionsSchema = z
       .min(1)
       .optional()
       .describe("Optional Databricks model preference for brand synthesis."),
-    maxSources: z.coerce
-      .number()
-      .int()
-      .min(1)
-      .max(8)
-      .default(4)
+    // Unwrapping keeps the generator's bounds while dropping its `GENERATOR_*` variable names.
+    maxSources: GeneratorConfigSchema.shape.maxSources
+      .unwrap()
+      .default(DEFAULT_MAX_SOURCES)
       .describe("Maximum general web sources to read."),
-    sourceMaxLength: z.coerce
-      .number()
-      .int()
+    sourceMaxLength: GeneratorConfigSchema.shape.sourceMaxLength
+      .unwrap()
       .min(1_000)
-      .max(20_000)
-      .default(8_000)
+      .default(DEFAULT_SOURCE_MAX_LENGTH)
       .describe("Maximum characters retained from each source page."),
     embedFonts: GeneratorConfigSchema.shape.embedFonts,
     showcase: z

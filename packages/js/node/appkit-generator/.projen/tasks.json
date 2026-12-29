@@ -156,6 +156,7 @@
             "--timeout=0",
             "./test/artwork.test.ts",
             "./test/assets.test.ts",
+            "./test/brand-export.test.ts",
             "./test/brand-history.test.ts",
             "./test/brand-tools.test.ts",
             "./test/config.test.ts",

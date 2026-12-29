@@ -3,16 +3,5 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as cli from "./src/brand/cli.ts";
-export * as exportModule from "./src/brand/export.ts";
-export * as options from "./src/brand/options.ts";
-export * as run from "./src/brand/run.ts";
-export * as showcase from "./src/brand/showcase.ts";
 export { buildProgram } from "./src/brand/cli.ts";
 export type { BrandCliDependencies } from "./src/brand/cli.ts";
-export { writeBrandPackage } from "./src/brand/export.ts";
-export type { WriteBrandPackageOptions, WrittenBrandPackage } from "./src/brand/export.ts";
-export { BrandExportOptionsSchema } from "./src/brand/options.ts";
-export type { BrandExportOptions } from "./src/brand/options.ts";
-export { exportBrandFromPrompt } from "./src/brand/run.ts";
-export type { BrandExportCallbacks } from "./src/brand/run.ts";
-export { renderBrandShowcase } from "./src/brand/showcase.ts";
