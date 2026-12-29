@@ -76,11 +76,6 @@ stores the result in the AppKit cache for each user until the cover slide or the
 deck's look changes. Without a usable browser the route answers 204, the picker
 keeps its icon, and the plugin waits 10 minutes before it tries that cover again.
 
-A cover render replaces the deck's last native render, which the `deck_sheet`
-tool and `deck://render` resources read. A contact sheet requested right after a
-cover render comes back without those slides and reports no error. Render the
-slides again, then request the sheet.
-
 ## App-owned Lakebase storage
 
 With native `lakebase()`, the plugin lazily prepares the dedicated `dbx_slides`
