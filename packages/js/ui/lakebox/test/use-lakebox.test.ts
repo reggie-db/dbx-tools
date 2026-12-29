@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+  LAKEBOX_ROUTES,
   type LakeboxMetricsResponse,
   type LakeboxMetricsSnapshot,
   type LakeboxService,
@@ -10,6 +11,7 @@ import { Window } from "happy-dom";
 import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { LakeboxClient } from "../src/react/client.ts";
+import { LakeboxPanel } from "../src/react/lakebox-panel.tsx";
 import { useLakebox, useLakeboxMetrics } from "../src/react/use-lakebox.ts";
 
 function deferred<Value>() {
@@ -113,6 +115,44 @@ function mountHook<Value>(hook: (...args: Required<Parameters<typeof useLakebox>
     },
   };
 }
+
+describe("LakeboxPanel", () => {
+  it("replaces a failed load with Retry and reports a failed service log", async () => {
+    const original = globalThis.fetch;
+    let available = false;
+    globalThis.fetch = new Proxy(original, {
+      apply: async (_target, _receiver, [input]: Parameters<typeof original>) =>
+        available && String(input).endsWith(LAKEBOX_ROUTES.status)
+          ? Response.json(summary("box"))
+          : Response.json({ error: "Unavailable" }, { status: 503 }),
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    roots.push(root);
+    try {
+      await act(async () => root.render(createElement(LakeboxPanel)));
+      assert.match(container.textContent ?? "", /Unavailable/);
+      assert.doesNotMatch(container.textContent ?? "", /Loading/);
+      const retry = [...container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Retry",
+      );
+      assert.ok(retry);
+      available = true;
+      await act(async () => retry.click());
+      const show = container.querySelector<HTMLButtonElement>('[aria-label="Show terminal log"]');
+      assert.ok(show);
+      await act(async () => show.click());
+      assert.match(
+        container.querySelector('[role="alert"]')?.textContent ?? "",
+        /Could not load the latest log/,
+      );
+      assert.doesNotMatch(container.textContent ?? "", /Loading log/);
+      assert.equal(container.querySelector('[aria-label="Copy terminal log"]'), null);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
 
 describe("useLakebox", () => {
   it("aborts replaced status requests and ignores their late results", async () => {

@@ -102,10 +102,16 @@ export function LakeboxPanel({ basePath, className }: LakeboxPanelProps) {
               ))}
             </ul>
           </CardContent>
-        ) : (
+        ) : state.loading ? (
           <CardContent className="flex min-h-16 items-center justify-center gap-2 border-t text-sm text-muted-foreground">
             <Spinner className="size-4" />
             <span>Loading</span>
+          </CardContent>
+        ) : (
+          <CardContent className="border-t p-2">
+            <Button type="button" variant="outline" onClick={state.refresh}>
+              Retry
+            </Button>
           </CardContent>
         )}
       </Card>
@@ -314,19 +320,27 @@ function ServiceLog({
   live: boolean;
 }) {
   const [log, setLog] = useState<string>();
+  const [failed, setFailed] = useState(false);
   const logRef = useRef<HTMLPreElement | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    const load = () =>
-      client
-        .serviceLogs(name, {}, controller.signal)
-        .then(setLog)
-        .catch(() => undefined);
+    let timer: number | undefined;
+    const load = async () => {
+      try {
+        const next = await client.serviceLogs(name, {}, controller.signal);
+        if (controller.signal.aborted) return;
+        setLog(next);
+        setFailed(false);
+      } catch {
+        if (controller.signal.aborted) return;
+        setFailed(true);
+      }
+      if (live) timer = window.setTimeout(load, 1_500);
+    };
     void load();
-    const interval = live ? window.setInterval(load, 1_500) : undefined;
     return () => {
       controller.abort();
-      if (interval) window.clearInterval(interval);
+      window.clearTimeout(timer);
     };
   }, [client, name, live]);
   useEffect(() => {
@@ -337,18 +351,27 @@ function ServiceLog({
     <section aria-label={`${name} log`} className="border-t bg-foreground text-background">
       <div className="flex items-center justify-between border-b border-background/20 px-3 py-1.5 sm:px-4">
         <span className="text-xs font-medium">{name} log</span>
-        <CopyButton
-          value={output}
-          label={`Copy ${name} log`}
-          className="size-6 text-background/70 hover:bg-background/10 hover:text-background"
-        />
+        {log ? (
+          <CopyButton
+            value={log}
+            label={`Copy ${name} log`}
+            className="size-6 text-background/70 hover:bg-background/10 hover:text-background"
+          />
+        ) : null}
       </div>
-      <pre
-        ref={logRef}
-        className="max-h-48 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-4 sm:px-4"
-      >
-        {output}
-      </pre>
+      {failed ? (
+        <p role="alert" className="px-3 py-2 text-xs">
+          Could not load the latest log.
+        </p>
+      ) : null}
+      {!failed || log ? (
+        <pre
+          ref={logRef}
+          className="max-h-48 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-4 sm:px-4"
+        >
+          {output}
+        </pre>
+      ) : null}
     </section>
   );
 }
