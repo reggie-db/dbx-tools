@@ -520,7 +520,7 @@ actions plus the reasoning slider below the family list when applicable.
 
 ```ts
 import type { MastraClientConfig } from "@dbx-tools/shared-mastra";
-import { MastraPluginClient } from "@dbx-tools/ui-mastra/react";
+import { MastraPluginClient } from "@dbx-tools/ui-mastra/support";
 
 export async function listChatModels(clientConfig: MastraClientConfig) {
   const client = new MastraPluginClient(clientConfig);

@@ -106,7 +106,8 @@ export function describeMessage(input: unknown) {
   const statusLabel = genieModel.isTerminalStatus(message.status)
     ? genieModel.humanizeStatus(message.status)
     : undefined;
-  const attachmentType = genieModel.detectAttachmentType(message.attachments?.[0]);
+  const first = message.attachments?.[0];
+  const attachmentType = first && genieModel.detectAttachmentType(first);
   return { statusLabel, attachmentType };
 }
 ```

@@ -22,20 +22,16 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
   providing plugin or upstream service. Managed local servers use a random
   loopback port per launch. Let Mastra negotiate Streamable HTTP; pin an older
   protocol only for a demonstrated compatibility requirement.
-- Shared MCP skill tools use Mastra's native Skills extension APIs for
-  discovery, manifests and verified resource reads. Keep bodies and references
-  remote until requested, qualify skills by provider, and preserve trusted user
-  isolation. Do not copy skills into workspace catalogs, implement the protocol
-  or verification locally, or fall back to provider-specific compatibility tools.
-- When MCP providers are registered, append one concise shared instruction that tells
-  agents to discover provider guidance with `mcp_list_skills` and read selected files
-  with `mcp_read_skill`. Keep this provider-neutral and load guidance progressively.
-  Host prompts may identify a relevant domain, but must not replace the standard tools
-  with provider-specific skill aliases.
-- Surface MCP readiness and discovery failures before model execution, including
-  durable turns. Do not let a failed dynamic tool resolver silently turn a
-  configured agent into a tool-free agent. Exercise the native durable execution
-  path in regression tests, not only direct tool listing.
+- Use Mastra's Skills extension for discovery, manifests and verified reads.
+  Scope skills to provider and trusted user. Keep bodies and references remote
+  until requested. Never copy skills into workspace catalogs or reimplement
+  the protocol or verification.
+- When providers register, append one shared instruction: discover guidance with
+  `mcp_list_skills`, then read selected files with `mcp_read_skill`. Host prompts
+  may name a domain. Never substitute provider-specific tools or aliases.
+- Fail before model execution if MCP readiness or discovery fails, including
+  on durable turns. Test the native durable path: a failed resolver must never
+  silently remove the agent's tools.
 - Reuse Mastra's native MCP client cache with stable configuration and callback
   references, scoped to the application and trusted user identity. Use
   `@dbx-tools/cache` for bounded, expiring tool-definition catalogs and coalesced
@@ -87,27 +83,23 @@ Reauthorization requires the same user's current OBO request and never grants
 approval. Resume accepted work by its existing identifier; never repeat an
 unconfirmed write.
 
-Raw Events downloads are durable-only. Fetch the native server replay on demand,
-including failed turns, rather than retaining a second browser event collector.
-Include user input and requested/selected model metadata when available. Enforce
-the caller's run ownership. Allow reloaded incomplete turns to download available
-replay with an explicit completeness marker; reject empty or expired replay.
-A terminal event after a resumed approval supersedes earlier suspension events.
-An observer timeout still marks the replay incomplete.
-Keep available model, usage, retry and trace diagnostics visible without answer
-text, but do not offer Markdown or PDF for activity-only turns. Non-durable turns
-must not offer Raw Events.
-Persist the accepted turn's run and model association on its native input message
-so reloaded interrupted turns remain discoverable before any answer is saved.
-In development mode, preserve available native error details in chat streams and
-Raw Events replay, including nested causes and provider response diagnostics.
-Redact credentials, keep production errors safe and reuse the native event log.
-Keep available model usage on native response messages at completed steps.
-Live stream-only metadata is insufficient for reloaded turn diagnostics.
-Do not enable `savePerStep` globally or bypass its await: native step flushes
-delay the next step. Reuse native accepted-input and terminal persistence;
-do not add a parallel message or event store. Preserve query parameters when
-rewriting mount-relative custom routes, including the replay snapshot selector.
+- Offer Raw Events only for the caller's durable runs, including failed and
+  reloaded turns. Fetch native replay on demand. Include available user input
+  and requested/selected model metadata. Mark partial replay explicitly; reject
+  empty or expired replay. A terminal event after approval resumes supersedes
+  earlier suspensions. Observer timeouts still mean incomplete replay.
+- Show available model, usage, retry and trace diagnostics even without answer
+  text. Hide Markdown and PDF exports for activity-only turns.
+- In development, preserve native errors, nested causes and provider diagnostics
+  in chat and replay. Redact credentials and keep production errors safe.
+- Persist run and model on the native accepted input so interrupted turns survive
+  reload before any answer. Keep available usage on native response messages at
+  completed steps. Reuse native input and terminal persistence; never add a
+  browser collector or parallel message or event store. Step flushes delay the
+  next step: never enable `savePerStep` globally or bypass its await.
+- Preserve query parameters on mount-relative rewrites, including the replay
+  snapshot selector.
+
 Probe replay through the API, not download controls:
 `bun scripts/chat-trace-probe.ts --app http://127.0.0.1:8585 --agent support --thread <threadId> --replay-run <runId> --output .tmp/turn-replay.json`
 Browser checks may inspect export controls without activating downloads.

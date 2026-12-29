@@ -110,6 +110,8 @@ approval function. Use it with a Mastra `Classifier` or a durable, user-scoped
 fingerprint policy when previously reviewed calls should reduce future prompts:
 
 ```ts
+import { emailTool } from "@dbx-tools/email";
+
 const sendEmail = emailTool({
   requireApproval: async (input, { requestContext } = {}) =>
     approvalPolicy.requiresReview({
@@ -415,13 +417,11 @@ to the plugin or renderer only when the consuming application needs its own
 identity.
 
 ```ts
-import { defaultEmailBrand, email, emailBrandFromContext } from "@dbx-tools/email";
-
-// Explicitly select the same brand used by default:
-email({ brand: defaultEmailBrand });
-
-// Or derive from any shared BrandContext:
+import { email } from "@dbx-tools/email";
 import { brandUtils } from "@dbx-tools/shared-core";
+import { emailBrandFromContext } from "@dbx-tools/shared-email-template";
+
+// Derive the email brand from a shared BrandContext:
 email({ brand: emailBrandFromContext(brandUtils.defaultBrandContext) });
 
 // Or hand-build the small email-safe slice:

@@ -11,7 +11,7 @@ backend helpers for code that also runs in scripts, tests, or background work.
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
 | The app already has complete runtime environment variables and uses native plugin behavior | Native AppKit `createApp()`                                   |
 | Lakebase or Postgres values must be discovered before a plugin reads them                  | `appkit.createApp()` from `@dbx-tools/appkit`                 |
-| A handler, script, or background task needs safe access to AppKit request context          | The `context` and `identity` helpers from `@dbx-tools/appkit` |
+| A handler, script, or background task needs safe access to AppKit request context          | `appkit.tryGetExecutionContext()` and `identity` from `@dbx-tools/appkit` |
 | One plugin needs typed access to another plugin's exports                                  | The plugin lookup helpers from `@dbx-tools/appkit`            |
 | Standalone Bun or Node code needs profile-aware Lakebase discovery                         | `@dbx-tools/lakebase`                                         |
 
@@ -325,9 +325,8 @@ Register `filesCache()` when provider-backed filesystems should share one
 AppKit-lifecycle cache:
 
 ```ts
-import { filesCache } from "@dbx-tools/appkit/files-cache";
 import { server } from "@databricks/appkit";
-import { appkit } from "@dbx-tools/appkit";
+import { appkit, filesCache } from "@dbx-tools/appkit";
 
 await appkit.createApp({
   plugins: [server(), filesCache()],
@@ -346,23 +345,23 @@ instances that use different policies over the same paths. This gives frameworks
 such as Mastra a stable source identity across page refreshes and turns without
 introducing a second parsed catalogue cache.
 
-Values and retained filesystem sources use bounded process-local Cacheable stores.
-Nothing is written to Lakebase or another persistent level. App restarts and
-replica changes begin with a cold filesystem cache.
+The plugin keeps bounded, process-local caches separate from the application
+cache adapter. In development, reads that set `persist: true` can also use the
+project disk cache. A restart can serve a saved value while refreshing it in
+the background. Set `filesCache({ persist: false })` to disable disk storage.
+See [Development skill cache](../packages/js/node/appkit/README.md#development-skill-cache).
 
-This cache is intentionally separate from the application cache adapter.
-`FilesCachePlugin` remains the single app-lifetime owner for local-only filesystem
-values rather than creating one cache per workspace or persisting
-authorization-sensitive filesystem state.
+## Resolve Lakebase connection settings
 
 `lakebaseResolver.resolveLakebaseConnection()` accepts:
 
 | Option       | Type                                 | Default                                  | Description                                                                                                    |
 | ------------ | ------------------------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `endpoint`   | `string`                             | `LAKEBASE_ENDPOINT`                      | Any address `pgaddress.parseAddress()` understands: resource path, Postgres URI, hostname, or bare project id. |
+| `endpoint`   | `string`                             | `LAKEBASE_ENDPOINT`                      | Any address `parseAddress()` understands: resource path, Postgres URI, hostname, or bare project id. |
 | `project`    | `string`                             | discovered                               | Lakebase project id. Resolved from the workspace when unset.                                                   |
 | `branch`     | `string`                             | project default                          | Branch id within the project.                                                                                  |
-| `database`   | `string`                             | `PGDATABASE`, else `databricks_postgres` | Postgres database name.                                                                                        |
+| `database` | `string` | `PGDATABASE`, then URI, then discovery | Prefer `databricks_postgres` during discovery. Otherwise select the only database or require an explicit name. |
+| `bundleProfile` | `string` | resolved profile | Profile for configuration and workspace lookups. |
 | `host`       | `string`                             | `PGHOST`, else the endpoint's host       | Postgres hostname.                                                                                             |
 | `port`       | `number`                             | `PGPORT`, else `5432`                    | Postgres port.                                                                                                 |
 | `sslMode`    | `"require" \| "disable" \| "prefer"` | `PGSSLMODE`, else `require`              | Postgres TLS mode.                                                                                             |
@@ -438,19 +437,19 @@ missing, and invalid results for the process lifetime.
 
 ## Parse Lakebase addresses
 
-`pgaddress.parseAddress()` accepts resource paths, Postgres URLs, bare
+`parseAddress()` accepts resource paths, Postgres URLs, bare
 Lakebase hosts, and partial inputs. It gives the resolver a common shape without
 requiring users to remember one canonical format.
 
 ```ts
-import { pgaddress } from "@dbx-tools/appkit";
+import { parseAddress } from "@dbx-tools/lakebase";
 
-pgaddress.parseAddress(
+parseAddress(
   "postgresql://user@ep-foo.database.azuredatabricks.net/databricks_postgres?sslmode=require",
 );
 ```
 
-`pgaddress.parseResourcePath()` is useful when you specifically expect a
+`parseResourcePath()` is useful when you specifically expect a
 `projects/<id>/branches/<id>/endpoints/<id>` value.
 
 ## Adapt Databricks SDK cancellation
@@ -481,12 +480,15 @@ errors when a required plugin is missing.
 
 ```ts
 import { lakebase } from "@databricks/appkit";
-import { pluginRegistry } from "@dbx-tools/appkit";
+import { pluginRegistry, type PluginContextLike } from "@dbx-tools/appkit";
 
-const lake = pluginRegistry.instance(this.context, lakebase);
-const pool = lake?.exports().pool;
+export function optionalPool(context: PluginContextLike) {
+  return pluginRegistry.instance(context, lakebase)?.exports().pool;
+}
 
-const required = pluginRegistry.require(this.context, lakebase, "my-plugin").exports();
+export function requiredPool(context: PluginContextLike) {
+  return pluginRegistry.require(context, lakebase, "my-plugin").exports().pool;
+}
 ```
 
 Use this in AppKit plugins that depend on sibling plugin exports but should not
@@ -496,19 +498,7 @@ plugin to register.
 
 ## Modules
 
-| Module             | Responsibility                                                                                                                                  |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `appkit`           | `createApp()` / `autoConfigure()`, plus execution context lookup and initialization.                                                            |
-| `lakebaseResolver` | Lakebase connection discovery, default picking, optional auto-create, and env application (`applyLakebaseEnv()` for the full set a pool needs). |
-| `pgaddress`        | Permissive Lakebase/Postgres address parser.                                                                                                    |
-| `bundle`           | Bundle and Databricks App environment compatibility helpers.                                                                                    |
-| `databricks`       | Databricks SDK context cancellation adapters.                                                                                                   |
-| `interceptor`      | Lifecycle bridging, teardown callbacks, and process-wide child supervision.                                                                     |
-| `plugin`           | Typed AppKit plugin data, instance, and required-instance lookup.                                                                               |
-| `toolkit`          | Shared AppKit toolkit filtering, naming, and entry construction.                                                                                |
-| `provision`        | Cache schema provisioning helpers.                                                                                                              |
-| `identity`         | OBO-vs-service-principal request identity: modes, resolution, and the forwarded headers.                                                        |
-
-The shell-facing wrapper for auto-config is
-[@dbx-tools/cli/appkit](../packages/js/cli/dbx-tools). Higher-level agent composition
-is in [@dbx-tools/appkit-mastra](../packages/js/node/appkit-mastra).
+See [@dbx-tools/appkit](../packages/js/node/appkit) for the backend plugin APIs,
+[the CLI](../packages/js/cli/dbx-tools) for exporting application settings from
+a shell, and [@dbx-tools/appkit-mastra](../packages/js/node/appkit-mastra) for
+agent configuration.

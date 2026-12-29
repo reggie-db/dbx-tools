@@ -30,9 +30,9 @@ and tool-call contracts. Catalog tier identity is imported directly from
 ## Validate a model lookup request
 
 ```ts
-import { model } from "@dbx-tools/shared-model";
+import { ModelQuerySchema } from "@dbx-tools/shared-model";
 
-const query = model.ModelQuerySchema.parse({
+const query = ModelQuerySchema.parse({
   search: "claude sonnet",
   modelTier: "advanced",
   requiresTools: true,
@@ -40,17 +40,20 @@ const query = model.ModelQuerySchema.parse({
 });
 ```
 
-Use `model.ModelQuerySchema` for route query/body validation and agent tool
+Use `ModelQuerySchema` for route query/body validation and agent tool
 inputs. It keeps client model pickers and backend resolution endpoints on the
 same request shape.
 
 ## Use endpoint capabilities
 
 ```ts
-import { model } from "@dbx-tools/shared-model";
+import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 
-const chatModels = endpoints.filter((endpoint) => endpoint.task === "llm/v1/chat");
-const agentModels = endpoints.filter((endpoint) => endpoint.supportsTools === true);
+export function filterEndpoints(endpoints: ServingEndpointSummary[]) {
+  const chatModels = endpoints.filter((endpoint) => endpoint.task === "llm/v1/chat");
+  const agentModels = endpoints.filter((endpoint) => endpoint.supportsTools === true);
+  return { chatModels, agentModels };
+}
 ```
 
 The server publishes task and capability fields before returning `/models`.
@@ -80,7 +83,7 @@ gateway responses and discovery clients.
 
 ## Package exports
 
-- `model`: model tiers, reasoning-effort schema, endpoint summaries, lookup
+- `contracts`: reasoning-effort schema, endpoint summaries, lookup
   requests, and ranked results.
 - `display`: human-readable endpoint labels.
 - `openaiChat`: Chat Completions message and tool-call types, content helpers,

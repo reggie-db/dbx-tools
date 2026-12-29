@@ -448,7 +448,7 @@ record?.status;
 latency?.score;
 latency?.measurements.output_tokens_per_second;
 rankings?.[0]?.rank;
-limits?.itpm;
+limits?.input_tokens_per_minute;
 ```
 
 Catalog records arrive asynchronously from the consumer-owned catalog client or

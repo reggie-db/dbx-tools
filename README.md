@@ -10,16 +10,6 @@ reference.
 Build Databricks Apps that combine AppKit services with agents, AI/BI Genie,
 per-user compute, governed data access, and local developer tools.
 
-`dbx-tools` is a set of TypeScript, React, CLI, and Python packages for the
-integration work around a Databricks application. It connects AppKit to Mastra,
-hosts direct Genie chat, routes model clients to Databricks, adds durable memory
-and approval-gated actions, provides per-user Lakebox workloads, and keeps the
-browser and server on shared typed contracts.
-
-Use Databricks AppKit as the application foundation. Add only the dbx-tools
-packages needed for capabilities that span native plugins, local tools, or
-third-party runtimes.
-
 ## How AppKit, dbx-tools, and Mastra fit together
 
 | Layer                                                                 | Responsibility                                                                                                                              |
@@ -28,32 +18,13 @@ third-party runtimes.
 | dbx-tools                                                             | Databricks-specific integration and policy across AppKit plugins, Mastra, Genie, Lakebox, model protocols, local services, and reusable UI. |
 | [Mastra](https://mastra.ai/docs)                                      | Optional agent and workflow runtime for tools, memory, storage, MCP, processors, human approval, and durable execution.                     |
 
-An application can use AppKit without dbx-tools, and it can use dbx-tools
-without Mastra. The Mastra packages are one capability tier in the larger
-workspace.
+Start with AppKit's native plugins for Analytics, Genie, Files, Lakebase,
+Model Serving, Jobs, AI Search and Agents. Add dbx-tools packages when you
+need to combine plugins or connect an external runtime. For example, direct
+Genie chat can use the same UI as a Mastra agent without requiring Mastra.
 
-## Use native AppKit first
-
-AppKit provides Analytics, Genie, Files, Lakebase, Model Serving, Jobs, UI
-components, testing, and evaluation contracts. It also provides beta AI Search
-and beta Agents plugins. Use those surfaces directly when they meet the
-application requirement.
-
-Use dbx-tools when an application needs integration or runtime policy outside
-one native plugin, including:
-
-- Mastra agents and workflows hosted inside an AppKit application.
-- Direct Genie chat and Mastra chat in one shared UI and route surface.
-- Per-user Lakebox accounts, persistent homes, services, and agent sandboxes.
-- Databricks-first memory with a lazy Graphiti fallback.
-- Model discovery and OpenAI, Anthropic, embedding, and Codex protocol
-  gateways.
-- Approval-gated communication, federated search, and web tools.
-- Shared configuration, authentication, local services, and browser-safe
-  contracts used across these capabilities.
-
-This repository tests `@databricks/appkit` and `@databricks/appkit-ui` as an
-exact pair pinned in the root package catalog.
+The root package catalog pins the tested pair of `@databricks/appkit` and
+`@databricks/appkit-ui` versions.
 
 ## What dbx-tools adds
 
@@ -245,11 +216,7 @@ const models = await createModelClient({
   auth: { profile: "MY-PROFILE" },
 });
 
-const selected = await models.resolveModel({ explicit: "claude sonnet" });
-const route = await models.route({
-  explicit: selected.modelId,
-  protocol: "responses",
-});
+const route = await models.route({ explicit: "sonnet" });
 ```
 
 ### Connect OpenAI and Anthropic clients
@@ -445,15 +412,8 @@ backlog task list --status "Ready" --plain
 backlog browser
 ```
 
-[backlog.config.yml](backlog.config.yml) configures task types, statuses,
-priorities, and labels. Use tasks for bugs, enhancements, plans, migrations,
-research, and audits. Keep acceptance criteria and progress on the task, and
-attach specifications and evidence from [backlog/docs](backlog/docs).
-Create architecture decisions with `backlog decision create`.
-
-Read the matching `backlog instructions task-creation`, `task-execution`, or
-`task-finalization` guide before changing task records. Use the CLI to preserve
-record metadata and relationships. [AGENTS.md](AGENTS.md) records the repository's
-status and verification conventions.
+See [backlog.config.yml](backlog.config.yml) for task types, statuses,
+priorities and labels. Follow the [Backlog workflow](AGENTS.md) and
+[work tracking conventions](docs/scripts/AGENTS.md) when updating records.
 
 <!-- docs-site:ignore:end -->

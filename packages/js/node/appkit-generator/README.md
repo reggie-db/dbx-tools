@@ -132,14 +132,18 @@ import {
   GeneratorPluginClient,
   type GeneratorClientConfig,
 } from "@dbx-tools/shared-generator";
-import { usePluginClientConfig } from "@dbx-tools/ui/react";
+import { usePluginClientConfig } from "@databricks/appkit-ui/react";
 
-const config = usePluginClientConfig<GeneratorClientConfig>(GENERATOR_PLUGIN_NAME);
-const client = new GeneratorPluginClient(config);
-
-for await (const event of client.generate({ name: "Databricks" })) {
-  if (event.type === "progress") updateActivity(event);
-  if (event.type === "result") applyBrand(event.package.brand);
+export function useGenerateBrand() {
+  const config = usePluginClientConfig<GeneratorClientConfig>(GENERATOR_PLUGIN_NAME);
+  return async (name: string) => {
+    if (!config) throw new Error("Generator plugin is unavailable");
+    const client = new GeneratorPluginClient(config);
+    for await (const event of client.generate({ name })) {
+      if (event.type === "progress") updateActivity(event);
+      if (event.type === "result") applyBrand(event.package.brand);
+    }
+  };
 }
 ```
 

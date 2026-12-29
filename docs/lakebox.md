@@ -29,10 +29,13 @@ user identity on the same managed resource:
 ```ts
 import { lakebase, server } from "@databricks/appkit";
 import { appkit } from "@dbx-tools/appkit";
-import { lakebox, LakeboxRuntime } from "@dbx-tools/appkit-lakebox";
-import { resolveLakeboxPluginConfig } from "@dbx-tools/appkit-lakebox/config";
-import { lakeboxSkillMounts } from "@dbx-tools/appkit-lakebox/skills";
-import { lakeboxWorkspaceSandbox } from "@dbx-tools/appkit-lakebox/workspace";
+import {
+  lakebox,
+  LakeboxRuntime,
+  lakeboxSkillMounts,
+  lakeboxWorkspaceSandbox,
+  resolveLakeboxPluginConfig,
+} from "@dbx-tools/appkit-lakebox";
 import { agents, mastra } from "@dbx-tools/appkit-mastra";
 
 const runtime = new LakeboxRuntime(resolveLakeboxPluginConfig());

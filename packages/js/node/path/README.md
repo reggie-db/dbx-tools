@@ -7,11 +7,9 @@ tooling.
 ## Find files
 
 ```ts
-import { find, ignore } from "@dbx-tools/path";
+import { find } from "@dbx-tools/path";
 
-for await (const file of find.findFiles(["packages/**/src/**/*.ts"], {
-  ignore: ignore.ignorePatterns(),
-})) {
+for await (const file of find.findFiles(["packages/**/src/**/*.ts"])) {
   await processFile(file);
 }
 

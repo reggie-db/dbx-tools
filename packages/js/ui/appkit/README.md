@@ -14,11 +14,12 @@ storage helpers instead of adding asynchronous filesystem hydration.
 ## Foundation
 
 ```tsx
-import { Button, BrandPicker } from "@dbx-tools/ui/react";
+import { Button } from "@databricks/appkit-ui/react";
+import { BrandPicker } from "@dbx-tools/ui/react";
 import "@dbx-tools/ui/styles.css";
 ```
 
-`./react` re-exports Databricks AppKit UI primitives and adds `BrandPicker`.
+Import native UI primitives from AppKit and `BrandPicker` from `./react`.
 `./styles.css` provides Tailwind, Streamdown, code-block, brand-token bridge,
 compact menu, and unobtrusive application scrollbar styles for dbx-tools UI
 packages.
@@ -70,7 +71,7 @@ pixels, for a compact switcher:
 ```tsx
 import { ItemList, ResponsivePopover } from "@dbx-tools/ui/react";
 
-<ResponsivePopover open={open} onOpenChange={setOpen} label="Projects" trigger={button}>
+<ResponsivePopover open={isOpen} onOpenChange={setOpen} label="Projects" trigger={button}>
   <ItemList
     label="Projects"
     items={projects}
