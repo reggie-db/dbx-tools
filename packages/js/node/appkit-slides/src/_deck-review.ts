@@ -31,6 +31,8 @@ const INSTRUCTIONS = [
   "- a run of plain slides where the brand's color and imagery barely appear",
   "- a missing or illegible logo, or a cover that does not look like the brand",
   "- leftover placeholder text, or labels such as concept or illustrative that nobody asked for",
+  "When the request edits an existing deck, check that added or imported slides match the rest of",
+  "the deck, and do not ask to redesign untouched slides.",
   "Suggest fixes that keep the slide bold: enlarge, fill or recolor before shrinking or removing.",
   "Do not report taste, wording or ideas for more content. Report at most two problems per slide.",
   "Name the slide by the id given above its image. Return an empty list when the deck is ready.",

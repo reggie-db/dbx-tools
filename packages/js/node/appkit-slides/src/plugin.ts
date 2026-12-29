@@ -87,6 +87,7 @@ const REVERSIBLE_DECK_TOOLS: ReadonlySet<string> = new Set([
   "deck_set_html",
   "deck_set_guides",
   "deck_brand_set",
+  "deck_set_sections",
 ]);
 
 // Only the native asset intake accepts saved files. Other fields can contain literal references.

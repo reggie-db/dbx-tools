@@ -14,7 +14,10 @@ describe("published native slides MCP connection", () => {
       });
     expect(runs("deck_version_save", "deck-edit")).toBe(true);
     expect(runs("deck_insert_slide", "deck-edit")).toBe(true);
-    for (const name of ["deck_create", "deck_copy", "deck_set_html"]) expect(runs(name)).toBe(true);
+    expect(runs("deck_import_slides", "deck-edit")).toBe(true);
+    for (const name of ["deck_create", "deck_copy", "deck_set_html", "deck_set_sections"]) {
+      expect(runs(name)).toBe(true);
+    }
     for (const name of ["deck_trash", "deck_invite", "deck_publish", "deck_delete_template"]) {
       expect(runs(name)).toBe(false);
     }

@@ -23,9 +23,11 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
   batch only independent calls or a native same-slide mutation array, and put a
   barrier before final verification. Never use an unrelated deck as staging,
   invent a `deckId` field, or run restore and validation concurrently.
-- Start new builder decks from blank and compose editable slides from the request,
-  attachments and saved brand. Use Mastra's native delegation and featured agents.
-  Check native validation and lint, including empty placeholders even at severity 1.
+- For new decks and bulk edits to existing decks (adding sections, combining decks,
+  reordering or revising many slides), route through the native `dbx-slides-whole-deck`
+  and `dbx-slides-bulk-edit` skills. Keep slides editable, use Mastra's native
+  delegation and featured agents, and check native validation and lint, including empty
+  placeholders even at severity 1.
 - Look up saved brands before authorized generation. Distinguish research,
   selection, generation, and actual application to the final deck.
 - Verify the delivered deck and revision with available native checks. Keep

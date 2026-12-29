@@ -3,7 +3,9 @@
  *
  *   bun server/build-deck.ts --profile <name> --prompt "..." [--file path]...
  *     [--brand brand.json] [--model <endpoint>] [--out <dir>] [--delegate]
+ *     [--slides-url <url>]
  *
+ * `--slides-url` uses a slides server that is already running, such as an unreleased one.
  * `--delegate` sends the request through a chat agent that hands it to the builder.
  */
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -29,6 +31,7 @@ const { values: args } = parseArgs({
     model: { type: "string" },
     out: { type: "string", default: ".tmp/deck" },
     delegate: { type: "boolean", default: false },
+    "slides-url": { type: "string" },
   },
 });
 if (!args.profile || !args.prompt) throw new Error("--profile and --prompt are required.");
@@ -70,7 +73,10 @@ const content = [
   )),
 ];
 
-const runtime = await start({ options: { port: 0, fileStorageDir: join(out, "storage") } });
+const slidesUrl = args["slides-url"];
+const runtime = slidesUrl
+  ? { url: new URL(slidesUrl), close: async () => {} }
+  : await start({ options: { port: 0, fileStorageDir: join(out, "storage") } });
 const client = await createWorkspaceClient({ profile: args.profile });
 const slides = new SlidesPlugin({ serviceUrl: runtime.url, agentTools: true });
 const plugins = new Map<string, unknown>([["slides", slides]]);
@@ -93,7 +99,7 @@ const built = await buildAgents({
       assistant: {
         model: args.model ?? "databricks-gpt-6-luna",
         instructions:
-          "Hand a new slide deck request to the Deck Builder agent, whole. Repeat its reply.",
+          "Hand slide deck creation or bulk deck editing requests to the Deck Builder agent, whole. Repeat its reply.",
         agents: ["deck_builder"],
         ambientTools: false,
         workspace: () => undefined,
@@ -137,8 +143,9 @@ const action = async <T>(name: string, body: object, deckId?: string): Promise<T
   return (await response.json()) as T;
 };
 
-const listDecks = () => action<{ id: string }[]>("deck.list", {});
-const existing = new Set((await listDecks()).map((deck) => deck.id));
+const listDecks = () =>
+  action<{ id: string; revision?: number; updatedAt?: string }[]>("deck.list", {});
+const before = new Map((await listDecks()).map((deck) => [deck.id, JSON.stringify(deck)]));
 
 const started = Date.now();
 const seconds = () => `${Math.round((Date.now() - started) / 1000)}s`;
@@ -195,7 +202,12 @@ try {
       `Steps by model: ${[...stepModels].map(([model, count]) => `${model} ${count}`).join(", ")}.`,
   );
 
-  for (const deck of (await listDecks()).filter(({ id }) => !existing.has(id))) {
+  const touched = (await listDecks()).filter(
+    (deck) => before.get(deck.id) !== JSON.stringify(deck),
+  );
+  const replyId = /Deck ID[*`]*:[*`\s]*([a-z0-9][a-z0-9-]*)/i.exec(reply)?.[1];
+  const renderList = touched.length > 0 ? touched : replyId ? [{ id: replyId }] : [];
+  for (const deck of renderList) {
     const document = await fetch(new URL(`api/document?deck=${deck.id}`, runtime.url), {
       headers: { [SLIDES_USER_HEADER]: user },
     }).then((response) => response.json() as Promise<Record<string, never>>);
