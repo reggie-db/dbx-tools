@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { resolveProfile, type DatabricksAuthOptions } from "@dbx-tools/auth";
 import { parseArgv } from "@dbx-tools/cli-args";
 import { createWorkspaceClient, waitForWorkspaceAuth } from "@dbx-tools/databricks";
-import { options as sharedOptions } from "@dbx-tools/shared-core";
+import { DatabricksProfileListSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 import {
@@ -32,7 +32,7 @@ const SERVICE_AUTH_ENTRYPOINT = resolveServiceAuthEntrypoint(import.meta.url);
 export const DatabricksServiceAuthOptionsSchema = z
   .object({
     waitForAuth: CliServiceWaitForAuthSchema.default(WAIT_FOR_AUTH_DEFAULT),
-    profile: sharedOptions.DatabricksProfileListSchema.describe(
+    profile: DatabricksProfileListSchema.describe(
       "Databricks profiles requiring authentication preflight.",
     ),
   })

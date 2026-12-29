@@ -4,7 +4,7 @@
  * @module
  */
 
-import { options as sharedOptions } from "@dbx-tools/shared-core";
+import { DatabricksOptionsSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 import { GeneratorConfigSchema } from "../config.ts";
@@ -13,7 +13,7 @@ import { DEFAULT_MAX_SOURCES, DEFAULT_SOURCE_MAX_LENGTH } from "../research.ts";
 /** Options for exporting one researched brand package. */
 export const BrandExportOptionsSchema = z
   .object({
-    profile: sharedOptions.DatabricksOptionsSchema.shape.profile,
+    profile: DatabricksOptionsSchema.shape.profile,
     name: z.string().trim().min(1).optional().describe("Known canonical brand name."),
     website: z.string().url().optional().describe("Known official HTTPS website."),
     output: z

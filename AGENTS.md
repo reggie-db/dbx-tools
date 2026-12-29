@@ -54,13 +54,13 @@ Run the demo with `bun run demo`. Development-loop flags (`--watch-pause`,
 
 Primary ownership:
 
-- `packages/js/shared/*` owns browser contracts; `packages/js/node/*` owns host runtimes; `packages/js/ui/*` owns React; `packages/js/cli/dbx-tools/src/*` owns CLI orchestration.
+- `packages/js/shared/*` owns browser contracts; `packages/js/node/*` owns host runtimes; `packages/js/ui/*` owns React; `packages/js/cli/dbx-tools/src/*` owns command wiring only.
 - `@dbx-tools/shared-core` owns dependency-free utilities; `@dbx-tools/core` owns host filesystems, processes, executables, and configuration.
 - `@dbx-tools/auth` owns credential resolution and lifecycle without peer dependencies. `@dbx-tools/auth-fetch` owns outbound workspace credential application (`fetchWorkspace`, upstream classification, profile matching, `createDatabricksFetch`, and its request handler); `/server` owns the local proxy. Capability packages own workspace clients built on `@dbx-tools/auth-fetch`.
 - `@dbx-tools/model`, `@dbx-tools/model-protocol`, and `@dbx-tools/appkit-model-gateway` own model discovery and policy, AI SDK protocol translation, and gateway transports respectively.
 - `@dbx-tools/opencode-model-provider` owns Databricks discovery, profile-scoped models, auth, and direct Unified Responses. `@dbx-tools/opencode-ai-decide` owns native selectors over registered models. `@dbx-tools/opencode` owns CLI installation, global config, and launch; future plugins remain separate.
 - `@dbx-tools/cli-args` owns Commander binding from schemas. `@dbx-tools/cli-service` owns current-user service installation and lifecycle.
-- `@dbx-tools/lakebase`, `@dbx-tools/postgres`, `@dbx-tools/tunnel`, and `@dbx-tools/auth-gate` own their reusable runtime capabilities. Their CLI commands live under `packages/js/cli/dbx-tools/src/`.
+- `@dbx-tools/lakebase`, `@dbx-tools/postgres`, `@dbx-tools/tunnel`, `@dbx-tools/auth-gate`, and `@dbx-tools/genie-code` own their reusable runtimes.
 - `@dbx-tools/appkit-*` packages own AppKit plugins. Shared route and client contracts remain in their matching `packages/js/shared/*` package, and reusable React controls remain in `packages/js/ui/*`.
 - `@dbx-tools/appkit-slides` owns lazy runtime integration and the same-origin HTTP proxy. `@dbx-tools/shared-slides` owns its serialized contracts and routes; `@dbx-tools/ui-slides` owns the selector and iframe host. Reuse native Lakebase through the AppKit connection endpoint helper; do not resolve a second database identity.
 - `@dbx-tools/slides` owns managed slides installation, options, random-port startup, MCP readiness and shutdown. Use its native `start()` and closeable handle lazily; do not add a binary installer, source-checkout runner, readiness poller or slides-specific watcher. The AppKit plugin owns the same-origin proxy, trusted identity, storage authorization and credential broker.
@@ -78,6 +78,7 @@ Package-scoped agent rules live in nested `AGENTS.md` files beside the code
 they govern; read them before editing there and update them first when that
 behavior changes:
 
+- [CLI](packages/js/cli/dbx-tools/AGENTS.md): command ownership.
 - [`packages/js/node/appkit-mastra/AGENTS.md`](packages/js/node/appkit-mastra/AGENTS.md): adding MCP services, durable Raw Events, and run persistence.
 - [`packages/js/node/appkit-slides/AGENTS.md`](packages/js/node/appkit-slides/AGENTS.md): authoring slide decks through native dbx-slides.
 - [`packages/js/ui/mastra/AGENTS.md`](packages/js/ui/mastra/AGENTS.md): assistant layout, activity, reasoning, and approval rendering.

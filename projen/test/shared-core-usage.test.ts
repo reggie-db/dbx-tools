@@ -13,6 +13,13 @@ describe("shared-core usage", () => {
     assert.deepEqual(unused, []);
   });
 
+  it("counts the first name imported after another package's import", async () => {
+    const row = (await sharedCoreExportUsage(workspaceRoot)).find(
+      ({ id }) => id === "options.DatabricksProfileListSchema",
+    );
+    assert.equal(row?.kind, "production");
+  });
+
   it("rejects local copies of owned helpers", async () => {
     assert.deepEqual(await duplicatedOwnedHelpers(workspaceRoot), []);
   });

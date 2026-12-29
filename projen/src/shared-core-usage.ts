@@ -33,7 +33,7 @@ export const SHARED_CORE_BINDING_EXPORTS = [
 
 const SOURCE_PATTERN = "**/*.{ts,tsx,js,mjs}";
 const NAMESPACE_EXPORT = /^export \* as (\w+) from "\.\/src\/([^"]+)\.ts";$/gm;
-const ROOT_NAMED_IMPORT = /import\s*\{([\s\S]*?)\}\s*from\s*["']@dbx-tools\/shared-core["']/g;
+const ROOT_NAMED_IMPORT = /import\s*\{([^{}]*)\}\s*from\s*["']@dbx-tools\/shared-core["']/g;
 const LOCAL_OWNED_HELPER =
   /(?:export\s+)?(?:async\s+)?function(?:\s*\*)?\s+(isRecord|sleep|escapeRegExp|trimToNull|trimToUndefined|trimToEmpty)\s*\(|(?:export\s+)?const\s+(isRecord|sleep|escapeRegExp|trimToNull|trimToUndefined|trimToEmpty)\s*=/g;
 

@@ -349,10 +349,27 @@ bun run barrels
 ```
 
 See [@dbx-tools/projen](../../../../projen) for workspace configuration and
-generation. Command implementations are available from `@dbx-tools/cli/appkit`,
-`/auth`, `/auth-proxy`, `/brand`, `/genie-code`, `/graphiti`, `/lakebase-proxy`,
-`/model-gateway`, `/opencode`, and `/tunnel` when a Node caller needs to embed one
-parser.
+generation.
+
+## Use a command's runtime from Node
+
+Each command is a thin parser over a package you can import directly:
+
+| Command          | Package entrypoint                                                              |
+| ---------------- | ------------------------------------------------------------------------------- |
+| `appkit env`     | [`@dbx-tools/appkit/auto-configure`](../../node/appkit)                         |
+| `auth`           | [`@dbx-tools/auth`](../../node/auth)                                            |
+| `auth-proxy`     | [`@dbx-tools/auth-fetch/server`](../../node/auth-fetch)                         |
+| `brand`          | [`@dbx-tools/appkit-generator/brand-export`](../../node/appkit-generator)       |
+| `genie`          | [`@dbx-tools/genie-code`](../../node/genie-code)                                |
+| `graphiti`       | [`@dbx-tools/appkit-memory/graphiti`](../../node/appkit-memory)                 |
+| `lakebase-proxy` | [`@dbx-tools/lakebase/proxy`](../../node/lakebase)                              |
+| `model-gateway`  | [`@dbx-tools/appkit-model-gateway/standalone`](../../node/appkit-model-gateway) |
+| `opencode`       | [`@dbx-tools/opencode`](../../node/opencode)                                    |
+| `tunnel`         | [`@dbx-tools/tunnel/standalone`](../../node/tunnel)                             |
+
+To embed a command's Commander parser instead, import `buildProgram` from the
+matching `@dbx-tools/cli` subpath, such as `@dbx-tools/cli/tunnel`.
 
 <!-- cli-reference:start -->
 

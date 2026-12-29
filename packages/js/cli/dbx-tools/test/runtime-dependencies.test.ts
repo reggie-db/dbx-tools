@@ -179,6 +179,60 @@ const COMMAND_ENTRIES: Readonly<Record<FeatureName, readonly string[]>> = {
   graphiti: ["src/graphiti/cli.ts"],
 };
 
+/** Packages whose only CLI use moved to a capability owner; owners install them now. */
+const MOVED_DEPENDENCIES = [
+  "@dbx-tools/appkit-web-search",
+  "@dbx-tools/auth-gate",
+  "@dbx-tools/shared-generator",
+  "better-call",
+  "concurrently",
+  "get-port",
+  "http-proxy-3",
+  "pg",
+  "smol-toml",
+  "yaml",
+] as const;
+
+/** Schemas the CLI owns: `update` upgrades this package, so no other package can. */
+const CLI_OWNED_SCHEMAS = ["src/update/cli.ts UpdateOptionsSchema"];
+
+/** Position of the schema argument in each function that binds one to a command. */
+const SCHEMA_ARGUMENTS: Readonly<Record<string, number>> = {
+  addArgs: 1,
+  parseArgs: 1,
+  buildConfiguredServiceCommand: 1,
+};
+
+/** `file schema` for every bound schema that does not come from another package. */
+function locallyOwnedSchemas(file: string): string[] {
+  const source = ts.createSourceFile(
+    file,
+    readFileSync(file, "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  const external = new Set<string>();
+  const local = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const bindings = node.importClause?.namedBindings;
+      if (packageName(node.moduleSpecifier.text) && bindings && ts.isNamedImports(bindings)) {
+        for (const { name } of bindings.elements) external.add(name.text);
+      }
+    } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      const position = SCHEMA_ARGUMENTS[node.expression.text];
+      const schema = position === undefined ? undefined : node.arguments[position];
+      if (schema && !(ts.isIdentifier(schema) && external.has(schema.text))) {
+        local.add(`${file.slice(PACKAGE_ROOT.length + 1)} ${schema.getText(source)}`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return [...local];
+}
+
 function allSourceEntries(): string[] {
   return [join(PACKAGE_ROOT, "src"), join(PACKAGE_ROOT, "bin")]
     .flatMap(sourceFiles)
@@ -210,6 +264,7 @@ describe("@dbx-tools/cli runtime declarations", () => {
   const manifest = JSON.parse(
     readFileSync(join(PACKAGE_ROOT, "package.json"), "utf8"),
   ) as PackageManifest & {
+    readonly devDependencies?: Readonly<Record<string, string>>;
     readonly optionalDependencies?: Readonly<Record<string, string>>;
     readonly peerDependenciesMeta?: Readonly<Record<string, { readonly optional?: boolean }>>;
   };
@@ -245,6 +300,25 @@ describe("@dbx-tools/cli runtime declarations", () => {
       (dependency) => manifest.peerDependenciesMeta?.[dependency]?.optional !== true,
     );
     assert.deepEqual(required, []);
+  });
+
+  it("leaves dependencies of moved runtimes to their owning packages", () => {
+    const declared = new Set([
+      ...dependencies,
+      ...peers,
+      ...Object.keys(manifest.devDependencies ?? {}),
+    ]);
+    assert.deepEqual(
+      MOVED_DEPENDENCIES.filter((dependency) => declared.has(dependency)),
+      [],
+    );
+  });
+
+  it("binds only option schemas owned by other packages", () => {
+    assert.deepEqual(
+      sourceFiles(join(PACKAGE_ROOT, "src")).flatMap(locallyOwnedSchemas).sort(),
+      CLI_OWNED_SCHEMAS,
+    );
   });
 
   it("loads only bootstrap dependencies before a command is selected", () => {

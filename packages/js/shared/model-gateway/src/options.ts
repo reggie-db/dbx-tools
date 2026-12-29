@@ -8,7 +8,7 @@
  */
 
 import { TierSchema } from "@dbx-tools/dbx-model-catalog/browser";
-import { listenAddressSchema, options as sharedOptions } from "@dbx-tools/shared-core";
+import { DatabricksProfileListSchema, listenAddressSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 const SMART_ROUTER_TIMEOUT_MS_DEFAULT = 10_000;
@@ -256,7 +256,7 @@ const RateLimitFallbackModelsSchema = z
   )
   .meta({ env: "MODEL_GATEWAY_RATE_LIMIT_FALLBACK_MODEL", short: false });
 
-export const ModelGatewayProfilesSchema = sharedOptions.DatabricksProfileListSchema.describe(
+export const ModelGatewayProfilesSchema = DatabricksProfileListSchema.describe(
   "Ordered Databricks profiles used for model discovery and rate-limit fallback.",
 );
 
