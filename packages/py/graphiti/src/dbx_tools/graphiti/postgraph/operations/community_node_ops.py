@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any
 
 from post_graph import Vertex
 
@@ -13,6 +12,8 @@ from graphiti_core.driver.query_executor import QueryExecutor, Transaction
 from graphiti_core.errors import NodeNotFoundError
 from graphiti_core.helpers import parse_db_date
 from graphiti_core.nodes import CommunityNode
+
+from ._records import parse_node_embedding
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ class PGCommunityNodeOperations(CommunityNodeOperations):
         node: CommunityNode,
         _tx: Transaction | None = None,
     ) -> None:
-        node = _as_obj(node)
+        node = CommunityNode.model_validate(node)
         client = executor.client
         payload = {
             'uuid': node.uuid,
@@ -56,7 +57,6 @@ class PGCommunityNodeOperations(CommunityNodeOperations):
         _tx: Transaction | None = None,
         _batch_size: int = 100,
     ) -> None:
-        nodes = [_as_obj(x) for x in nodes]
         for node in nodes:
             await self.save(executor, node)
 
@@ -246,7 +246,7 @@ class PGCommunityNodeOperations(CommunityNodeOperations):
         if not rows:
             raise NodeNotFoundError(node.uuid)
         emb_text = rows[0].get('embedding_text')
-        node.name_embedding = _parse_vec(emb_text)
+        node.name_embedding = parse_node_embedding(emb_text)
 
 
 def _vertex_to_community_node(v: Vertex) -> CommunityNode:
@@ -268,7 +268,7 @@ def _row_to_community_node(row: dict) -> CommunityNode:
     if isinstance(p, str):
         p = json.loads(p)
 
-    embedding = _parse_vec(row.get('embedding_text'))
+    embedding = parse_node_embedding(row.get('embedding_text'))
 
     return CommunityNode(
         uuid=p.get('uuid', ''),
@@ -278,54 +278,3 @@ def _row_to_community_node(row: dict) -> CommunityNode:
         created_at=parse_db_date(p.get('created_at')),
         summary=p.get('summary', ''),
     )
-
-
-def _parse_vec(value: Any) -> list[float] | None:
-    if value is None:
-        return None
-    if isinstance(value, list):
-        return value
-    if isinstance(value, str):
-        cleaned = value.strip('[]')
-        if not cleaned:
-            return None
-        return [float(x) for x in cleaned.split(',')]
-    return list(value)
-
-
-_KNOWN_FIELDS = {
-    'uuid', 'group_id', 'name', 'fact', 'fact_embedding', 'episodes',
-    'source_node_uuid', 'target_node_uuid', 'created_at', 'expired_at',
-    'valid_at', 'invalid_at', 'reference_time', 'attributes', 'summary',
-    'name_embedding', 'labels', 'source', 'source_description', 'content',
-    'entity_edges', 'level', 'saga_uuid',
-}
-
-
-def _as_obj(item):
-    """Bulk paths pass model_dump() dicts; save() expects attribute access.
-
-    bulk_utils serialises edges with `edge.model_dump()` because the Cypher
-    drivers UNWIND a list of maps. save() here reads attributes, so the bulk
-    path failed on the first add_episode(). The driver's tests call save()
-    directly and never exercise it.
-    """
-    if not isinstance(item, dict):
-        return item
-    from datetime import datetime
-    from types import SimpleNamespace
-
-    known = {k: v for k, v in item.items() if k in _KNOWN_FIELDS}
-    # bulk_utils flattens custom attributes to top level for the Cypher
-    # drivers, which SET them as map properties. Invert that here.
-    extra = {k: v for k, v in item.items() if k not in _KNOWN_FIELDS}
-    data = dict(known)
-    data['attributes'] = {**(known.get('attributes') or {}), **extra}
-    for key, value in list(data.items()):
-        if isinstance(value, str) and key.endswith(('_at', '_time')):
-            try:
-                data[key] = datetime.fromisoformat(value)
-            except ValueError:
-                pass
-    return SimpleNamespace(**data)
-

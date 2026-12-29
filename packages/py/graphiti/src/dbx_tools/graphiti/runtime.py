@@ -94,8 +94,10 @@ class GraphitiRuntime(AbstractAsyncContextManager["GraphitiRuntime"]):
         options: GraphitiOptionsInput | None = None,
         *,
         accountant: RequestAccountant | None = None,
+        graphiti_type: type[Graphiti] | None = None,
     ) -> None:
         self.options = normalize_graphiti_options(options)
+        self._graphiti_type = graphiti_type
         self.clients: RuntimeClients | None = None
         self.database: _DatabaseRuntime | None = None
         self.graphiti: Graphiti | None = None
@@ -139,7 +141,7 @@ class GraphitiRuntime(AbstractAsyncContextManager["GraphitiRuntime"]):
                 embedding_dim=self.clients.embedder_dimensions,
                 connection_options=self.database.connection_options,
             )
-            self.graphiti = Graphiti(
+            self.graphiti = (self._graphiti_type or Graphiti)(
                 graph_driver=driver,
                 llm_client=self.clients.llm,
                 embedder=self.clients.embedder,

@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 import pythonmonkey
 from dbx_tools.graphiti import __main__ as graphiti_command
@@ -27,6 +28,12 @@ from dbx_tools.graphiti.postgraph.operations.search_ops import (
 )
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from graphiti_core.cross_encoder.openai_reranker_client import OpenAIRerankerClient
+from graphiti_core.edges import EntityEdge
+from graphiti_core.embedder.openai import OpenAIEmbedder, OpenAIEmbedderConfig
+from graphiti_core.llm_client.config import LLMConfig
+from graphiti_core.llm_client.openai_generic_client import OpenAIGenericClient
+from graphiti_core.nodes import EntityNode
 from graphiti_core.search.search_filters import SearchFilters
 from graphiti_core.utils.bulk_utils import missing_ingestion_interface_operations
 
@@ -795,7 +802,7 @@ async def test_docs_are_served_before_runtime_ready(monkeypatch) -> None:
         clients = Clients()
         graphiti = object()
 
-        def __init__(self, options) -> None:
+        def __init__(self, options, **_) -> None:
             self.options = options
 
         async def start(self):
@@ -863,7 +870,7 @@ async def test_runtime_or_mcp_failure_requests_process_shutdown(
         clients = Clients()
         graphiti = object()
 
-        def __init__(self, _options) -> None:
+        def __init__(self, _options, **_) -> None:
             self.options = _options
 
         async def start(self) -> None:
@@ -889,6 +896,65 @@ async def test_runtime_or_mcp_failure_requests_process_shutdown(
     assert isinstance(main.app.state.failure, RuntimeError)
     assert str(main.app.state.failure) == message
     assert closed == ["runtime"]
+
+
+@pytest.mark.smoke
+@pytest.mark.asyncio
+async def test_rest_entity_routes_use_the_running_runtime(graph_driver, monkeypatch) -> None:
+    config = LLMConfig(api_key="unused")
+    clients = SimpleNamespace(
+        llm=OpenAIGenericClient(config=config),
+        embedder=OpenAIEmbedder(config=OpenAIEmbedderConfig(api_key="unused")),
+        cross_encoder=OpenAIRerankerClient(config=config),
+        http=SimpleNamespace(aclose=AsyncMock()),
+        llm_model="chat",
+        embedder_model="embed",
+        embedder_dimensions=2,
+    )
+    database = SimpleNamespace(dsn="unused", connection_options={}, close=AsyncMock())
+    monkeypatch.setattr(main, "load_graphiti_options", lambda: _resolved_options())
+    monkeypatch.setattr(graphiti_runtime, "create_runtime_clients", AsyncMock(return_value=clients))
+    monkeypatch.setattr(graphiti_runtime, "_start_database", AsyncMock(return_value=database))
+    monkeypatch.setattr(graphiti_runtime, "PostGraphDriver", lambda **_: graph_driver)
+    ready = asyncio.Event()
+
+    async def initialize_mcp(*_args) -> None:
+        ready.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(main, "initialize_mcp", initialize_mcp)
+    monkeypatch.setattr(main.graphiti_mcp, "queue_service", None)
+    created_at = main.datetime.now(main.UTC)
+    edge = EntityEdge(
+        group_id="rest",
+        source_node_uuid="source",
+        target_node_uuid="target",
+        name="READS",
+        fact="source reads target",
+        fact_embedding=[0, 1],
+        created_at=created_at,
+    )
+
+    async with main.lifespan(main.app):
+        await ready.wait()
+        for uuid in ("source", "target"):
+            await EntityNode(
+                uuid=uuid, group_id="rest", name=uuid, name_embedding=[1, 0], created_at=created_at
+            ).save(graph_driver)
+        await edge.save(graph_driver)
+        transport = httpx.ASGITransport(app=main.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://graphiti") as client:
+            found = await client.get(f"/entity-edge/{edge.uuid}")
+            deleted = await client.delete(f"/entity-edge/{edge.uuid}")
+            missing = await client.get(f"/entity-edge/{edge.uuid}")
+            group = await client.delete("/group/rest")
+        remaining = await EntityNode.get_by_uuids(graph_driver, ["source", "target"])
+
+    assert (found.status_code, found.json()["fact"]) == (200, "source reads target")
+    assert deleted.status_code == 200
+    assert missing.status_code == 404
+    assert group.status_code == 200
+    assert remaining == []
 
 
 @pytest.mark.asyncio

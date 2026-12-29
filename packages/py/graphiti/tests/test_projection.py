@@ -24,9 +24,14 @@ from dbx_tools.graphiti.postgraph import transaction as transaction_module
 from dbx_tools.graphiti.postgraph.operations.entity_edge_ops import TABLE as EDGE_TABLE
 from dbx_tools.graphiti.postgraph.operations.entity_node_ops import TABLE as NODE_TABLE
 from dbx_tools.graphiti.postgraph.operations.episode_node_ops import TABLE as EPISODE_TABLE
-from graphiti_core.edges import EntityEdge
-from graphiti_core.nodes import EntityNode
+from graphiti_core.edges import EntityEdge, EpisodicEdge
+from graphiti_core.nodes import EntityNode, EpisodeType, EpisodicNode
 from graphiti_core.search.search_filters import SearchFilters
+from graphiti_core.utils.bulk_utils import (
+    add_nodes_and_edges_bulk_tx,
+    update_entity_edges_tx,
+    update_entity_nodes_tx,
+)
 from pydantic import ValidationError
 
 OBSERVED_AT = datetime(2026, 12, 1, 10, tzinfo=UTC)
@@ -177,7 +182,7 @@ class _PostGraph:
             connection.upsert(table, realm, vertex_id, payload, embedding)
 
     async def upsert_edge(
-        self, table, *, realm, from_id, to_id, relation_type, edge_id, payload, embedding
+        self, table, realm, *, from_id, to_id, relation_type, edge_id, payload, embedding=None
     ):
         async with self._connection() as connection:
             connection.upsert(
@@ -275,6 +280,86 @@ async def _write(projection, *, key="event-1", nodes=None, edges=(), **kwargs):
         edges=edges,
         **kwargs,
     )
+
+
+@pytest.mark.asyncio
+async def test_native_bulk_ingestion_preserves_attributes_named_after_other_models(database):
+    driver = PostGraphDriver(dsn="postgresql://fixture/graph", embedding_dim=2)
+    episode = EpisodicNode(
+        name="inventory",
+        group_id=GROUP,
+        source=EpisodeType.text,
+        source_description="catalog",
+        content="Sales reads inventory.",
+        valid_at=OBSERVED_AT,
+    )
+    mention = EpisodicEdge(
+        group_id=GROUP,
+        source_node_uuid=episode.uuid,
+        target_node_uuid="asset-1",
+        created_at=OBSERVED_AT,
+    )
+    nodes = [_node(key, name_embedding=[1, 0]) for key in ("asset-1", "asset-2")]
+    edge = _edge(fact_embedding=[0, 1], attributes={"summary": "lineage", "source": "catalog"})
+    await driver.initialize()
+    try:
+        await add_nodes_and_edges_bulk_tx(
+            driver.session(), [episode], [mention], nodes, [edge], None, driver
+        )
+        projection = KnownGraphProjection(driver, group_id=GROUP)
+        (saved,) = await projection.get_edges([edge.uuid])
+        assert saved.attributes == edge.attributes
+        assert saved.reference_time == OBSERVED_AT
+        (stored,) = await driver.episode_node_ops.get_by_uuids(
+            driver, [episode.uuid], group_id=GROUP
+        )
+        assert stored.source == episode.source
+        assert stored.valid_at == OBSERVED_AT
+        saved_mention = await driver.episodic_edge_ops.get_by_uuid(driver, mention.uuid)
+        assert saved_mention.model_dump() == mention.model_dump()
+    finally:
+        await driver.close()
+
+
+@pytest.mark.asyncio
+async def test_bulk_updates_do_not_create_records_found_only_in_another_group(database):
+    driver = PostGraphDriver(dsn="postgresql://fixture/graph", embedding_dim=2)
+    await driver.initialize()
+    try:
+        for group in (GROUP, "other"):
+            for key in ("asset-1", "asset-2"):
+                await _node(key, group_id=group).save(driver)
+        await _node("asset-3").save(driver)
+        scoped = await EntityNode.get_by_uuids(driver, ["asset-1", "asset-3"], group_id="other")
+        assert [(node.group_id, node.uuid) for node in scoped] == [("other", "asset-1")]
+        await _edge().save(driver)
+        session = driver.session()
+        await update_entity_nodes_tx(
+            session,
+            [
+                _node("asset-3", group_id=group, name="renamed", name_embedding=[1, 0])
+                for group in (GROUP, "other")
+            ],
+            None,
+            driver,
+        )
+        await update_entity_edges_tx(
+            session,
+            [
+                _edge(group_id=group, fact="updated", fact_embedding=[0, 1])
+                for group in (GROUP, "other")
+            ],
+            None,
+            driver,
+        )
+        original = KnownGraphProjection(driver, group_id=GROUP)
+        other = KnownGraphProjection(driver, group_id="other")
+        assert (await original.get_nodes(["asset-3"]))[0].name == "renamed"
+        assert (await original.get_edges(["lineage-1"]))[0].fact == "updated"
+        assert await other.get_nodes(["asset-3"]) == []
+        assert await other.get_edges(["lineage-1"]) == []
+    finally:
+        await driver.close()
 
 
 @pytest.mark.smoke

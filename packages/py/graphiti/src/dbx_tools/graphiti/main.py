@@ -26,7 +26,7 @@ from ._generated.sync.graphiti_mcp.config.schema import (
 )
 from ._generated.sync.graphiti_mcp.services.queue_service import QueueService
 from ._generated.sync.graphiti_server.graph_service.routers import ingest, retrieve
-from ._generated.sync.graphiti_server.graph_service.zep_graphiti import get_graphiti
+from ._generated.sync.graphiti_server.graph_service.zep_graphiti import ZepGraphiti, get_graphiti
 from .options import ResolvedGraphitiOptionsResponse, normalize_graphiti_options
 from .runtime import GraphitiRuntime, RuntimeClients, configure_graphiti_client
 
@@ -278,7 +278,8 @@ async def _boot_runtime(
     options: dict[str, Any],
     shutdown: asyncio.Event,
 ) -> None:
-    runtime = GraphitiRuntime(options)
+    # The upstream REST routers call methods that only ZepGraphiti defines.
+    runtime = GraphitiRuntime(options, graphiti_type=ZepGraphiti)
     app.state.runtime = runtime
     try:
         await runtime.start()

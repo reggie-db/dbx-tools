@@ -12,6 +12,8 @@ from graphiti_core.errors import NodeNotFoundError
 from graphiti_core.helpers import parse_db_date
 from graphiti_core.nodes import EntityNode
 
+from ._records import bulk_entity, parse_node_embedding, update_existing
+
 logger = logging.getLogger(__name__)
 
 TABLE = 'entity_nodes'
@@ -31,7 +33,7 @@ class PGEntityNodeOperations(EntityNodeOperations):
         _tx: Transaction | None = None,
     ) -> None:
         client = executor.client
-        node = _as_entity_node(node)
+        node = bulk_entity(EntityNode, node)
         attributes = dict(node.attributes or {})
         labels = list(set(node.labels + ['Entity']))
         payload = {
@@ -65,14 +67,8 @@ class PGEntityNodeOperations(EntityNodeOperations):
         _tx: Transaction | None = None,
         _batch_size: int = 100,
     ) -> None:
-        """Accepts EntityNode objects or the dicts the bulk path supplies.
-
-        bulk_utils flattens `attributes` into top-level keys for every provider
-        except Kuzu, because the Cypher drivers SET them as map properties. This
-        inverts that: anything that is not a known field is an attribute.
-        """
         for node in nodes:
-            await self.save(executor, _as_entity_node(node))
+            await self.save(executor, node)
 
     async def update_bulk(
         self,
@@ -81,12 +77,7 @@ class PGEntityNodeOperations(EntityNodeOperations):
         _tx: Transaction | None = None,
         _batch_size: int = 100,
     ) -> None:
-        normalized = [_as_entity_node(node) for node in nodes]
-        existing = await self.get_by_uuids(executor, [node.uuid for node in normalized])
-        existing_uuids = {node.uuid for node in existing}
-        for node in normalized:
-            if node.uuid in existing_uuids:
-                await self.save(executor, node)
+        await update_existing(self, executor, [bulk_entity(EntityNode, node) for node in nodes])
 
     async def delete(
         self,
@@ -352,7 +343,7 @@ class PGEntityNodeOperations(EntityNodeOperations):
         if not rows:
             raise NodeNotFoundError(node.uuid)
         emb_text = rows[0].get('embedding_text')
-        node.name_embedding = _parse_vec(emb_text)
+        node.name_embedding = parse_node_embedding(emb_text)
 
     async def load_embeddings_bulk(
         self,
@@ -380,7 +371,7 @@ class PGEntityNodeOperations(EntityNodeOperations):
                 p = json.loads(p)
             row_uuid = p.get('uuid')
             if row_uuid:
-                embedding_map[row_uuid] = _parse_vec(r.get('embedding_text'))
+                embedding_map[row_uuid] = parse_node_embedding(r.get('embedding_text'))
         for node in nodes:
             if node.uuid in embedding_map:
                 node.name_embedding = embedding_map[node.uuid]
@@ -423,7 +414,7 @@ def _row_to_entity_node(row: dict) -> EntityNode:
     if dynamic_label in labels:
         labels.remove(dynamic_label)
 
-    embedding = _parse_vec(row.get('embedding_text'))
+    embedding = parse_node_embedding(row.get('embedding_text'))
 
     return EntityNode(
         uuid=p.get('uuid', ''),
@@ -435,44 +426,4 @@ def _row_to_entity_node(row: dict) -> EntityNode:
         summary=p.get('summary', ''),
         attributes=attributes,
     )
-
-
-def _parse_vec(value: Any) -> list[float] | None:
-    if value is None:
-        return None
-    if isinstance(value, list):
-        return value
-    if isinstance(value, str):
-        cleaned = value.strip('[]')
-        if not cleaned:
-            return None
-        return [float(x) for x in cleaned.split(',')]
-    return list(value)
-
-
-_ENTITY_FIELDS = {
-    'uuid', 'name', 'group_id', 'summary', 'created_at', 'name_embedding', 'labels',
-}
-
-
-def _as_entity_node(node: Any) -> Any:
-    """Normalise a bulk-path dict, restoring the flattened attributes."""
-    if not isinstance(node, dict):
-        return node
-    from types import SimpleNamespace
-
-    data = {k: v for k, v in node.items() if k in _ENTITY_FIELDS}
-    data['attributes'] = {k: v for k, v in node.items() if k not in _ENTITY_FIELDS}
-    data.setdefault('labels', [])
-    data.setdefault('summary', '')
-    data.setdefault('name_embedding', None)
-    created = data.get('created_at')
-    if isinstance(created, str):
-        from datetime import datetime
-
-        try:
-            data['created_at'] = datetime.fromisoformat(created)
-        except ValueError:
-            data['created_at'] = None
-    return SimpleNamespace(**data)
 

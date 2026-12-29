@@ -69,7 +69,7 @@ class PostGraphOperationsInterface(GraphOperationsInterface):
         uuids: list[str],
         group_id: str | None = None,
     ) -> list[Any]:
-        return await driver.entity_node_ops.get_by_uuids(driver, uuids)
+        return await driver.entity_node_ops.get_by_uuids(driver, uuids, group_id=group_id)
 
     async def node_get_by_group_ids(
         self,

@@ -14,6 +14,8 @@ from graphiti_core.edges import EntityEdge
 from graphiti_core.errors import EdgeNotFoundError
 from graphiti_core.helpers import parse_db_date
 
+from ._records import bulk_entity, update_existing
+
 logger = logging.getLogger(__name__)
 
 TABLE = 'entity_edges'
@@ -35,7 +37,7 @@ class PGEntityEdgeOperations(EntityEdgeOperations):
         edge: EntityEdge,
         _tx: Transaction | None = None,
     ) -> None:
-        edge = _as_obj(edge)
+        edge = bulk_entity(EntityEdge, edge)
         client = executor.client
         from_id = await executor._resolve_vertex_id(
             SOURCE_TABLE,
@@ -82,7 +84,6 @@ class PGEntityEdgeOperations(EntityEdgeOperations):
         _tx: Transaction | None = None,
         _batch_size: int = 100,
     ) -> None:
-        edges = [_as_obj(x) for x in edges]
         for edge in edges:
             await self.save(executor, edge)
 
@@ -93,12 +94,7 @@ class PGEntityEdgeOperations(EntityEdgeOperations):
         _tx: Transaction | None = None,
         _batch_size: int = 100,
     ) -> None:
-        normalized = [_as_obj(edge) for edge in edges]
-        existing = await self.get_by_uuids(executor, [edge.uuid for edge in normalized])
-        existing_uuids = {edge.uuid for edge in existing}
-        for edge in normalized:
-            if edge.uuid in existing_uuids:
-                await self.save(executor, edge)
+        await update_existing(self, executor, [bulk_entity(EntityEdge, edge) for edge in edges])
 
     async def delete(
         self,
@@ -327,41 +323,3 @@ def _parse_embedding(value) -> list[float] | None:
             return json.loads(value)
         return [float(x) for x in value.split(',') if x.strip()]
     return list(value)
-
-
-_KNOWN_FIELDS = {
-    'uuid', 'group_id', 'name', 'fact', 'fact_embedding', 'episodes',
-    'source_node_uuid', 'target_node_uuid', 'created_at', 'expired_at',
-    'valid_at', 'invalid_at', 'reference_time', 'attributes', 'summary',
-    'name_embedding', 'labels', 'source', 'source_description', 'content',
-    'entity_edges', 'level', 'saga_uuid',
-}
-
-
-def _as_obj(item):
-    """Bulk paths pass model_dump() dicts; save() expects attribute access.
-
-    bulk_utils serialises edges with `edge.model_dump()` because the Cypher
-    drivers UNWIND a list of maps. save() here reads attributes, so the bulk
-    path failed on the first add_episode(). The driver's tests call save()
-    directly and never exercise it.
-    """
-    if not isinstance(item, dict):
-        return item
-    from datetime import datetime
-    from types import SimpleNamespace
-
-    known = {k: v for k, v in item.items() if k in _KNOWN_FIELDS}
-    # bulk_utils flattens custom attributes to top level for the Cypher
-    # drivers, which SET them as map properties. Invert that here.
-    extra = {k: v for k, v in item.items() if k not in _KNOWN_FIELDS}
-    data = dict(known)
-    data['attributes'] = {**(known.get('attributes') or {}), **extra}
-    for key, value in list(data.items()):
-        if isinstance(value, str) and key.endswith(('_at', '_time')):
-            try:
-                data[key] = datetime.fromisoformat(value)
-            except ValueError:
-                pass
-    return SimpleNamespace(**data)
-
