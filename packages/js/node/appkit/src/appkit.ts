@@ -401,41 +401,32 @@ export async function createApp<T extends AppKitPlugins>(
     });
   }
 
-  if (interceptors.length === 0) {
-    logger.debug("createApp: no interceptors; delegating to AppKit createApp", {
-      plugins: pluginNames(appConfig),
+  if (interceptors.length > 0) {
+    // Build the context from the computed env, run each interceptor (they register
+    // lifecycle handlers + bind processes), then inject the bridge that relays the
+    // REAL AppKit lifecycle into `runtime.emitLifecycle` during its `setup()`.
+    const env = resolvedAppEnv(lakebase);
+    logger.debug("createApp: interceptor context", {
+      hasLakebase: Boolean(env.lakebase),
+      databricksHost: env.databricksHost,
+      interceptorCount: interceptors.length,
     });
-    const result = await bootAppKit(
-      boot,
-      () => appkitCreateApp<T>(appConfig),
-      () => endListen?.(),
-    );
-    logger.debug("createApp: AppKit createApp returned", {
-      exportKeys: Object.keys(result ?? {}),
-    });
-    return result;
+    const runtime: InterceptorRuntime = createInterceptorContext(env);
+    for (let i = 0; i < interceptors.length; i++) {
+      logger.debug("createApp: run interceptor", { index: i, of: interceptors.length });
+      await boot.step(`createApp: interceptor[${i}]`, () => interceptors[i]!(runtime.context));
+      logger.debug("createApp: interceptor done", { index: i });
+    }
+    // Append the bridge to the plugins tuple. It is hidden and exports nothing, so
+    // the returned map still matches `AppKitApi<T>`; the cast (through `unknown`) is
+    // only because appending widens the tuple type beyond `T`.
+    appConfig.plugins = [
+      ...(appConfig.plugins ?? []),
+      lifecycleBridge({ runtime }),
+    ] as unknown as T;
   }
 
-  // Build the context from the computed env, run each interceptor (they register
-  // lifecycle handlers + bind processes), then inject the bridge that relays the
-  // REAL AppKit lifecycle into `runtime.emitLifecycle` during its `setup()`.
-  const env = resolvedAppEnv(lakebase);
-  logger.debug("createApp: interceptor context", {
-    hasLakebase: Boolean(env.lakebase),
-    databricksHost: env.databricksHost,
-    interceptorCount: interceptors.length,
-  });
-  const runtime: InterceptorRuntime = createInterceptorContext(env);
-  for (let i = 0; i < interceptors.length; i++) {
-    logger.debug("createApp: run interceptor", { index: i, of: interceptors.length });
-    await boot.step(`createApp: interceptor[${i}]`, () => interceptors[i]!(runtime.context));
-    logger.debug("createApp: interceptor done", { index: i });
-  }
-  // Append the bridge to the plugins tuple. It is hidden and exports nothing, so
-  // the returned map still matches `AppKitApi<T>`; the cast (through `unknown`) is
-  // only because appending widens the tuple type beyond `T`.
-  appConfig.plugins = [...(appConfig.plugins ?? []), lifecycleBridge({ runtime })] as unknown as T;
-  logger.debug("createApp: lifecycle bridge injected; delegating to AppKit createApp", {
+  logger.debug("createApp: delegating to AppKit createApp", {
     plugins: pluginNames(appConfig),
   });
   const result = await bootAppKit(

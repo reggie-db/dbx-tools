@@ -11,10 +11,9 @@
  *
  * The names here mirror AppKit's own vocabulary rather than inventing parallel
  * ones: {@link LifecycleEvent} and {@link InterceptorContext.onLifecycle} are the
- * exact shape of `PluginContext.onLifecycle` (`setup:complete` / `server:ready` /
- * `shutdown`). The bridge that makes that hook reachable from OUTSIDE a plugin -
- * where interceptors run - is {@link lifecycleBridge}, a tiny internal plugin
- * `appkit.createApp` injects to capture `this.context` and relay its events.
+ * shape of `PluginContext.onLifecycle` (`setup:complete` / `shutdown`). The bridge
+ * that makes that hook reachable from OUTSIDE a plugin - where interceptors run -
+ * is {@link lifecycleBridge}, a tiny internal plugin `appkit.createApp` injects to capture `this.context` and relay its events.
  *
  * @module
  */
@@ -32,18 +31,16 @@ import type { LakebaseConnection } from "./lakebase-resolver.ts";
 const logger = log.logger("interceptor");
 
 /**
- * AppKit's plugin-lifecycle events, verbatim from `PluginContext`
- * (`node_modules/@databricks/appkit/.../core/plugin-context.d.ts`). Re-declared
- * structurally rather than imported because `PluginContext` is not in the
- * package's `exports` map (the same reason {@link PluginContextLike} exists in
- * `./plugin`).
+ * The AppKit plugin-lifecycle events an app can wait on. AppKit also declares
+ * `server:ready` but never emits it, so a handler for it would never run.
  *
  * - `setup:complete` - every plugin's `setup()` has resolved.
- * - `server:ready` - the `server()` plugin is listening (never fires for a
- *   serverless app, e.g. the tunnel gate).
  * - `shutdown` - the app is tearing down.
  */
-export type LifecycleEvent = "setup:complete" | "server:ready" | "shutdown";
+export type LifecycleEvent = Exclude<
+  Parameters<NonNullable<Plugin["context"]>["onLifecycle"]>[0],
+  "server:ready"
+>;
 
 /** A lifecycle subscriber. Errors are logged, not propagated (matches AppKit). */
 export type LifecycleHandler = () => void | Promise<void>;
@@ -149,19 +146,6 @@ interface LifecycleBridgeConfig extends BasePluginConfig {
 }
 
 /**
- * Structural shape of the `PluginContext.onLifecycle` we bridge. Mirrors only the
- * one method we touch (like {@link PluginContextLike} in `./plugin`), since
- * AppKit's `PluginContext` is not importable from the package's `exports`.
- */
-interface LifecycleContextLike {
-  onLifecycle(event: LifecycleEvent, fn: LifecycleHandler): void;
-}
-
-function hasOnLifecycle(context: unknown): context is LifecycleContextLike {
-  return typeof (context as LifecycleContextLike | undefined)?.onLifecycle === "function";
-}
-
-/**
  * The internal plugin `appkit.createApp` injects to make AppKit's lifecycle
  * reachable from interceptor code. On `setup()` it reads its own `this.context`
  * (the real `PluginContext`) and forwards each {@link LifecycleEvent} to the
@@ -181,13 +165,9 @@ export class LifecycleBridgePlugin extends Plugin<LifecycleBridgeConfig> {
   override async setup(): Promise<void> {
     const runtime = this.config.runtime;
     if (!runtime) return;
-    if (!hasOnLifecycle(this.context)) {
-      logger.debug("no PluginContext.onLifecycle to bridge; interceptor lifecycle events inert");
-      return;
-    }
-    const events: LifecycleEvent[] = ["setup:complete", "server:ready", "shutdown"];
+    const events: LifecycleEvent[] = ["setup:complete", "shutdown"];
     for (const event of events) {
-      this.context.onLifecycle(event, () => runtime.emitLifecycle(event));
+      this.context?.onLifecycle(event, () => runtime.emitLifecycle(event));
     }
   }
 }

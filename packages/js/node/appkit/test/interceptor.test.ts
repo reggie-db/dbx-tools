@@ -7,7 +7,7 @@ describe("lifecycle", () => {
     const { context, emitLifecycle } = createInterceptorContext({});
     const seen: LifecycleEvent[] = [];
     context.onLifecycle("shutdown", () => void seen.push("shutdown"));
-    context.onLifecycle("server:ready", () => void seen.push("server:ready"));
+    context.onLifecycle("setup:complete", () => void seen.push("setup:complete"));
 
     await emitLifecycle("shutdown");
 

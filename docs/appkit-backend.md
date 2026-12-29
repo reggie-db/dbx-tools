@@ -62,7 +62,7 @@ Use these helpers for:
   cross-user invalidation, and stable framework filesystem sources.
 - An interceptor context on `createApp` (`interceptor?: Interceptor | Interceptor[]`)
   that hands add-ons the computed env, AppKit lifecycle hooks (`onLifecycle`, using
-  AppKit's own `setup:complete` / `server:ready` / `shutdown` vocabulary).
+  AppKit's own `setup:complete` / `shutdown` vocabulary).
   `@dbx-tools/appkit-tunnel` consumes this surface for auxiliary startup and shutdown.
 
 ## Use with native AppKit
