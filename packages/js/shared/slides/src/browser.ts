@@ -15,6 +15,7 @@ export const SLIDES_BASE_PATH = `/api/${SLIDES_PLUGIN_NAME}`;
 /** AppKit routes that proxy the external host without rebuilding its APIs. */
 export const SLIDES_ROUTES = {
   actions: "/actions",
+  covers: "/covers",
   mcp: "/mcp",
   host: "/host",
 } as const;
@@ -28,6 +29,7 @@ export const SLIDES_USER_HEADER = "x-turboslide-user";
 export const SLIDES_SERVICE_PATHS = {
   viewer: "/",
   editor: "/editor",
+  document: "/api/document",
   actions: "/api/actions",
   mcp: "/mcp",
 } as const;
@@ -50,6 +52,10 @@ export const SlidesClientConfigSchema = z
       .describe(
         "Who lists, names, creates, and deletes decks: the embedded editor (`native`) or the embedding page through `SlidesDeckPicker` (`host`).",
       ),
+    covers: z
+      .boolean()
+      .default(false)
+      .describe("Whether the plugin serves first-slide images for the deck picker."),
   })
   .describe("Iframe and selector configuration for the external slides host.");
 export type SlidesClientConfig = z.infer<typeof SlidesClientConfigSchema>;
@@ -60,6 +66,11 @@ export type SlidesFrameMode = "viewer" | "editor";
 /** Build the same-origin raw MCP passthrough endpoint. */
 export function slidesMcpUrl(basePath: string = SLIDES_BASE_PATH): string {
   return `${basePath.replace(/\/+$/, "")}${SLIDES_ROUTES.mcp}`;
+}
+
+/** Same-origin image of a deck's first slide. Answers 204 when the deck has no cover to show. */
+export function slidesCoverUrl(basePath: string, deckId: string): string {
+  return `${basePath.replace(/\/+$/, "")}${SLIDES_ROUTES.covers}?deck=${encodeURIComponent(deckId)}`;
 }
 
 /** Build the native MCP URL while preserving configured identity query values. */

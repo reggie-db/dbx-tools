@@ -50,7 +50,7 @@ AppKit owns the listener port, base path and PostgreSQL credentials, so callers
 cannot override them. Without Lakebase, file storage defaults to
 `.dbx-tools/slides` under the application working directory. The seed deck is not
 modified. Startup cancellation and application shutdown close the native handle.
-No Chromium installation is required for the embedded runtime.
+The editor and viewer do not need Chromium. Slide renders and deck covers do.
 
 ## Manage decks from the host page
 
@@ -61,6 +61,25 @@ undo and exports. The plugin publishes `fileActions: "host"`, and
 trashes, restores and removes decks through the action routes. Set
 `fileActions: "native"` or `runtime.options.disableFileActions: false` to keep
 the editor's own file actions.
+
+## Deck covers
+
+Managed runtimes publish `covers: true` and serve `GET /api/slides/covers?deck=<id>`,
+a JPEG of the first slide that is not skipped. The plugin reads the deck from the
+native service as the caller on every request, so a deck the caller cannot open
+answers 404 even when an image is stored. Browsers revalidate with an `ETag`.
+
+The managed service has no thumbnail route, so a cover uses its native
+`render.slide` action, which starts one Chromium process per render. The plugin
+renders one cover at a time and skips rows that are no longer on screen. It
+stores the result in the AppKit cache for each user until the cover slide or the
+deck's look changes. Without a usable browser the route answers 204, the picker
+keeps its icon, and the plugin waits 10 minutes before it tries that cover again.
+
+A cover render replaces the deck's last native render, which the `deck_sheet`
+tool and `deck://render` resources read. A contact sheet requested right after a
+cover render comes back without those slides and reports no error. Render the
+slides again, then request the sheet.
 
 ## App-owned Lakebase storage
 

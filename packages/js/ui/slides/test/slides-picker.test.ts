@@ -13,6 +13,10 @@ type Deck = {
 };
 
 let fileActions: "host" | "native" = "host";
+let covers = false;
+let coverRequests: string[] = [];
+let coverResponse: () => Promise<Response>;
+let reveal: Map<Element, (visible: boolean) => void>;
 
 const names = [
   "window",
@@ -34,6 +38,7 @@ const names = [
   "CustomEvent",
   "MutationObserver",
   "ResizeObserver",
+  "IntersectionObserver",
   "getComputedStyle",
   "requestAnimationFrame",
   "cancelAnimationFrame",
@@ -68,6 +73,10 @@ const deck = (id: string, title: string, revision = 1, extra: Partial<Deck> = {}
 function installFetch() {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "https://example.test");
+    if (url.pathname === "/api/slides/covers") {
+      coverRequests.push(url.searchParams.get("deck")!);
+      return coverResponse();
+    }
     const action = url.pathname.split("/").pop()!;
     const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
     calls.push({ action, deck: url.searchParams.get("deck"), body });
@@ -116,6 +125,10 @@ function installFetch() {
 
 beforeEach(async () => {
   fileActions = "host";
+  covers = false;
+  coverRequests = [];
+  coverResponse = async () => new Response("jpeg", { headers: { "content-type": "image/jpeg" } });
+  reveal = new Map();
   failNext = undefined;
   calls = [];
   decks = [deck("q4", "Q4 Business Review", 4), deck("pitch", "Lakebase pitch", 2)];
@@ -131,6 +144,23 @@ beforeEach(async () => {
     configurable: true,
     value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   });
+  // Rows report their visibility only when a test reveals them.
+  globalThis.IntersectionObserver = class {
+    private readonly targets: Element[] = [];
+    constructor(private readonly notify: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      this.targets.push(target);
+      reveal.set(target, (isIntersecting) =>
+        this.notify(
+          [{ isIntersecting } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        ),
+      );
+    }
+    disconnect() {
+      for (const target of this.targets) reveal.delete(target);
+    }
+  } as unknown as typeof IntersectionObserver;
   installFetch();
   // Radix picks its layout-effect and portal behavior at first import, so AppKit UI loads
   // only after the DOM globals exist.
@@ -141,6 +171,7 @@ beforeEach(async () => {
       basePath: "/api/slides",
       serviceUrl: "/api/slides/host/",
       fileActions,
+      covers,
     }),
   }));
   react = await import("react");
@@ -216,6 +247,103 @@ const press = (target: Element, key: string) =>
   react.act(async () => {
     target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
   });
+
+const coverIn = (title: string) =>
+  rowButton(title)!.querySelector<HTMLElement>("[data-slot=slides-deck-cover]")!;
+const show = async (title: string, visible = true) => {
+  await react.act(async () => reveal.get(coverIn(title))!(visible));
+  await flush();
+};
+
+describe("deck covers", () => {
+  it("loads a cover when its row is shown and reuses it until the deck changes", async () => {
+    covers = true;
+    await mount();
+    await openPicker();
+    expect(coverRequests).toEqual([]);
+    expect(coverIn("Lakebase pitch").querySelector("svg")).toBeTruthy();
+    await show("Lakebase pitch");
+    expect(coverRequests).toEqual(["pitch"]);
+    expect(coverIn("Lakebase pitch").querySelector("img")?.getAttribute("src")).toStartWith(
+      "blob:",
+    );
+    expect(coverIn("Q4 Business Review").querySelector("img")).toBeNull();
+
+    await click(trigger());
+    await openPicker();
+    await show("Lakebase pitch");
+    expect(coverRequests).toEqual(["pitch"]);
+    expect(coverIn("Lakebase pitch").querySelector("img")).toBeTruthy();
+
+    await openRowMenu("Lakebase pitch");
+    await click(byText('[role="menuitem"]', "Rename"));
+    const input = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Name of Lakebase pitch"]',
+    )!;
+    await type(input, "New pitch");
+    await press(input, "Enter");
+    await flush();
+    await show("New pitch");
+    expect(coverRequests).toEqual(["pitch", "pitch"]);
+  });
+
+  it("shows the new cover after the open deck was edited", async () => {
+    covers = true;
+    await mount();
+    await openPicker();
+    await show("Q4 Business Review");
+    await click(trigger());
+    decks[0]!.revision += 1;
+    await openPicker();
+    await show("Q4 Business Review");
+    expect(coverRequests).toEqual(["q4", "q4"]);
+  });
+
+  it("keeps the icon when there is no picture or it cannot be decoded", async () => {
+    covers = true;
+    coverResponse = async () => new Response(null, { status: 204 });
+    await mount();
+    await openPicker();
+    await show("Lakebase pitch");
+    expect(coverIn("Lakebase pitch").querySelector("svg")).toBeTruthy();
+
+    coverResponse = async () => new Response("broken");
+    await show("Q4 Business Review");
+    const image = coverIn("Q4 Business Review").querySelector("img")!;
+    await react.act(async () => image.dispatchEvent(new Event("error")));
+    expect(coverIn("Q4 Business Review").querySelector("svg")).toBeTruthy();
+  });
+
+  it("holds covers to two requests and drops rows that scroll away while waiting", async () => {
+    covers = true;
+    decks = ["a", "b", "c", "d"].map((id) => deck(id, `Deck ${id}`));
+    const pending: Array<(response: Response) => void> = [];
+    coverResponse = () => new Promise((resolve) => pending.push(resolve));
+    await mount();
+    await openPicker();
+    for (const { title } of decks) await show(title);
+    expect(coverRequests).toEqual(["a", "b"]);
+    await show("Deck c", false);
+    pending[0]!(new Response("jpeg"));
+    await flush();
+    expect(coverRequests).toEqual(["a", "b", "d"]);
+    pending[1]!(new Response("jpeg"));
+    pending[2]!(new Response("jpeg"));
+    await flush();
+  });
+
+  it("requests nothing for trashed decks or when the plugin serves no covers", async () => {
+    decks.push(deck("old", "Old kickoff", 7, { trashedAt: "2026-12-10T10:00:00.000Z" }));
+    await mount();
+    await openPicker();
+    expect(reveal.size).toBe(0);
+    covers = true;
+    await mount({ deckId: "q4" });
+    await click(byText("button", "Trash1"));
+    expect(reveal.has(coverIn("Old kickoff"))).toBe(false);
+    expect(coverRequests).toEqual([]);
+  });
+});
 
 describe("host-owned deck picker", () => {
   it("lists decks, titles the trigger with the open deck, and anchors list requests to it", async () => {

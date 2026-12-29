@@ -42,6 +42,7 @@ import {
 import type { SlidesServer, StartOptions } from "@dbx-tools/slides";
 import ProxyModule from "http-proxy-3";
 import { z } from "zod";
+import { SlidesCovers, UnknownDeckError } from "./_covers.ts";
 import { slidesToolTransform } from "./_payload-transform.ts";
 
 const logger = log.logger("appkit/slides");
@@ -164,6 +165,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
   private readonly advertisedUrl?: URL;
   private readonly managed: boolean;
   private readonly startupAbort = new AbortController();
+  private readonly covers = new SlidesCovers(() => this.cache);
   private connectionEndpoint?: ReturnType<typeof lakebaseCredentials.createConnectionEndpoint>;
   private prepareConnection?: () => Promise<void>;
   private preparationFailed = false;
@@ -301,6 +303,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
       basePath: SLIDES_BASE_PATH,
       defaultDeckId: this.config.defaultDeckId,
       fileActions: this.hostFileActions() ? "host" : "native",
+      covers: this.managed,
     });
   }
 
@@ -329,6 +332,13 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     }
 
     if (this.managed) {
+      // Rendered files stay on the managed host, so an external service has no covers.
+      this.route(router, {
+        name: "slides-cover",
+        method: "get",
+        path: SLIDES_ROUTES.covers,
+        handler: (request, response) => this.sendCover(request, response),
+      });
       this.skipBodyParsingUnder(SLIDES_ROUTES.host);
       router.use(SLIDES_ROUTES.host, (request, response, next) => {
         // Express 4 needs an explicit rejection handler for middleware promises.
@@ -444,6 +454,86 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     });
   }
 
+  /** Trusted application identity, or undefined after refusing a cross-origin request. */
+  private authorize(request: IncomingMessage, response: ServerResponse): string | undefined {
+    const origin = request.headers.origin;
+    if (
+      origin !== undefined &&
+      (typeof origin !== "string" ||
+        !URL.canParse(origin) ||
+        new URL(origin).host.toLowerCase() !== requestAuthority(request))
+    ) {
+      response.statusCode = 403;
+      response.setHeader("Cache-Control", "no-store");
+      response.end("Same-origin requests only.");
+      return undefined;
+    }
+    const identityRequest = {
+      header: (name: string) => {
+        const value = request.headers[name];
+        return typeof value === "string" ? value : undefined;
+      },
+    };
+    return requestUserId(identityRequest) ?? requestUserEmail(identityRequest) ?? SLIDES_LOCAL_USER;
+  }
+
+  /** Start the runtime, or answer 503 without exposing the reason. */
+  private async available(response: ServerResponse): Promise<boolean> {
+    try {
+      await this.ensureStarted();
+      return true;
+    } catch {
+      if (!response.headersSent) {
+        response.statusCode = 503;
+        response.setHeader("Cache-Control", "no-store");
+      }
+      if (!response.writableEnded) response.end("Slides service unavailable.");
+      return false;
+    }
+  }
+
+  private async sendCover(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const user = this.authorize(request, response);
+    if (user === undefined || !(await this.available(response))) return;
+    const closed = new AbortController();
+    response.once("close", () => closed.abort());
+    const finish = (status: number, body?: Buffer): void => {
+      if (response.destroyed) return;
+      response.statusCode = status;
+      if (!response.hasHeader("Cache-Control")) response.setHeader("Cache-Control", "no-store");
+      response.end(body);
+    };
+    const deckId = new URL(request.url ?? "/", "http://appkit.local").searchParams.get("deck");
+    if (!deckId) return finish(404);
+    try {
+      const target = {
+        service: this.target(),
+        user,
+        deckId,
+        signal: AbortSignal.any([closed.signal, this.startupAbort.signal]),
+      };
+      const cover = await this.covers.describe(target);
+      if (!cover) return finish(204);
+      const etag = `"${cover.digest}"`;
+      const known = request.headers["if-none-match"] === etag;
+      const image = known ? undefined : await this.covers.image(target, cover);
+      if (!known && !image) return finish(204);
+      // Revalidate every read so the service checks the caller before a stored image is reused.
+      response.setHeader("Cache-Control", "private, no-cache");
+      response.setHeader("ETag", etag);
+      if (!image) return finish(304);
+      response.setHeader("Content-Type", "image/jpeg");
+      response.setHeader("X-Content-Type-Options", "nosniff");
+      response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      finish(200, image);
+    } catch (error) {
+      if (closed.signal.aborted) return;
+      if (error instanceof UnknownDeckError) return finish(404);
+      logger.warn("slides cover failed", { error: toError(error) });
+      finish(502);
+    }
+  }
+
   private async forward(
     request: IncomingMessage,
     response: ServerResponse,
@@ -453,26 +543,8 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
     let user: string | undefined;
     if (this.managed) {
       // Preserve same-origin checks before changing Origin for the loopback host.
-      const origin = request.headers.origin;
-      if (
-        origin !== undefined &&
-        (typeof origin !== "string" ||
-          !URL.canParse(origin) ||
-          new URL(origin).host.toLowerCase() !== requestAuthority(request))
-      ) {
-        response.statusCode = 403;
-        response.setHeader("Cache-Control", "no-store");
-        response.end("Same-origin requests only.");
-        return;
-      }
-      const identityRequest = {
-        header: (name: string) => {
-          const value = request.headers[name];
-          return typeof value === "string" ? value : undefined;
-        },
-      };
-      user =
-        requestUserId(identityRequest) ?? requestUserEmail(identityRequest) ?? SLIDES_LOCAL_USER;
+      user = this.authorize(request, response);
+      if (user === undefined) return;
       // The child needs only its app-owned database broker credential and a
       // trusted display/storage identity, never platform OAuth or host cookies.
       for (const name of Object.keys(request.headers)) {
@@ -487,16 +559,7 @@ export class SlidesPlugin extends Plugin<SlidesPluginConfig> implements MastraMc
         }
       }
     }
-    try {
-      await this.ensureStarted();
-    } catch {
-      if (!response.headersSent) {
-        response.statusCode = 503;
-        response.setHeader("Cache-Control", "no-store");
-      }
-      if (!response.writableEnded) response.end("Slides service unavailable.");
-      return;
-    }
+    if (!(await this.available(response))) return;
     const target = targetUrl();
     const headers = this.managed
       ? { origin: this.target().origin, [SLIDES_USER_HEADER]: user! }

@@ -60,6 +60,7 @@ describe("slides plugin", () => {
       basePath: "/api/slides",
       defaultDeckId: "company-brief",
       fileActions: "native",
+      covers: false,
     });
   });
 

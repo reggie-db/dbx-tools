@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   SlidesClientConfigSchema,
+  slidesCoverUrl,
   slidesFrameUrl,
   slidesMcpTargetUrl,
   slidesMcpUrl,
@@ -21,6 +22,7 @@ describe("slides browser boundary", () => {
       basePath: "/api/slides",
       defaultDeckId: "company-brief",
       fileActions: "native",
+      covers: false,
     });
     expect(
       SlidesClientConfigSchema.parse({
@@ -40,6 +42,9 @@ describe("slides browser boundary", () => {
 
   it("builds thin local proxies and native service URLs", () => {
     expect(slidesMcpUrl()).toBe("/api/slides/mcp");
+    expect(slidesCoverUrl("/api/slides/", "company brief")).toBe(
+      "/api/slides/covers?deck=company%20brief",
+    );
     expect(
       slidesServiceMcpUrl("http://127.0.0.1:4321/?user=reggie.pierce", "company-brief").toString(),
     ).toBe("http://127.0.0.1:4321/mcp?user=reggie.pierce&deck=company-brief");

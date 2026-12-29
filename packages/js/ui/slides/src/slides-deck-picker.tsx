@@ -14,6 +14,8 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import type { CoverCache } from "./_cover-client.ts";
+import { DeckCover } from "./_deck-cover.tsx";
 import { formatDeckMeta } from "./_format.ts";
 import { useSlides } from "./slides-provider.tsx";
 import { SlidesSaveStatus } from "./slides-save-status.tsx";
@@ -32,11 +34,11 @@ interface DeckRow extends ItemListItem {
 
 const NEW_DECK_NAME = "Untitled presentation";
 
-const toRow = (deck: SlidesDeck): DeckRow => ({
+const toRow = (deck: SlidesDeck, coverPath: string | undefined, covers: CoverCache): DeckRow => ({
   id: deck.id,
   title: deck.title,
   description: formatDeckMeta(deck),
-  leading: <span aria-hidden="true" className="h-6 w-9 shrink-0 rounded border bg-muted" />,
+  leading: <DeckCover deck={deck} basePath={coverPath} cache={covers} />,
   deck,
 });
 
@@ -52,10 +54,15 @@ export function SlidesDeckPicker({ showSaveState = true, className }: SlidesDeck
   const [view, setView] = useState<"decks" | "trash">("decks");
   const host = slides.hostFileActions;
   const trashView = view === "trash" && host;
+  const [covers] = useState<CoverCache>(() => new Map());
+  const coverPath = slides.config.covers ? slides.config.basePath : undefined;
 
   const changeOpen = (next: boolean) => {
     setOpen(next);
-    if (!next) {
+    if (next) {
+      // Edits in the open deck and by agents change covers, counts and times.
+      void slides.refresh();
+    } else {
       setView("decks");
       slides.dismissNotice();
       slides.dismissActionError();
@@ -183,7 +190,7 @@ export function SlidesDeckPicker({ showSaveState = true, className }: SlidesDeck
               </div>
               <ItemList
                 label="Trashed presentations"
-                items={slides.trashed.map(toRow)}
+                items={slides.trashed.map((deck) => toRow(deck, coverPath, covers))}
                 pendingId={slides.busyId}
                 actions={trashActions}
                 searchable={false}
@@ -196,7 +203,7 @@ export function SlidesDeckPicker({ showSaveState = true, className }: SlidesDeck
               <ItemList
                 label="Presentations"
                 searchPlaceholder="Search presentations"
-                items={slides.decks.map(toRow)}
+                items={slides.decks.map((deck) => toRow(deck, coverPath, covers))}
                 activeId={slides.selected?.id}
                 pendingId={slides.busyId}
                 onSelect={async (row) => {

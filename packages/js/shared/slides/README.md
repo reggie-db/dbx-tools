@@ -48,6 +48,10 @@ Frame URL builders preserve query values already present on `serviceUrl`, such
 as the local viewer's `user` identity, and add the selected deck and starting
 slide.
 
+`slidesCoverUrl(basePath, deckId)` addresses the first-slide image the plugin
+serves when its client configuration has `covers: true`. It answers 204 when the
+deck has no image to show.
+
 ## Read the editor's save state
 
 The embedded editor publishes a version 1 `postMessage` bridge when it shares

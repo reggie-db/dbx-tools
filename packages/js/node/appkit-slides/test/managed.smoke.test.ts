@@ -1,6 +1,8 @@
 /** AppKit boundary tests; the native package owns process and installation tests. */
 import { once } from "node:events";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lakebase, runInCallerContext, getCallerContext } from "@databricks/appkit";
 import { createTestApp } from "@databricks/appkit/testing";
@@ -27,7 +29,7 @@ afterEach(async () => {
   prepareSchema.mockReset();
 });
 
-async function runtime(options?: StartOptions) {
+async function runtime(options?: StartOptions, answer?: (path: string, user: unknown) => unknown) {
   if (options?.options?.postgresConnectionEndpoint) {
     const response = await fetch(options.options.postgresConnectionEndpoint, {
       method: "POST",
@@ -38,6 +40,12 @@ async function runtime(options?: StartOptions) {
   }
   const listener = createServer((req, res) => {
     res.setHeader("content-type", "application/json");
+    const custom = answer?.(req.url ?? "", req.headers[SLIDES_USER_HEADER]);
+    if (custom !== undefined) {
+      res.statusCode = custom === null ? 404 : 200;
+      res.end(JSON.stringify(custom));
+      return;
+    }
     res.end(
       JSON.stringify(
         req.url?.includes("deck.list")
@@ -228,6 +236,50 @@ describe("native managed slides", () => {
     await plugin.shutdown();
     await plugin.shutdown();
     expect(native.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves covers to callers the native service accepts and revalidates each read", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "slides-cover-"));
+    cleanups.push(() => rm(directory, { recursive: true, force: true }));
+    const file = join(directory, "cover.jpg");
+    await writeFile(file, "jpeg");
+    const seen: string[] = [];
+    const native = await runtime(undefined, (path, user) => {
+      seen.push(`${String(user)} ${path.slice(SLIDES_HOST_PATH.length)}`);
+      if (user !== "alice") return null;
+      return path.includes("render.slide")
+        ? { records: [], images: [file] }
+        : { deck: { sections: [{ slideIds: ["title"] }] }, slides: { title: {} } };
+    });
+    start.mockResolvedValue(native.handle);
+    const { app, plugin } = await appWith();
+    expect(plugin.clientConfig().covers).toBe(true);
+    const url = "/api/slides/covers?deck=one";
+    const alice = { "x-forwarded-user": "alice", [SLIDES_USER_HEADER]: "forged" };
+    const first = await app.get(url, { headers: alice });
+    expect(first.status).toBe(200);
+    expect(await first.text()).toBe("jpeg");
+    expect(first.headers.get("content-type")).toBe("image/jpeg");
+    expect(first.headers.get("cache-control")).toBe("private, no-cache");
+    const again = await app.get(url, {
+      headers: { ...alice, "if-none-match": first.headers.get("etag")! },
+    });
+    expect(again.status).toBe(304);
+    const other = await app.get(url, {
+      headers: { "x-forwarded-user": "bob", "if-none-match": first.headers.get("etag")! },
+    });
+    expect(other.status).toBe(404);
+    expect((await app.get("/api/slides/covers", { headers: alice })).status).toBe(404);
+    expect(
+      (await app.get(url, { headers: { ...alice, origin: "https://attacker.invalid" } })).status,
+    ).toBe(403);
+    expect(seen).toEqual([
+      "alice /api/document?deck=one",
+      "alice /api/actions/render.slide?deck=one",
+      "alice /api/document?deck=one",
+      "alice /api/document?deck=one",
+      "bob /api/document?deck=one",
+    ]);
   });
 
   it("sanitizes failed startup and retries after native exit", async () => {

@@ -34,6 +34,11 @@ bottom sheet on mobile, and offers:
 - Move to trash, with Undo. Delete forever is available only in the Trash view
   and needs a second selection.
 
+With the managed runtime, each row shows the deck's first slide. The image loads
+when the row is on screen and is requested again only after the deck changes. A
+presentation icon shows while it loads, for decks in the trash, and when the
+image is not available.
+
 Before the picker changes decks, it asks the editor to finish saving. If the
 editor reports unsaved or failed changes, the deck stays open and the picker
 offers Retry save or Stay here. It never discards edits. Writes use the

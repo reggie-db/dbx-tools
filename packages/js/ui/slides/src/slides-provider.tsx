@@ -89,6 +89,8 @@ export interface SlidesContextValue {
   restore: (deck: SlidesDeck) => Promise<void>;
   /** Delete a trashed deck permanently. */
   remove: (deck: SlidesDeck) => Promise<void>;
+  /** Reload the deck list without touching the frame. A failure keeps the current list. */
+  refresh: () => Promise<void>;
   /** Reload the deck list and the frame. */
   reload: () => void;
   /** Frame state. */
@@ -173,15 +175,18 @@ export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProvide
   const via = useRef<string | undefined>(undefined);
   via.current = selected?.id ?? decks[0]?.id;
 
+  const listRequest = useRef(0);
   const loadDecks = useCallback(
     async (signal?: AbortSignal): Promise<SlidesDeck[]> => {
+      const request = ++listRequest.current;
       const next = await callSlidesAction(
         config.basePath,
         "deck.list",
         hostFileActions ? { includeTrashed: true } : {},
         { signal },
       );
-      if (!signal?.aborted) setAll(next);
+      // A slower, older answer must not undo a newer one.
+      if (!signal?.aborted && request === listRequest.current) setAll(next);
       return next;
     },
     [config.basePath, hostFileActions],
@@ -410,6 +415,9 @@ export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProvide
         );
         await loadDecks();
       }),
+    refresh: async () => {
+      await loadDecks().catch(() => undefined);
+    },
     reload: () => {
       setListNonce((nonce) => nonce + 1);
       setFrameNonce((nonce) => nonce + 1);
