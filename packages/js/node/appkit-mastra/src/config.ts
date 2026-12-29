@@ -497,13 +497,10 @@ export interface MastraPluginConfig extends BasePluginConfig {
   styleInstructions?: string | false;
   /**
    * Genie spaces this plugin's agents can delegate to. One Mastra
-   * tool is registered per alias (`genie` for the well-known
-   * `default` alias, `genie_<alias>` otherwise). Each tool spins
-   * up a per-question Genie sub-agent that runs Databricks
-   * "agent mode" against the space, broadcasts wire events to the
-   * UI, fetches statement rows for non-empty results, and returns
-   * a `(string | data | chart)[]` summary the host UI renders
-   * inline.
+   * toolset is registered per alias (`ask_genie` for the well-known
+   * `default` alias, `ask_genie_<alias>` otherwise). `ask_genie`
+   * streams Genie's progress events to the UI and returns the
+   * completed Genie message.
    *
    * Entries accept either a full {@link GenieSpaceConfig} object
    * or a bare `space_id` string when no extras are needed:
@@ -518,8 +515,7 @@ export interface MastraPluginConfig extends BasePluginConfig {
    * ```
    *
    * Reach the spaces from an agent's `tools(plugins)` callback via
-   * `plugins.genie?.toolkit()`; the resulting tools accept
-   * `{ content, conversationId? }` and return a hydrated summary.
+   * `plugins.genie?.toolkit()`.
    *
    * **Fallback discovery** (highest precedence first): if this
    * field is omitted, the Genie agent also picks up spaces from

@@ -1211,11 +1211,6 @@ function shouldMountSkillFolders(requestContext: RequestContext): boolean {
   return hasWorkspaceFileScope(requestContext);
 }
 
-/**
- * Wrap a {@link DatabricksFileSystem} as a Mastra filesystem. Remote root
- * access is verified lazily on the first read so retained workspace sources do
- * not perform an authorization round trip when Mastra can use a warm index.
- */
 const filesystemClients = new WeakMap<object, Promise<DatabricksSdkClient>>();
 
 function filesystemClient(client: WorkspaceClient): Promise<DatabricksSdkClient> {
@@ -1232,6 +1227,11 @@ function filesystemClient(client: WorkspaceClient): Promise<DatabricksSdkClient>
   return pending;
 }
 
+/**
+ * Wrap a {@link DatabricksFileSystem} as a Mastra filesystem. Remote root
+ * access is verified lazily on the first read so retained workspace sources do
+ * not perform an authorization round trip when Mastra can use a warm index.
+ */
 async function databricksFilesystem(
   client: CurrentWorkspaceClient,
   root: string,

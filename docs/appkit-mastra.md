@@ -151,19 +151,25 @@ When no agents are supplied, the plugin registers a built-in `default` analyst s
 the route surface still works for smoke tests. Each agent is streamed through the
 Mastra agent API mounted below the plugin path, typically `/api/mastra`.
 
-Use `agents.createTool` when you need Mastra-native fields such as
-`outputSchema`, `suspendSchema`, `requireApproval`, or MCP metadata. Use
-`agents.tool` for the smaller AppKit-compatible shape:
+Use Mastra's `createTool` when you need native fields such as `outputSchema`,
+`suspendSchema`, `requireApproval`, or MCP metadata. Use `agents.tool` for the
+smaller AppKit-compatible shape:
 
 ```ts
-const approveRefund = agents.createTool({
+import { createTool } from "@mastra/core/tools";
+
+const approveRefund = createTool({
   id: "approve_refund",
   description: "Approve a refund request.",
   inputSchema: z.object({ orderId: z.string(), amount: z.number() }),
   requireApproval: true,
-  execute: async ({ context }) => approve(context.orderId, context.amount),
+  execute: async ({ orderId, amount }) => approve(orderId, amount),
 });
 ```
+
+`requireApproval` also accepts a function that decides per call. Tools with
+either form are called directly by the agent: they are left out of Code Mode and
+the MCP endpoint, where Mastra's approval step does not run.
 
 Agents are also told to issue independent tool calls together in one turn and
 to keep dependent or conflicting calls sequential. Models that do not support
@@ -236,6 +242,8 @@ Use Mastra's native `requestContextSchema` for UI selections that should shape a
 turn, such as a store, workflow, route, or selected entity:
 
 ```ts
+import { createTool } from "@mastra/core/tools";
+
 const StoreContextSchema = z.object({
   storeId: z.string(),
   route: z.string(),
@@ -248,7 +256,7 @@ const analyst = agents.createAgent<StoreContext>({
   instructions: ({ requestContext }) =>
     `Help with store ${requestContext.get("storeId")} on ${requestContext.get("route")}.`,
   tools: {
-    inspect_store: agents.createTool({
+    inspect_store: createTool({
       id: "inspect_store",
       description: "Inspect the selected store.",
       inputSchema: z.object({}),
@@ -538,16 +546,11 @@ Use `serving.extractModelOverride()` and `serving.resolveServingConfig()` when
 building custom routes that should behave like the plugin's `/models` and stream
 routes.
 
-The Chat provider uses a provider-local fetch from
-`@dbx-tools/model-protocol`. Mastra does not patch `globalThis.fetch`. The
-shared fetch repairs provider-specific wire requirements for both
-`fetch(url, { body })` and `fetch(new Request(...))`. In particular,
-Databricks-hosted GPT 5.6 Chat Completions with function tools receives
-`reasoning_effort: "none"` even when a caller default selected another effort.
-Other Chat models receive no synthesized effort, while an explicit supported
-caller value is preserved. Responses-only models such as GPT Astra use the
-native Responses provider. Claude reasoning replay and Gemini/Claude structured
-response content continue through the same shared sanitizer.
+`model.servingApi()` selects the wire API for each model: Claude uses the native
+Anthropic provider, models that support Responses use the Responses provider,
+and the rest use Chat Completions. Each provider uses its own fetch from
+`@dbx-tools/model-protocol`, which repairs Databricks-specific request and
+response differences without patching `globalThis.fetch`.
 
 Chat routes emit provider reasoning parts to the AI SDK UI stream by default.
 Responses models request `reasoning.summary: "auto"`; Chat models retain their
@@ -584,14 +587,10 @@ same as the history and threads routes.
 
 ## Threads, history, and suggestions
 
-When storage is enabled, the plugin provides route helpers and in-process
-functions for conversation management:
-
-- `history.loadHistory()` and `history.clearHistory()` read or clear one thread.
-- `threads.listThreads()`, `threads.renameThread()`, and
-  `threads.deleteThread()` operate on the caller's scoped conversations.
-- `genie.collectSpaceSuggestions()` reads starter questions from the configured
-  Genie space.
+When storage is enabled, Mastra's native `/memory/threads` routes list, read,
+rename, and delete the caller's own conversations. A new thread is titled from
+the first user message. `genie.collectSpaceSuggestions()` reads starter
+questions from the configured Genie spaces.
 
 The plugin resolves the active thread from `x-mastra-thread-id`, `?threadId=`,
 or a per-session fallback cookie. That keeps streaming, history, and clear
@@ -1318,7 +1317,7 @@ immediately.
 
 ## Evaluate in process
 
-`eval.createMastraEvalDriver()` adapts a Mastra agent's native `generate()`
+`evaluation.createMastraEvalDriver()` adapts a Mastra agent's native `generate()`
 result to AppKit's `EvalDriver` contract without reducing a chat stream:
 
 ```ts
@@ -1643,10 +1642,9 @@ The main plugin options are:
   sandbox or resolver supplies another transport.
 - `codeMode` exposes all executable tools available to the current request,
   including enabled native workspace tools, through native Mastra Code Mode. It
-  defaults on when such tools exist, selecting isolated-vm once at startup and
-  falling back to QuickJS only when unavailable. Both transports support
-  concurrent external calls without SSH. An SSH connection is needed only when
-  an exposed SSH-backed tool is called. Pass `false` to disable it.
+  is off by default. `"auto"` selects an installed transport once at startup,
+  preferring isolated-vm over QuickJS. An SSH connection is needed only when an
+  exposed SSH-backed tool is called.
 - `workspaceSkills` enables Mastra's native on-demand skill search by default.
   Pass `false` to disable it or an object with `topK`, `minScore`, and `ttlMs`
   overrides.
@@ -1694,14 +1692,11 @@ Clients that call these routes can import the browser-safe schemas from
 
 - `plugin` - `MastraPlugin` and `mastra()` AppKit plugin factory.
 - `evaluation` - in-process AppKit `EvalDriver` over Mastra `Agent.generate()`.
-- `agents` - `createAgent`, `tool`, `createTool`, agent build helpers, fallback
-  defaults, and approval-gated tool inspection.
+- `agents` - `createAgent`, `tool`, agent build helpers, fallback defaults, and
+  approval-gated tool inspection.
 - `config` - plugin config types and RequestContext key constants.
-- `model` / `serving` / `servingSanitize` - Mastra model config, request
-  overrides, serving-endpoint config, and the on-the-wire request/response
-  cleanup that keeps provider-specific payload quirks (GPT 5.6 Chat tool
-  reasoning, Claude's replayed thinking blocks, Gemini/Claude content-parts
-  responses) from failing a turn.
+- `model` / `serving` - Mastra model config, request overrides, and
+  serving-endpoint config.
 - `genie` - Genie prompt, space normalization, Genie toolkits, and suggestions.
 - `genieChat` - direct Genie AI SDK stream, conversation history projection,
   and OBO-only thread operations.
@@ -1711,8 +1706,7 @@ Clients that call these routes can import the browser-safe schemas from
 - `defaults` - cache / retry / timeout settings for the plugin's own outbound
   calls, one constant per call site with its reasoning.
 - `style` - `TYPOGRAPHY_RULE`, the one no-emoji / no-em-dash sentence the agent
-  style block, the summarizer, and the thread titler all append, so a summary or
-  a thread title cannot drift from the prose it sits beside.
+  style block and the summarizer both append.
 - `memory` / `storageSchema` - Lakebase-backed Mastra store/vector setup.
 - `montySandbox` - Python-only Pydantic Monty fallback using Node subprocess
   workers.
