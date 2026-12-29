@@ -101,7 +101,6 @@
     "@opentelemetry/sdk-trace-node": "catalog:",
     "ai": "catalog:",
     "express": "catalog:",
-    "fuse.js": "catalog:",
     "pg": "catalog:",
     "yaml": "catalog:",
     "zod": "catalog:"

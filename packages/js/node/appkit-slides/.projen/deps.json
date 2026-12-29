@@ -1,11 +1,6 @@
 {
   "dependencies": [
     {
-      "name": "@dbx-tools/projen",
-      "version": "workspace:*",
-      "type": "build"
-    },
-    {
       "name": "@mastra/core",
       "version": "catalog:",
       "type": "build"

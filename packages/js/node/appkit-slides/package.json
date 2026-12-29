@@ -22,7 +22,6 @@
     "projen": "projen"
   },
   "devDependencies": {
-    "@dbx-tools/projen": "workspace:*",
     "@mastra/core": "catalog:",
     "@mastra/mcp": "catalog:",
     "@types/node": "catalog:",

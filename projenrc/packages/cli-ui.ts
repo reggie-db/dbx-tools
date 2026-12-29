@@ -1,7 +1,6 @@
 /** CLI, React UI, and demo workspace package declarations. */
 
 import { bunWorkflow, projectJs } from "@dbx-tools/projen";
-import { TextFile } from "projen";
 
 import { PNPM_OVERRIDES } from "../catalog.ts";
 import { SCOPE } from "../constants.ts";
@@ -9,7 +8,10 @@ import type { PackageSpec } from "../package-spec.ts";
 import { FEATURE_PACKAGES } from "@dbx-tools/cli/features";
 
 const DOM_TEST_DEPENDENCY = "happy-dom@^21.0.4";
-// npm can select a newer core whose peers conflict with passkey's exact versions.
+// Runtime for the optional peers of @dbx-tools/shared-auth/browser, pinned as one set.
+// passkey accepts any core ^1.7.6, and npm picks a newer core whose better-call peer
+// conflicts with passkey's exact pins. The utils, fetch, and better-call pins keep Bun
+// from installing a second core beside a mismatched top-level utils.
 const BROWSER_AUTH_DEPS = [
   "@better-auth/core",
   "@better-auth/passkey",

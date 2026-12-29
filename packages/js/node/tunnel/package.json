@@ -38,7 +38,6 @@
   },
   "dependencies": {
     "@better-auth/passkey": "catalog:",
-    "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-gate": "workspace:*",
     "@dbx-tools/core": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",

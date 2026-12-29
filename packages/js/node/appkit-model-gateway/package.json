@@ -24,7 +24,6 @@
   "devDependencies": {
     "@types/express": "catalog:",
     "@types/node": "catalog:",
-    "openai": "^6.16.0",
     "typescript": "^5.9.3",
     "vitest": "catalog:"
   },
@@ -32,7 +31,6 @@
     "@ai-sdk/provider-utils": "^5.0.0",
     "@databricks/appkit": "catalog:",
     "@dbx-tools/appkit": "workspace:*",
-    "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-fetch": "workspace:*",
     "@dbx-tools/cache": "workspace:*",
     "@dbx-tools/dbx-model-catalog": "catalog:",

@@ -276,11 +276,6 @@
       "type": "runtime"
     },
     {
-      "name": "fuse.js",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
       "name": "pg",
       "version": "catalog:",
       "type": "runtime"

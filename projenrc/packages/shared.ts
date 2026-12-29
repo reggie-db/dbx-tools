@@ -85,7 +85,9 @@ export const SHARED_PACKAGE_SPECS = [
     description:
       "Universal React Email presentation shared by dbx-tools server and browser surfaces",
     workspaceDeps: ["shared-core"],
-    // Keep components' pinned renderer nested so npm can satisfy PostHog's optional peer.
+    // react-email/components pins @react-email/render 2.0.6, but posthog-node (from
+    // @mastra/core) has an optional peer on ^2.1.0. This direct dependency takes the
+    // top-level slot in an npm tree and leaves the pinned copy nested.
     catalogDeps: ["@react-email/components", "@react-email/render", "react", "zod"],
     devCatalogDeps: ["@types/react"],
   },

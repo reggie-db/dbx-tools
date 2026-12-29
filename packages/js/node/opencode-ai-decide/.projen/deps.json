@@ -61,11 +61,6 @@
       "type": "runtime"
     },
     {
-      "name": "ai",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
       "name": "marked",
       "version": "catalog:",
       "type": "runtime"

@@ -11,11 +11,6 @@
       "type": "build"
     },
     {
-      "name": "openai",
-      "version": "^6.16.0",
-      "type": "build"
-    },
-    {
       "name": "typescript",
       "version": "^5.9.3",
       "type": "build"
@@ -42,11 +37,6 @@
     },
     {
       "name": "@dbx-tools/auth-fetch",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/auth",
       "version": "workspace:*",
       "type": "runtime"
     },

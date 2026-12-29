@@ -36,11 +36,6 @@
       "type": "runtime"
     },
     {
-      "name": "@databricks/sdk-experimental",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
       "name": "@dbx-tools/appkit-mastra",
       "version": "workspace:*",
       "type": "runtime"
@@ -82,11 +77,6 @@
     },
     {
       "name": "@dbx-tools/shared-generator",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
-      "name": "@dbx-tools/shared-genie",
       "version": "workspace:*",
       "type": "runtime"
     },
