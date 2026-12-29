@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@opencode'
 created_date: '2026-12-29T06:03:14Z'
-updated_date: '2026-12-29T08:04:03Z'
+updated_date: '2026-12-29T08:53:17Z'
 labels: []
 dependencies: []
 priority: high
@@ -21,7 +21,7 @@ Asked in the deployed demo on December 29, 2026: "now craete a net new deck with
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The trace of the reported run shows which skills, templates and brand assets were read, and the cause is recorded
+- [x] #1 The trace of the reported run shows which skills, templates and brand assets were read, and the cause is recorded
 - [ ] #2 The same request uses a suitable available template, or says that none is available
 - [ ] #3 The deck contains the verified brand logo and relevant imagery, checked in rendered slides
 - [ ] #4 Rendered slides are reviewed and layout problems fixed before the agent reports completion
@@ -49,4 +49,6 @@ Causes from trace 9b0a1c84 (reported Sheetz run) and the earlier turns of the sa
 dbx-tools side: saved brand images carry a fileRef that the slides plugin replaces with the caller's file on the MCP request; MCP timeout raised to 120s. dbx-slides main (91f02b43..5e83e8f3) registers asset, brand and font actions, ships blank, executive-brief, project-proposal and business-review templates, and updates the authoring skills. Not released, so the deployed demo does not have the dbx-slides changes yet.
 
 Two more causes found by running the original prompt locally with databricks-gpt-6-astra against the unreleased slides build. (6) deck_create.from and 148 other tool properties reached GPT models as empty objects: dbx-slides described referenced inputs with allOf, which Mastra's OpenAI schema layer drops. Fixed in dbx-slides a52e951d (not released). (7) Render and contact-sheet images never reached the model: Mastra keeps only the text of a structured MCP result. Fixed in dbx-tools 2b161ec54. With both fixes the run created the deck from executive-brief, added the saved Sheetz mark, and added no fictional label. Open: no photos or app imagery are used, and the cover mark is a low-resolution app icon. The deployed demo has none of the dbx-slides changes until that package is released.
+
+Local rerun of the original prompt with databricks-gpt-6-astra, Code Mode auto as in the demo, unreleased dbx-slides b145f2a0 and dbx-tools d79d086a1: 60 tool calls, finished normally. Deck created from executive-brief, 6 slides, saved Sheetz mark on the cover and in the footer, App Store food and delivery image on the cover, no fictional or unofficial label. The model received every rendered slide in light and dark. All six light slides were then reviewed by hand. Defect found: footer descenders were clipped; fixed in dbx-slides and confirmed in a new render. Remaining weaknesses: imagery only on the cover, the cover mark is slightly soft because the saved logo is a 256px icon. Criteria 2-5 stay unchecked until the released packages are verified on the deployed demo.
 <!-- SECTION:NOTES:END -->
