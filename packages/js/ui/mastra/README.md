@@ -40,12 +40,12 @@ Package contents:
   resumed-stream handling. An email-shaped input (the `send_email` tool)
   renders as a formatted To / Cc / Subject / Markdown-body preview rather than
   raw JSON.
-- Complete native tool input/results retained behind expandable details.
+- Expandable previews of tool inputs and results.
   Meaningful request/response pairs use compact accessible tabs with one JSON
   control on the tab row. Structured payloads use the shared `RecordPreview`,
   remove sole conventional envelope fields recursively, and retain encoded
-  JSON and embedded Markdown. Raw JSON preserves the original document and
-  uses the shared sticky copy control.
+  JSON and embedded Markdown. The JSON toggle and copy control use the same
+  bounded preview. Large payloads show a truncation notice.
 - Streaming response Markdown uses Streamdown. The package stylesheet enables
   Tailwind Typography for paragraph, heading, and list spacing; consuming apps
   do not need to register that plugin separately. Scope app-specific Markdown
@@ -323,9 +323,11 @@ Configure the client with these options:
   with each turn for agents without Mastra memory. The default `"memory"`
   sends only the newest message because the persisted Mastra thread is the
   authoritative history.
-- `browserPersistence` stores that browser-held transcript in local storage,
-  scoped by plugin mount, agent, signed-in resource, and thread. Pass `true`
-  for the default 100-message limit or `{ maxMessages }` to set a bound.
+- `browserPersistence` stores that transcript by plugin mount, agent, and
+  thread. On a gated host, the key also includes the signed-in email. If the
+  gate cannot confirm an identity, the chat stays in memory. Ungated hosts
+  and platform addresses where the gate is disabled use browser-wide keys.
+  Pass `true` for the default 100-message limit or `{ maxMessages }` to set a bound.
 - `enableExport` adds whole-conversation and per-message export affordances.
 - Feedback defaults to auto: thumbs, dislike, and comment controls appear when
   the server reports MLflow feedback is available and a turn produced a trace
@@ -407,7 +409,7 @@ Conversation management is on by default. Where it lives is one option:
 | `auto` (default)  | Left conversation list, collapsing to a drawer on a narrow chat            |
 | `left` / `right`  | List docked to that edge, collapsing to an overlay drawer on a narrow chat |
 | `top`             | Tab strip of open conversations, with a history menu for the rest          |
-| `disabled`        | No thread UI. Uses a single thread on the session cookie                   |
+| `disabled`        | No thread UI. Pass `threadId` to reopen a specific conversation           |
 
 The docked placements render the sidebar as an inline column with a persisted
 show/hide toggle. Below 768px of chat width the panel becomes an overlay drawer

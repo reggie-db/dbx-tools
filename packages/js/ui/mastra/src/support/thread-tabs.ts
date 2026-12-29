@@ -4,6 +4,7 @@ import {
   browserStorageFileSystem,
   browserRecordPath,
   readBrowserRecord,
+  scopedStorageKey,
   writeBrowserRecord,
   type StorageLike,
 } from "@dbx-tools/ui/react";
@@ -37,7 +38,7 @@ export function threadTabsStorageKey(
   resourceScope?: string,
 ): string {
   const prefix = `dbx-mastra-tabs:${basePath}:${agentId}`;
-  return resourceScope ? `${prefix}:${encodeURIComponent(resourceScope)}` : prefix;
+  return scopedStorageKey(prefix, resourceScope);
 }
 
 /** Read the ordered open tab ids, dropping malformed browser storage. */

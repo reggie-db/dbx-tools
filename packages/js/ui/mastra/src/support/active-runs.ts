@@ -4,6 +4,7 @@ import {
   browserStorageFileSystem,
   browserRecordPath,
   readBrowserRecord,
+  scopedStorageKey,
   writeBrowserRecord,
   type StorageLike,
 } from "@dbx-tools/ui/react";
@@ -58,7 +59,7 @@ export const activeRunStorageKey = (
   resourceScope?: string,
 ): string => {
   const prefix = `dbx-mastra-active-runs:${basePath}:${agentId}`;
-  return resourceScope ? `${prefix}:${encodeURIComponent(resourceScope)}` : prefix;
+  return scopedStorageKey(prefix, resourceScope);
 };
 
 /** Read current non-stale background runs, deleting malformed storage. */

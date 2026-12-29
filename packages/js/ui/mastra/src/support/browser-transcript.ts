@@ -5,6 +5,7 @@ import {
   browserStorageFileSystem,
   browserRecordPath,
   readBrowserRecord,
+  scopedStorageKey,
   writeBrowserRecord,
   type StorageLike,
 } from "@dbx-tools/ui/react";
@@ -61,7 +62,7 @@ export function browserTranscriptStorageKey(
   resourceScope?: string,
 ): string {
   const prefix = `dbx-mastra-transcript:${basePath}:${agentId}:${encodeURIComponent(threadId)}`;
-  return resourceScope ? `${prefix}:${encodeURIComponent(resourceScope)}` : prefix;
+  return scopedStorageKey(prefix, resourceScope);
 }
 
 /** Restore a browser transcript, removing malformed data without failing the chat. */

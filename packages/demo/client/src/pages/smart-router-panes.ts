@@ -33,26 +33,29 @@ const StoredPanesSchema = z
 export const PANES_STORAGE_KEY = "dbx-demo-model-panes";
 
 export async function readStoredPanes(
+  key: string | undefined,
   filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),
   legacyStorage: StorageLike | undefined = browserStorage("local"),
 ): Promise<PaneDescriptor[] | undefined> {
+  if (!key) return undefined;
   const record = await readBrowserRecord({
     filesystem,
-    path: browserRecordPath(PANES_STORAGE_KEY),
+    path: browserRecordPath(key),
     schema: StoredPanesSchema,
-    legacyKey: PANES_STORAGE_KEY,
+    legacyKey: key,
     legacyStorage,
   });
   return record?.panes;
 }
 
 export async function storePanes(
+  key: string,
   panes: readonly PaneDescriptor[],
   filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),
 ): Promise<void> {
   await writeBrowserRecord({
     filesystem,
-    path: browserRecordPath(PANES_STORAGE_KEY),
+    path: browserRecordPath(key),
     schema: StoredPanesSchema,
     value: { version: 1, panes: [...panes] },
   });

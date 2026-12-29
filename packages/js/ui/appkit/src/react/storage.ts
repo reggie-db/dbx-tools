@@ -105,6 +105,11 @@ export function browserStorageFileSystem(
   return filesystem;
 }
 
+/** Append a resource identifier while preserving existing keys on ungated hosts. */
+export function scopedStorageKey(key: string, resourceScope?: string): string {
+  return resourceScope ? `${key}:${encodeURIComponent(resourceScope)}` : key;
+}
+
 /** Read one item without propagating browser-storage failures. */
 export function readStoredItem(
   key: string,
@@ -160,9 +165,9 @@ function initialValue<T>(initial: T | (() => T)): T {
   return typeof initial === "function" ? (initial as () => T)() : initial;
 }
 
-/** React state that persists updates without failing when browser storage is unavailable. */
+/** Persist updates when a key and browser storage are available. Omit the key for memory only. */
 export function useStoredState<T>(
-  key: string,
+  key: string | undefined,
   initial: T | (() => T),
   options: StoredStateOptions<T> = {},
 ): readonly [T, Dispatch<SetStateAction<T>>] {
@@ -181,6 +186,7 @@ export function useStoredState<T>(
   );
   const read = useCallback(() => {
     const fallback = initialValue(initialRef.current);
+    if (key === undefined) return fallback;
     const stored = readStoredItem(key, storage);
     if (stored === undefined) return fallback;
     try {
@@ -197,7 +203,8 @@ export function useStoredState<T>(
     (next) => {
       setValue((current) => {
         const resolved = typeof next === "function" ? (next as (value: T) => T)(current) : next;
-        writeStoredItem(key, serializeRef.current?.(resolved) ?? String(resolved), storage);
+        if (key !== undefined)
+          writeStoredItem(key, serializeRef.current?.(resolved) ?? String(resolved), storage);
         return resolved;
       });
     },

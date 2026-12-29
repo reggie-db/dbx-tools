@@ -7,10 +7,11 @@ import {
   AUTH_GATE_SERVER_TIMING_NAME,
 } from "@dbx-tools/shared-auth";
 import { Window } from "happy-dom";
-import { act, createElement } from "react";
+import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { useMastraChat } from "../src/react/mastra-chat.tsx";
+import { activeRunStorageKey, storeActiveRun } from "../src/support/active-runs.ts";
 import { threadStorageKey } from "../src/support/thread-persistence.ts";
 
 const DOM_GLOBALS = [
@@ -102,7 +103,7 @@ describe("useMastraChat auth gate status probing", () => {
     document.head.append(script);
   };
 
-  const mountChat = async () => {
+  const mountChat = async (strict = false) => {
     let chat: ReturnType<typeof useMastraChat> | undefined;
     function Harness() {
       chat = useMastraChat({
@@ -115,13 +116,86 @@ describe("useMastraChat auth gate status probing", () => {
       return null;
     }
     await act(async () => {
-      root.render(createElement(Harness));
+      const harness = createElement(Harness);
+      root.render(strict ? createElement(StrictMode, {}, harness) : harness);
     });
     await act(async () => {
       await Promise.resolve();
     });
     return chat;
   };
+
+  it("resumes a stored run after Strict Mode restarts the hydration effect", async () => {
+    setPluginsConfig({
+      mastra: {
+        basePath: "/api/mastra",
+        defaultAgent: "support",
+        agents: ["support"],
+        backgroundTurns: true,
+      },
+    });
+    const threadId = "saved-thread";
+    localStorage.setItem(threadStorageKey("/api/mastra", "support"), threadId);
+    await storeActiveRun(activeRunStorageKey("/api/mastra", "support"), {
+      threadId,
+      runId: "saved-run",
+      assistantId: "assistant",
+      userMessage: { id: "user", role: "user", parts: [{ type: "text", text: "Continue" }] },
+      startedAt: Date.now(),
+    });
+    const replays: string[] = [];
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input]: Parameters<typeof originalFetch>) => {
+        const path = String(input);
+        if (path.includes("saved-run")) {
+          replays.push(path);
+          return new Response('data: {"type":"finish"}\n\ndata: [DONE]\n\n', {
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        return Response.json({ threads: [], messages: [] });
+      },
+    });
+    await mountChat(true);
+    assert.equal(replays.length, 1);
+  });
+
+  it("keeps a queued follow-up in its original sidebar row after switching threads", async () => {
+    setPluginsConfig({
+      mastra: { basePath: "/api/mastra", defaultAgent: "support", agents: ["support"] },
+    });
+    let finish!: () => void;
+    const first = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let turns = 0;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input]: Parameters<typeof originalFetch>) => {
+        if (!String(input).includes("/chat/support")) return Response.json({ threads: [] });
+        if (++turns === 1) await first;
+        return new Response('data: {"type":"finish"}\n\ndata: [DONE]\n\n', {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+    let chat!: ReturnType<typeof useMastraChat>;
+    function Harness() {
+      chat = useMastraChat({ agentId: "support", suggestions: [] });
+      return null;
+    }
+    await act(async () => root.render(createElement(Harness)));
+    const id = chat.activeThreadId;
+    await act(async () => chat.sendMessage({ text: "First question" }));
+    await act(async () => chat.sendMessage({ text: "Queued question" }));
+    await act(async () => chat.onNewThread?.());
+    await act(async () => finish());
+    assert.equal(turns, 2);
+    assert.notEqual(chat.activeThreadId, id);
+    assert.deepEqual(
+      chat.threads?.map((thread) => [thread.id, thread.title]),
+      [[id, "First question"]],
+    );
+  });
 
   it("makes no auth status request when no auth gate is configured", async () => {
     setPluginsConfig({
@@ -149,6 +223,53 @@ describe("useMastraChat auth gate status probing", () => {
       chat.activeThreadId,
     );
   });
+
+  it("keeps platform storage when a mounted plugin reports the gate disabled", async () => {
+    setPluginsConfig({
+      mastra: { basePath: "/api/mastra", defaultAgent: "support", agents: ["support"] },
+      [AUTH_GATE_PLUGIN_NAME]: { enabled: true, basePath: "/custom/auth" },
+    });
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input]: Parameters<typeof originalFetch>) =>
+        Response.json(
+          String(input) === "/custom/auth/status"
+            ? { enabled: false, authenticated: false }
+            : { threads: [] },
+        ),
+    });
+    const key = threadStorageKey("/api/mastra", "support");
+    localStorage.setItem(key, "platform");
+    const chat = await mountChat();
+    assert.equal(chat?.activeThreadId, "platform");
+  });
+
+  for (const [name, body] of [
+    ["failed check", null],
+    ["signed out", { enabled: true, authenticated: false }],
+    ["missing email", { enabled: true, authenticated: true }],
+  ] as const) {
+    it(`does not use shared storage after a gated ${name}`, async () => {
+      setPluginsConfig({
+        mastra: { basePath: "/api/mastra", defaultAgent: "support", agents: ["support"] },
+        [AUTH_GATE_PLUGIN_NAME]: { enabled: true },
+      });
+      globalThis.fetch = new Proxy(originalFetch, {
+        apply: async (_target, _receiver, [input]: Parameters<typeof originalFetch>) =>
+          String(input) === `${AUTH_BASE_PATH}/status`
+            ? Response.json(body, { status: body ? 200 : 503 })
+            : Response.json({ threads: [] }),
+      });
+      const key = threadStorageKey("/api/mastra", "support");
+      localStorage.setItem(key, "another-user");
+      const chat = await mountChat();
+      assert.ok(chat?.activeThreadId);
+      assert.notEqual(chat.activeThreadId, "another-user");
+      assert.equal(chat.threadTabsStorageKey, undefined);
+      assert.equal(chat.isLoadingHistory, false);
+      await act(async () => chat.onNewThread?.());
+      assert.equal(localStorage.getItem(key), "another-user");
+    });
+  }
 
   it("scopes browser storage to the signed-in user when AuthGatePlugin is published", async () => {
     setPluginsConfig({
@@ -178,6 +299,33 @@ describe("useMastraChat auth gate status probing", () => {
     assert.equal(
       localStorage.getItem(threadStorageKey("/api/mastra", "support", "alice@example.com")),
       chat.activeThreadId,
+    );
+    assert.equal(localStorage.getItem(threadStorageKey("/api/mastra", "support")), null);
+  });
+
+  it("reuses the demo gate session even when navigation timing has no marker", async () => {
+    const { AuthGate } = await import("@dbx-tools/ui/auth/react");
+    setPluginsConfig({
+      mastra: { basePath: "/api/mastra", defaultAgent: "support", agents: ["support"] },
+    });
+    let checks = 0;
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input]: Parameters<typeof originalFetch>) => {
+        if (String(input) === `${AUTH_BASE_PATH}/status`) {
+          checks++;
+          return Response.json({ enabled: true, authenticated: true, email: "carol@example.com" });
+        }
+        return Response.json({ threads: [] });
+      },
+    });
+    function Chat() {
+      useMastraChat({ agentId: "support", suggestions: [] });
+      return null;
+    }
+    await act(async () => root.render(createElement(AuthGate, { children: createElement(Chat) })));
+    assert.equal(checks, 1);
+    assert.ok(
+      localStorage.getItem(threadStorageKey("/api/mastra", "support", "carol@example.com")),
     );
     assert.equal(localStorage.getItem(threadStorageKey("/api/mastra", "support")), null);
   });

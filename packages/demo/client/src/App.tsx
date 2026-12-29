@@ -1,14 +1,10 @@
-import { Button, Separator, usePluginClientConfig } from "@databricks/appkit-ui/react";
-import {
-  AUTH_GATE_PLUGIN_NAME,
-  getAuthStatus,
-  logout as logoutBrowser,
-  resolveAuthGateBasePath,
-} from "@dbx-tools/shared-auth";
+import { Button, Separator } from "@databricks/appkit-ui/react";
+import { logout as logoutBrowser } from "@dbx-tools/shared-auth";
 import { defaultBrandContext, parseBrandContext, PACKAGE_VERSION } from "@dbx-tools/shared-core";
 import { BrandIcon, BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
 import {
   BrowserDebugCaptureButton,
+  useAuthGateStatus,
   useStoredState,
   useVisualViewportFrame,
 } from "@dbx-tools/ui/react";
@@ -280,29 +276,9 @@ const Nav = ({
 }) => {
   const { pathname } = useLocation();
   const { context } = useBrand();
-  const authGateBasePath = resolveAuthGateBasePath(
-    usePluginClientConfig<unknown>(AUTH_GATE_PLUGIN_NAME),
-  );
-  const [logoutEnabled, setLogoutEnabled] = useState(false);
+  const { basePath: authGateBasePath, status } = useAuthGateStatus();
+  const logoutEnabled = status?.enabled && status.authenticated;
   const [loggingOut, setLoggingOut] = useState(false);
-
-  useEffect(() => {
-    if (!authGateBasePath) {
-      setLogoutEnabled(false);
-      return;
-    }
-    let cancelled = false;
-    void getAuthStatus(authGateBasePath)
-      .then((status) => {
-        if (!cancelled) setLogoutEnabled(status.enabled && status.authenticated);
-      })
-      .catch(() => {
-        if (!cancelled) setLogoutEnabled(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [authGateBasePath]);
 
   const logout = useCallback(async () => {
     if (!logoutEnabled || loggingOut) return;
@@ -489,7 +465,8 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
   const { layout, genieOnly, genieVisualization, genieAvailable, activityPresentation } =
     useChatPreferences();
   const route = routes.find((candidate) => candidate.path === pathname) ?? routes[0]!;
-  const [guideOpen, updateGuideOpen] = useStoredState(GUIDE_STORAGE_KEY, true, {
+  const { storageKey } = useAuthGateStatus();
+  const [guideOpen, updateGuideOpen] = useStoredState(storageKey(GUIDE_STORAGE_KEY), true, {
     parse: parseGuideOpen,
     serialize: serializeGuideOpen,
   });
@@ -531,7 +508,7 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
     <MastraAssistant
       side="right"
       defaultOpen
-      resizable={{ defaultSize: 480, minSize: 360, storageKey: "demo-assistant-size" }}
+      resizable={{ defaultSize: 480, minSize: 360, storageKey: storageKey("demo-assistant-size") }}
       title={directGenie ? "Genie" : "Workflow assistant"}
       icon={<BrandIcon className="size-4" />}
       launcher={{ label: "Open chat" }}
@@ -625,10 +602,15 @@ const GuideList = ({ title, items }: { title: string; items: readonly string[] }
 const App = () => {
   const frameRef = useRef<HTMLDivElement>(null);
   useVisualViewportFrame(frameRef, { inputSelector: ".aui-composer-input" });
-  const [brandContext, setBrandContext] = useStoredState(BRAND_STORAGE_KEY, defaultBrandContext, {
-    parse: parseStoredBrand,
-    serialize: serializeStoredBrand,
-  });
+  const { storageKey } = useAuthGateStatus();
+  const [brandContext, setBrandContext] = useStoredState(
+    storageKey(BRAND_STORAGE_KEY),
+    defaultBrandContext,
+    {
+      parse: parseStoredBrand,
+      serialize: serializeStoredBrand,
+    },
+  );
   const routes: RouteDef[] = [
     ...BASE_ROUTES,
     {

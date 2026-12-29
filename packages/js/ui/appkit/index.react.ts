@@ -3,6 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as activity from "./src/react/activity.tsx";
+export * as authGateStatus from "./src/react/auth-gate-status.ts";
 export * as brandPicker from "./src/react/brand-picker.tsx";
 export * as browserRecord from "./src/react/browser-record.ts";
 export * as clipboard from "./src/react/clipboard.ts";
@@ -25,6 +26,7 @@ export * as storage from "./src/react/storage.ts";
 export * as visualViewportFrame from "./src/react/visual-viewport-frame.ts";
 export { activityPulseStyle, Activity } from "./src/react/activity.tsx";
 export type { ActivityPresentation, ActivityStatus, ActivityItem, ActivityProgress, ActivityProps } from "./src/react/activity.tsx";
+export { useAuthGateStatus } from "./src/react/auth-gate-status.ts";
 export { BrandPicker } from "./src/react/brand-picker.tsx";
 export type { BrandPreset, BrandPickerProps } from "./src/react/brand-picker.tsx";
 export { browserRecordPath, readBrowserRecord, writeBrowserRecord } from "./src/react/browser-record.ts";
@@ -58,7 +60,7 @@ export type { RecordPreviewProps } from "./src/react/record-preview.tsx";
 export { ResponsivePopover } from "./src/react/responsive-popover.tsx";
 export type { ResponsivePopoverProps } from "./src/react/responsive-popover.tsx";
 export { highlightToHtml, createShikiPlugin } from "./src/react/shiki-plugin.ts";
-export { browserStorage, browserStorageFileSystem, readStoredItem, writeStoredItem, removeStoredItem, useStoredState } from "./src/react/storage.ts";
+export { browserStorage, browserStorageFileSystem, scopedStorageKey, readStoredItem, writeStoredItem, removeStoredItem, useStoredState } from "./src/react/storage.ts";
 export type { BrowserStorageKind, StorageLike, BrowserStorageHost, StoredStateOptions } from "./src/react/storage.ts";
 export { useVisualViewportFrame } from "./src/react/visual-viewport-frame.ts";
 export type { VisualViewportFrameOptions } from "./src/react/visual-viewport-frame.ts";

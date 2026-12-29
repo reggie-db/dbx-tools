@@ -19,7 +19,7 @@ import { BrandPicker } from "@dbx-tools/ui/react";
 import "@dbx-tools/ui/styles.css";
 ```
 
-Import native UI primitives from AppKit and `BrandPicker` from `./react`.
+Import primitives directly from AppKit UI. Use `@dbx-tools/ui/react` for `BrandPicker` and shared controls.
 `./styles.css` provides Tailwind, Streamdown, code-block, brand-token bridge,
 compact menu, and unobtrusive application scrollbar styles for dbx-tools UI
 packages.
@@ -213,6 +213,15 @@ because the new value has no source evidence.
 ```tsx
 import { AuthGate, PasskeyManager } from "@dbx-tools/ui/auth/react";
 ```
+
+For optional gates, `useAuthGateStatus` from `@dbx-tools/ui/react` uses the
+session checked by `AuthGate`, the AppKit plugin config, or the standalone
+proxy's `Server-Timing` marker. Its `storageKey` scopes keys by signed-in email
+and returns `undefined` while a gated identity is unknown. Ungated hosts keep
+the original keys, including platform requests where status reports `enabled: false`.
+Without a plugin or enclosing `AuthGate`, detection requires the navigation
+response to expose the marker. A cached or service-worker response that omits
+it is indistinguishable from an ungated page.
 
 These components consume the browser-safe `@dbx-tools/shared-auth` contracts and
 the routes provided by `@dbx-tools/auth-gate`. Set `passkeyNamePrefix` on either

@@ -8,15 +8,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  usePluginClientConfig,
 } from "@databricks/appkit-ui/react";
-import {
-  AUTH_GATE_PLUGIN_NAME,
-  getAuthStatus,
-  resolveAuthGateBasePath,
-} from "@dbx-tools/shared-auth";
 import type { GenieVisualizationMode } from "@dbx-tools/shared-mastra";
-import { useStoredState, type ActivityPresentation } from "@dbx-tools/ui/react";
+import { useAuthGateStatus, useStoredState, type ActivityPresentation } from "@dbx-tools/ui/react";
 import { GenieLauncherIcon } from "@dbx-tools/ui-mastra/react";
 import {
   BarChart3Icon,
@@ -62,52 +56,33 @@ const parseGenieVisualization = (value: string): GenieVisualizationMode =>
   value === "image" ? "image" : "appkit";
 
 export const ChatPreferencesProvider = ({ children }: { children: ReactNode }) => {
+  const { storageKey, loading, ungated: genieAvailable } = useAuthGateStatus();
   const [activityPresentation, setActivityPresentation] = useStoredState<ActivityPresentation>(
-    ACTIVITY_PRESENTATION_STORAGE_KEY,
+    storageKey(ACTIVITY_PRESENTATION_STORAGE_KEY),
     "compact",
     { parse: parseActivityPresentation },
   );
-  const [layout, setLayout] = useStoredState<DemoChatLayout>(CHAT_LAYOUT_STORAGE_KEY, "page", {
-    parse: parseLayout,
-  });
-  const [genieOnly, setGenieOnly] = useStoredState(GENIE_ONLY_STORAGE_KEY, false, {
+  const [layout, setLayout] = useStoredState<DemoChatLayout>(
+    storageKey(CHAT_LAYOUT_STORAGE_KEY),
+    "page",
+    {
+      parse: parseLayout,
+    },
+  );
+  const [genieOnly, setGenieOnly] = useStoredState(storageKey(GENIE_ONLY_STORAGE_KEY), false, {
     parse: parseBoolean,
     serialize: serializeBoolean,
   });
   const [genieVisualization, setGenieVisualization] = useStoredState<GenieVisualizationMode>(
-    GENIE_VISUALIZATION_STORAGE_KEY,
+    storageKey(GENIE_VISUALIZATION_STORAGE_KEY),
     "appkit",
     {
       parse: parseGenieVisualization,
     },
   );
-  const authGateBasePath = resolveAuthGateBasePath(
-    usePluginClientConfig<unknown>(AUTH_GATE_PLUGIN_NAME),
-  );
-  const [genieAvailable, setGenieAvailable] = useState(!authGateBasePath);
-
   useEffect(() => {
-    if (!authGateBasePath) {
-      setGenieAvailable(true);
-      return;
-    }
-    let cancelled = false;
-    void getAuthStatus(authGateBasePath)
-      .then((status) => {
-        if (cancelled) return;
-        const available = !status.enabled;
-        setGenieAvailable(available);
-        if (!available) setGenieOnly(false);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setGenieAvailable(false);
-        setGenieOnly(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [authGateBasePath, setGenieOnly]);
+    if (!loading && !genieAvailable && genieOnly) setGenieOnly(false);
+  }, [loading, genieAvailable, genieOnly, setGenieOnly]);
 
   return (
     <ChatPreferencesContext.Provider

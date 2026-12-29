@@ -4,13 +4,8 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  usePluginClientConfig,
 } from "@databricks/appkit-ui/react";
-import {
-  AUTH_GATE_PLUGIN_NAME,
-  getAuthStatus,
-  resolveAuthGateBasePath,
-} from "@dbx-tools/shared-auth";
+import { useAuthGateStatus } from "@dbx-tools/ui/react";
 import {
   ChatComposer,
   ChatView,
@@ -23,16 +18,14 @@ import {
   useMastraChat,
 } from "@dbx-tools/ui-mastra/react";
 import { useMastraClient, useMastraModels } from "@dbx-tools/ui-mastra/support";
-import {
-  LoaderCircleIcon,
-  PlusIcon,
-  RouteIcon,
-  SparklesIcon,
-  Trash2Icon,
-  XIcon,
-} from "lucide-react";
+import { PlusIcon, RouteIcon, SparklesIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readStoredPanes, storePanes, type PaneDescriptor } from "./smart-router-panes.ts";
+import {
+  PANES_STORAGE_KEY,
+  readStoredPanes,
+  storePanes,
+  type PaneDescriptor,
+} from "./smart-router-panes.ts";
 
 const SMART_ROUTER_MODEL = "smart-router";
 const AI_DECIDE_MODEL = "ai-decide";
@@ -51,7 +44,6 @@ function createPane(descriptor: Omit<PaneDescriptor, "id" | "threadId">): PaneDe
 type PaneController = {
   send: (text: string) => void;
   clear: () => Promise<void>;
-  context: () => { title: string; messages: readonly ChatMessageLike[] };
 };
 
 function defaultPanes(
@@ -104,10 +96,10 @@ function defaultPanes(
 
 const SmartRouter = () => {
   const [suggestions, setSuggestions] = useState<string[]>([...FALLBACK_SUGGESTIONS]);
-  const [suggestionLoading, setSuggestionLoading] = useState(false);
   const [panes, setPanes] = useState<PaneDescriptor[]>([]);
   const [panesInitialized, setPanesInitialized] = useState(false);
-  const [genieAvailable, setGenieAvailable] = useState<boolean>();
+  const { storageKey, loading: identityLoading, ungated: genieAvailable } = useAuthGateStatus();
+  const panesKey = storageKey(PANES_STORAGE_KEY);
   const [rankedModels, setRankedModels] = useState<{
     gpt?: ChatModelOption;
     claude?: ChatModelOption;
@@ -128,7 +120,6 @@ const SmartRouter = () => {
       (suggestion) => !recent.has(suggestion.trim().toLowerCase()),
     );
     setSuggestions([...(available.length > 0 ? available : FALLBACK_SUGGESTIONS)]);
-    setSuggestionLoading(false);
   }, []);
 
   useEffect(() => {
@@ -154,38 +145,18 @@ const SmartRouter = () => {
     return () => controller.abort();
   }, [mastraClient]);
 
-  const authGateBasePath = resolveAuthGateBasePath(
-    usePluginClientConfig<unknown>(AUTH_GATE_PLUGIN_NAME),
-  );
-  useEffect(() => {
-    if (!authGateBasePath) {
-      setGenieAvailable(true);
-      return;
-    }
-    let cancelled = false;
-    void getAuthStatus(authGateBasePath)
-      .then((status) => {
-        if (!cancelled) setGenieAvailable(!status.enabled);
-      })
-      .catch(() => {
-        if (!cancelled) setGenieAvailable(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [authGateBasePath]);
   useEffect(() => {
     if (
       defaultsInitialized.current ||
       modelsLoading ||
-      genieAvailable === undefined ||
+      identityLoading ||
       rankedModels === undefined
     ) {
       return;
     }
     const modelNames = new Set(models.map(({ name }) => name));
     let cancelled = false;
-    void readStoredPanes().then((storedPanes) => {
+    void readStoredPanes(panesKey).then((storedPanes) => {
       if (cancelled) return;
       defaultsInitialized.current = true;
       const stored = storedPanes?.filter((pane) =>
@@ -199,10 +170,10 @@ const SmartRouter = () => {
     return () => {
       cancelled = true;
     };
-  }, [genieAvailable, models, modelsLoading, rankedModels]);
+  }, [genieAvailable, identityLoading, models, modelsLoading, panesKey, rankedModels]);
   useEffect(() => {
-    if (panesInitialized) void storePanes(panes);
-  }, [panes, panesInitialized]);
+    if (panesInitialized && panesKey) void storePanes(panesKey, panes);
+  }, [panes, panesInitialized, panesKey]);
 
   const registerPane = useCallback((id: string, controller?: PaneController) => {
     if (controller) controllers.current.set(id, controller);
@@ -240,7 +211,6 @@ const SmartRouter = () => {
     recentPrompts.current = [...recentPrompts.current, text].slice(-8);
     regenerateAfterResponse.current = true;
     setSuggestions([]);
-    setSuggestionLoading(false);
     for (const pane of panes) controllers.current.get(pane.id)?.send(text);
   };
   const addPane = (value: string) => {
@@ -278,7 +248,6 @@ const SmartRouter = () => {
     recentPrompts.current = [];
     regenerateAfterResponse.current = false;
     setSuggestions([...FALLBACK_SUGGESTIONS]);
-    setSuggestionLoading(false);
     void Promise.all([...controllers.current.values()].map((controller) => controller.clear()));
   };
   const refreshRestoredSuggestions = useCallback(() => {
@@ -318,18 +287,11 @@ const SmartRouter = () => {
 
       <div className="group/composer shrink-0 border-t border-border/70 bg-background">
         <div className="mx-auto min-h-0 w-full max-w-4xl px-3 pt-2 group-focus-within/composer:hidden md:px-6">
-          {suggestionLoading ? (
-            <div className="flex h-7 items-center gap-2 px-1 text-xs text-muted-foreground">
-              <LoaderCircleIcon className="size-3 animate-spin" aria-hidden />
-              <span>Finding follow-ups...</span>
-            </div>
-          ) : (
-            <SuggestionPills
-              questions={suggestions}
-              onSelect={submit}
-              className="h-7 flex-nowrap overflow-x-auto md:flex-nowrap md:overflow-x-auto [&>button]:h-7 [&>button]:min-w-0 [&>button]:max-w-64 [&>button]:justify-start [&>button]:truncate [&>button]:border-border/70 [&>button]:bg-muted/30 [&>button]:px-2.5 [&>button]:py-0 [&>button]:text-[11px] [&>button]:leading-none"
-            />
-          )}
+          <SuggestionPills
+            questions={suggestions}
+            onSelect={submit}
+            className="h-7 flex-nowrap overflow-x-auto md:flex-nowrap md:overflow-x-auto [&>button]:h-7 [&>button]:min-w-0 [&>button]:max-w-64 [&>button]:justify-start [&>button]:truncate [&>button]:border-border/70 [&>button]:bg-muted/30 [&>button]:px-2.5 [&>button]:py-0 [&>button]:text-[11px] [&>button]:leading-none"
+          />
         </div>
         <ChatComposer
           focusRequest={0}
@@ -434,8 +396,6 @@ const ModelChatPane = ({
     threadPlacement: "disabled",
     requestContext: { route: "/smart-router", surface: pane.title },
   });
-  const messagesRef = useRef(chat.messages);
-  messagesRef.current = chat.messages;
   const totalMetrics = conversationTotalMetrics(chat.messages);
   const restoredContextReported = useRef(false);
 
@@ -456,13 +416,12 @@ const ModelChatPane = ({
       clear: async () => {
         await chat.onClear?.();
       },
-      context: () => ({ title: pane.title, messages: messagesRef.current }),
     });
     return () => {
       onRegister(pane.id, undefined);
       onStatusChange(pane.id, undefined);
     };
-  }, [chat.onClear, chat.sendMessage, onRegister, onStatusChange, pane.id, pane.title]);
+  }, [chat.onClear, chat.sendMessage, onRegister, onStatusChange, pane.id]);
 
   return (
     <section className="flex min-h-0 w-[calc(100dvw-3rem)] min-w-[calc(100dvw-3rem)] shrink-0 snap-start snap-always flex-col overflow-hidden border border-border bg-background sm:w-full sm:min-w-[20rem] sm:flex-1 sm:basis-0 xl:min-w-[20rem]">
@@ -534,7 +493,9 @@ type ConversationTotalMetrics = {
   usd?: number;
 };
 
-function conversationTotalMetrics(messages: readonly ChatMessageLike[]): ConversationTotalMetrics {
+function conversationTotalMetrics(
+  messages: ReturnType<typeof useMastraChat>["messages"],
+): ConversationTotalMetrics {
   const totals = { tokens: 0, timeMs: 0, dbu: 0, usd: 0 };
   const available = { tokens: false, timeMs: false, dbu: false, usd: false };
   for (const message of messages) {
@@ -567,12 +528,5 @@ const Metric = ({ label, value }: { label: string; value: string }) => (
     </div>
   </div>
 );
-
-type ChatMessageLike = {
-  id: string;
-  role: string;
-  metadata?: unknown;
-  parts: readonly { type: string; text?: string; data?: unknown }[];
-};
 
 export default SmartRouter;

@@ -49,15 +49,20 @@ void describe("Smart Router pane persistence", () => {
       removeItem: (key: string) => values.delete(key),
     };
 
-    assert.deepEqual(await readStoredPanes(filesystem, legacyStorage), [
+    const scoped = `${PANES_STORAGE_KEY}:alice`;
+    assert.equal(await readStoredPanes(undefined, filesystem, legacyStorage), undefined);
+    assert.equal(await readStoredPanes(scoped, filesystem, legacyStorage), undefined);
+    await storePanes(scoped, [], filesystem);
+    assert.deepEqual(await readStoredPanes(scoped, filesystem, legacyStorage), []);
+    assert.deepEqual(await readStoredPanes(PANES_STORAGE_KEY, filesystem, legacyStorage), [
       { id: "pane", threadId: "thread", kind: "mastra", title: "Smart Router" },
     ]);
     assert.equal(values.has(PANES_STORAGE_KEY), false);
-    assert.deepEqual(await readStoredPanes(filesystem, legacyStorage), [
+    assert.deepEqual(await readStoredPanes(PANES_STORAGE_KEY, filesystem, legacyStorage), [
       { id: "pane", threadId: "thread", kind: "mastra", title: "Smart Router" },
     ]);
 
-    await storePanes([], filesystem);
-    assert.deepEqual(await readStoredPanes(filesystem, legacyStorage), []);
+    await storePanes(PANES_STORAGE_KEY, [], filesystem);
+    assert.deepEqual(await readStoredPanes(PANES_STORAGE_KEY, filesystem, legacyStorage), []);
   });
 });

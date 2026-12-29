@@ -1,9 +1,3 @@
-import { usePluginClientConfig } from "@databricks/appkit-ui/react";
-import {
-  AUTH_GATE_PLUGIN_NAME,
-  getAuthStatus,
-  resolveAuthGateBasePath,
-} from "@dbx-tools/shared-auth";
 import { hash, log, toError } from "@dbx-tools/shared-core";
 import {
   FOLLOW_UP_SUGGESTIONS_PART_TYPE,
@@ -14,11 +8,16 @@ import {
   type ModelUsagePartData,
 } from "@dbx-tools/shared-mastra";
 import type { AiDecideObjective, ReasoningEffort } from "@dbx-tools/shared-model";
-import { useBrand } from "@dbx-tools/ui/branding/react";
-import { readStoredItem, writeStoredItem } from "@dbx-tools/ui/react";
+import {
+  readStoredItem,
+  useAuthGateStatus,
+  useStoredState,
+  writeStoredItem,
+} from "@dbx-tools/ui/react";
 import type { RequestContext } from "@mastra/client-js";
 import type { FileUIPart, UIMessage } from "ai";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useChatExport } from "./_chat-export.ts";
 import { toChronologicalUiMessages } from "./_history-messages.ts";
 import { useChatApprovals } from "./chat-approvals.ts";
 import { useChatFeedback } from "./chat-feedback.ts";
@@ -41,7 +40,6 @@ import {
   storeBrowserTranscript,
   withBrowserMessageTimestamps,
 } from "../support/browser-transcript.ts";
-import type { EmbedResolver, ExportFormat } from "../support/export.ts";
 import { GenieChatClient, useGenieDiagnosticLink } from "../support/genie-client.ts";
 import {
   useMastraClient,
@@ -77,13 +75,11 @@ import {
   interruptedTurnMessages,
   isSessionRunning,
   lastUserMessage,
-  rawEventsTurn,
   removeSteer as removeSteerFromQueue,
   reorderSteers as reorderSteerQueue,
 } from "../support/thread-sessions.ts";
 import { threadTabsStorageKey } from "../support/thread-tabs.ts";
 
-const _loadChatExport = () => import("../support/export.ts");
 const EMPTY_REASONING_EFFORTS: readonly ReasoningEffort[] = [];
 
 /** Why the active managed thread changed. */
@@ -148,16 +144,6 @@ const deriveThreadTitle = (text: string): string => {
   return clean.length > TITLE_PREVIEW_MAX ? `${clean.slice(0, TITLE_PREVIEW_MAX - 1)}…` : clean;
 };
 
-/** Read the persisted active thread id, tolerating storage being unavailable. */
-const readStoredThreadId = (key: string): string | undefined => {
-  return readStoredItem(key);
-};
-
-/** Persist the active thread id, silently ignoring storage failures. */
-const storeStoredThreadId = (key: string, id: string): void => {
-  writeStoredItem(key, id);
-};
-
 /**
  * `localStorage` key the conversation sidebar's open/closed state is
  * persisted under, namespaced by plugin mount + agent so the user's
@@ -165,17 +151,6 @@ const storeStoredThreadId = (key: string, id: string): void => {
  */
 const sidebarStorageKey = (basePath: string, agentId: string): string =>
   `dbx-mastra-sidebar:${basePath}:${agentId}`;
-
-/** Read the persisted sidebar open flag, falling back when unset / unavailable. */
-const readStoredSidebarOpen = (key: string, fallback: boolean): boolean => {
-  const value = readStoredItem(key);
-  return value === undefined ? fallback : value === "1";
-};
-
-/** Persist the sidebar open flag, silently ignoring storage failures. */
-const storeStoredSidebarOpen = (key: string, open: boolean): void => {
-  writeStoredItem(key, open ? "1" : "0");
-};
 
 /** Options for {@link useMastraChat}. */
 export interface UseMastraChatOptions<
@@ -274,20 +249,15 @@ export interface UseMastraChatOptions<
    * client-selected thread id, persists it across reloads, lists the
    * resource's conversations, and renders a sidebar to switch between
    * them / start new ones / delete them. On by default. Set `false` for
-   * the classic single-thread chat anchored to the per-session cookie
-   * (no sidebar, no thread tracking).
+   * a single thread without a sidebar. Pass `threadId` to reopen it.
    *
    * Shorthand for {@link threadPlacement}: `false` is `"disabled"`. When both
    * are passed, `enableThreads: false` wins.
    */
   enableThreads?: boolean;
   /**
-   * Where conversation management renders: `"left"` / `"right"` dock the list
-   * to that edge, `"top"` shows the open conversations as an editor-style tab
-   * strip with a history menu, `"disabled"` turns thread management off, and
-   * the default `"auto"` picks `"right"` while the chat is wide enough for a
-   * side panel and `"top"` once it gets too narrow for one (measured on the
-   * chat's own width, so an embedded panel decides on its own space).
+   * Where the conversation list renders. Defaults to `"auto"`: a left panel
+   * that becomes a drawer in narrow chats. See {@link ThreadPlacement}.
    */
   threadPlacement?: ThreadPlacement;
   /**
@@ -389,18 +359,21 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       : options.browserPersistence === false
         ? undefined
         : options.browserPersistence;
-  const modelKey = modelStorageKey(mastraClient.basePath, agentId);
-  const [model, setModel] = useState(() => (showModelPicker ? readStoredModel(modelKey) : ""));
+  const { storageKey, loading: identityLoading } = useAuthGateStatus();
+  const modelKey = storageKey(modelStorageKey(mastraClient.basePath, agentId));
+  const [model, setModel] = useState(() =>
+    showModelPicker && modelKey ? readStoredModel(modelKey) : "",
+  );
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort | undefined>();
   const handleModelChange = useCallback(
     (nextModel: string) => {
       setModel(nextModel);
-      storeSelectedModel(modelKey, nextModel);
+      if (modelKey) storeSelectedModel(modelKey, nextModel);
     },
     [modelKey],
   );
   useEffect(() => {
-    setModel(showModelPicker && !controlledModel ? readStoredModel(modelKey) : "");
+    setModel(showModelPicker && !controlledModel && modelKey ? readStoredModel(modelKey) : "");
   }, [controlledModel, modelKey, showModelPicker]);
   // The selected model rides each turn as a per-call override (see
   // `runStream`), never stored on the shared client - so two threads can
@@ -450,44 +423,9 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     mastraClient,
     mastraClient.diagnosticOwner === "mlflow",
   );
-  const authGateBasePath = resolveAuthGateBasePath(
-    usePluginClientConfig<unknown>(AUTH_GATE_PLUGIN_NAME),
-  );
-  const [resourceScope, setResourceScope] = useState<string | null>(() =>
-    authGateBasePath ? null : "",
-  );
-  useEffect(() => {
-    if (!authGateBasePath) {
-      setResourceScope("");
-      return;
-    }
-    let cancelled = false;
-    void getAuthStatus(authGateBasePath)
-      .then((status) => {
-        if (cancelled) return;
-        setResourceScope(
-          status.enabled && status.authenticated ? (status.email?.trim().toLowerCase() ?? "") : "",
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setResourceScope("");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [authGateBasePath]);
-  const persistenceReady = resourceScope !== null;
-  const threadKey = persistenceReady
-    ? threadStorageKey(mastraClient.basePath, agentId, resourceScope || undefined)
-    : undefined;
-  const tabsKey = persistenceReady
-    ? threadTabsStorageKey(mastraClient.basePath, agentId, resourceScope || undefined)
-    : undefined;
-  const activeRunsKey = activeRunStorageKey(
-    mastraClient.basePath,
-    agentId,
-    persistenceReady ? resourceScope || undefined : "pending",
-  );
+  const threadKey = storageKey(threadStorageKey(mastraClient.basePath, agentId));
+  const tabsKey = storageKey(threadTabsStorageKey(mastraClient.basePath, agentId));
+  const activeRunsKey = storageKey(activeRunStorageKey(mastraClient.basePath, agentId));
   const requestedThreadId = options.threadId?.trim() || undefined;
   const localThreadIdsRef = useRef(new Set<string>());
   const emittedThreadIdRef = useRef<string | undefined>(undefined);
@@ -513,7 +451,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   useEffect(() => {
     if (!enableThreads || !threadKey || initializedThreadKeyRef.current === threadKey) return;
     initializedThreadKeyRef.current = threadKey;
-    const storedThreadId = readStoredThreadId(threadKey);
+    const storedThreadId = readStoredItem(threadKey);
     const threadId = requestedThreadId ?? storedThreadId ?? mintThreadId();
     setActiveThreadId(threadId);
     threadIdChangeRef.current?.(threadId, "hydrate");
@@ -542,23 +480,18 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   // conversation. Best-effort; storage may be unavailable.
   useEffect(() => {
     if (enableThreads && threadKey && hydratedThreadKey === threadKey && activeThreadId) {
-      storeStoredThreadId(threadKey, activeThreadId);
+      writeStoredItem(threadKey, activeThreadId);
     }
   }, [enableThreads, threadKey, hydratedThreadKey, activeThreadId]);
   // Conversation sidebar show/hide, persisted so the user's choice
   // sticks across reloads. The view exposes a header toggle wired to
   // `onToggleSidebar`; defaults open the first time.
-  const sidebarKey = sidebarStorageKey(mastraClient.basePath, agentId);
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
-    enableThreads ? readStoredSidebarOpen(sidebarKey, true) : true,
+  const [sidebarOpen, setSidebarOpen] = useStoredState(
+    enableThreads ? storageKey(sidebarStorageKey(mastraClient.basePath, agentId)) : undefined,
+    true,
+    { parse: (value) => value === "1", serialize: (open) => (open ? "1" : "0") },
   );
-  const toggleSidebar = useCallback(() => {
-    setSidebarOpen((prev) => {
-      const next = !prev;
-      storeStoredSidebarOpen(sidebarKey, next);
-      return next;
-    });
-  }, [sidebarKey]);
+  const toggleSidebar = useCallback(() => setSidebarOpen((prev) => !prev), [setSidebarOpen]);
   // Refresh the conversation list after a turn (a brand-new thread
   // appears, or its auto-generated title lands), a clear, or a delete.
   // Titles are generated server-side after the turn settles, so a short
@@ -658,15 +591,9 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     updateSession,
     writeMessages,
   } = useChatSessions(activeThreadId);
-  const browserTranscriptKey =
-    browserPersistence && persistenceReady
-      ? browserTranscriptStorageKey(
-          mastraClient.basePath,
-          agentId,
-          activeKey,
-          resourceScope || undefined,
-        )
-      : undefined;
+  const browserTranscriptKey = browserPersistence
+    ? storageKey(browserTranscriptStorageKey(mastraClient.basePath, agentId, activeKey))
+    : undefined;
   const [hydratedBrowserTranscriptKey, setHydratedBrowserTranscriptKey] = useState<string>();
   useEffect(() => {
     setHydratedBrowserTranscriptKey(undefined);
@@ -701,6 +628,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   useEffect(() => {
     if (
       !enableThreads ||
+      !activeRunsKey ||
       hydratedThreadKey !== threadKey ||
       !requestedThreadId ||
       activeThreadId !== requestedThreadId ||
@@ -994,7 +922,8 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
         refreshThreadsSoon();
         if (getSession(sessionThreadId).runToken === token) {
           const completedRunId = runIdRef.current;
-          if (completedRunId) await removeStoredActiveRun(activeRunsKey, completedRunId);
+          if (activeRunsKey && completedRunId)
+            await removeStoredActiveRun(activeRunsKey, completedRunId);
           // Turn finished on its own: start the oldest queued steer, if any.
           drainQueueRef.current(sessionThreadId);
         }
@@ -1019,7 +948,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             };
           });
           const staleRunId = runIdRef.current;
-          if (staleRunId) await removeStoredActiveRun(activeRunsKey, staleRunId);
+          if (activeRunsKey && staleRunId) await removeStoredActiveRun(activeRunsKey, staleRunId);
           refreshThreadsSoon();
           drainQueueRef.current(threadId);
           return;
@@ -1035,7 +964,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           runId: runIdRef.current,
         }));
         const failedRunId = runIdRef.current;
-        if (failedRunId) await removeStoredActiveRun(activeRunsKey, failedRunId);
+        if (activeRunsKey && failedRunId) await removeStoredActiveRun(activeRunsKey, failedRunId);
       }
     },
     [
@@ -1065,7 +994,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       const assistantId = hash.id();
       const runId = hash.id();
       const model = modelRef.current || undefined;
-      if (mastraClient.backgroundTurns) {
+      if (activeRunsKey && mastraClient.backgroundTurns) {
         await storeActiveRun(activeRunsKey, {
           threadId,
           runId,
@@ -1123,7 +1052,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
 
   const recoveredRunsKeyRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!persistenceReady || mastraClient.backgroundTurns) return;
+    if (!activeRunsKey || mastraClient.backgroundTurns) return;
     let cancelled = false;
     void readStoredActiveRuns(activeRunsKey).then(async (runs) => {
       if (cancelled) return;
@@ -1134,19 +1063,20 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     return () => {
       cancelled = true;
     };
-  }, [activeRunsKey, mastraClient.backgroundTurns, persistenceReady, requestedThreadId]);
+  }, [activeRunsKey, mastraClient.backgroundTurns, requestedThreadId]);
   useEffect(() => {
     if (
-      !persistenceReady ||
+      !activeRunsKey ||
       !mastraClient.backgroundTurns ||
       recoveredRunsKeyRef.current === activeRunsKey
     ) {
       return;
     }
-    recoveredRunsKeyRef.current = activeRunsKey;
     let cancelled = false;
     void readStoredActiveRuns(activeRunsKey).then((runs) => {
       if (cancelled) return;
+      // Strict Mode can restart the effect before the storage read finishes.
+      recoveredRunsKeyRef.current = activeRunsKey;
       for (const run of activeRunsForThread(runs, requestedThreadId)) {
         const session = getSession(run.threadId);
         if (isSessionRunning(session) || session.runId === run.runId) continue;
@@ -1192,7 +1122,6 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     driveStream,
     getSession,
     mastraClient,
-    persistenceReady,
     requestedThreadId,
     updateSession,
     writeMessages,
@@ -1237,7 +1166,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
             threadId: streamThreadId,
           })
           .then(async (aborted) => {
-            if (aborted && current.runId) {
+            if (activeRunsKey && aborted && current.runId) {
               await removeStoredActiveRun(activeRunsKey, current.runId);
             }
           })
@@ -1318,7 +1247,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           ? mastraClient
               .abortAgentRun({ agentId, runId, threadId: streamThreadId })
               .then(async (aborted) => {
-                if (aborted) await removeStoredActiveRun(activeRunsKey, runId);
+                if (activeRunsKey && aborted) await removeStoredActiveRun(activeRunsKey, runId);
               })
               .catch((error: unknown) => {
                 logger.warn("failed to abort interrupted background run", {
@@ -1357,18 +1286,15 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       const expectsTitle =
         enableThreads &&
         !threads.some((thread) => thread.id === threadId && Boolean(thread.title?.trim()));
-      let provisionalTitle: string | undefined;
-      if (activeThreadId) {
-        noteThreadActivity(activeThreadId);
-        if (expectsTitle) {
-          provisionalTitle = deriveThreadTitle(
-            text || files.map((file) => file.filename || "Image").join(", "),
+      noteThreadActivity(threadId);
+      if (expectsTitle) {
+        const provisionalTitle = deriveThreadTitle(
+          text || files.map((file) => file.filename || "Image").join(", "),
+        );
+        if (provisionalTitle) {
+          setProvisionalTitles((prev) =>
+            prev[threadId] ? prev : { ...prev, [threadId]: provisionalTitle },
           );
-          if (provisionalTitle) {
-            setProvisionalTitles((prev) =>
-              prev[activeThreadId] ? prev : { ...prev, [activeThreadId]: provisionalTitle! },
-            );
-          }
         }
       }
       const message = makeUserMessage(text, files);
@@ -1376,7 +1302,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
       writeMessages(threadId, next);
       return { message, next };
     },
-    [activeThreadId, enableThreads, getSession, noteThreadActivity, threads, writeMessages],
+    [enableThreads, getSession, noteThreadActivity, threads, writeMessages],
   );
 
   // Send a message on the active thread. The default queues submissions made
@@ -1687,143 +1613,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     writeMessages,
   ]);
 
-  // Chat export (opt-in). Resolves `[chart:<id>]` / `[data:<id>]` embeds
-  // straight off the client so the export inlines the same charts /
-  // tables the UI renders. Handlers are defined unconditionally (rules of
-  // hooks) and only surfaced to ChatView when `enableExport` is on.
-  const exportResolver = useMemo<EmbedResolver>(
-    () => ({
-      chart: (id) => mastraClient.chart(id),
-      statement: (id) => mastraClient.statement(id),
-      visualization: (id) => mastraClient.visualization(id),
-    }),
-    [mastraClient],
-  );
-  // Speaker label for the human turns in an export. The resource id is
-  // the signed-in user's identity (every thread the client lists is its
-  // own), so any owned thread supplies it; fall back to a bare "User"
-  // before the first thread lands.
-  const exportUserLabel = useMemo(() => {
-    const resourceId = threads.find((t) => t.resourceId)?.resourceId;
-    return resourceId ? `User (${resourceId})` : "User";
-  }, [threads]);
-  // Brand styling for the exported document, resolved from the active
-  // BrandProvider (or the built-in dbx-tools default when the host wired
-  // none). The logo asset id is resolved to a portable data URL so the
-  // export is self-contained; colors/font come straight from the context.
-  const { context: brandContext, resolveAsset: resolveBrandAsset } = useBrand();
-  const exportBrand = useMemo(
-    () => ({
-      logoDataUrl: resolveBrandAsset(brandContext.assets.logo.light),
-      primary: brandContext.colors.primary,
-      accent: brandContext.colors.accent,
-      foreground: brandContext.colors.foreground,
-      fontSans: brandContext.typography.sans,
-    }),
-    [brandContext, resolveBrandAsset],
-  );
-  const exportConversation = useCallback(
-    async (format: ExportFormat) => {
-      const title =
-        (activeThreadId && threads.find((t) => t.id === activeThreadId)?.title) || "Conversation";
-      try {
-        const { exportChat } = await _loadChatExport();
-        await exportChat({
-          messages: getSession(activeKey).messages,
-          format,
-          resolver: exportResolver,
-          title,
-          userLabel: exportUserLabel,
-          brand: exportBrand,
-        });
-      } catch (error) {
-        logger.error("conversation export error", {
-          format,
-          error: toError(error),
-        });
-      }
-    },
-    [exportResolver, activeThreadId, activeKey, getSession, threads, exportUserLabel, exportBrand],
-  );
-  const exportMessage = useCallback(
-    async (message: UIMessage, format: ExportFormat) => {
-      try {
-        const { exportChat } = await _loadChatExport();
-        await exportChat({
-          messages: [message],
-          format,
-          resolver: exportResolver,
-          title: "Message",
-          filename: "message",
-          userLabel: exportUserLabel,
-          brand: exportBrand,
-        });
-      } catch (error) {
-        logger.error("message export error", {
-          format,
-          error: toError(error),
-        });
-      }
-    },
-    [exportResolver, exportUserLabel, exportBrand],
-  );
-  const [rawExportFailure, setRawExportFailure] = useState<{ threadId: string; message: string }>();
-  const [rawExportingThreadId, setRawExportingThreadId] = useState<string>();
-  const canExportRawEvents = useCallback(
-    (message: UIMessage) => {
-      if (!mastraClient.backgroundTurns) return false;
-      const session = getSession(activeKey);
-      const turn = rawEventsTurn(session, message);
-      return Boolean(turn && !(isSessionRunning(session) && turn.runId === session.runId));
-    },
-    [activeKey, getSession, mastraClient.backgroundTurns],
-  );
-  const checkRawEventsAvailable = useCallback(
-    async (message: UIMessage | undefined, signal: AbortSignal) => {
-      if (!mastraClient.backgroundTurns) return false;
-      const turn = rawEventsTurn(getSession(activeKey), message);
-      if (!turn) return false;
-      return mastraClient.agentReplayAvailable({
-        agentId,
-        runId: turn.runId,
-        threadId: activeKey === DEFAULT_THREAD_SESSION_KEY ? undefined : activeKey,
-        signal,
-      });
-    },
-    [activeKey, agentId, getSession, mastraClient],
-  );
-  const exportRawEvents = useCallback(
-    async (message?: UIMessage) => {
-      if (!mastraClient.backgroundTurns) return;
-      const turn = rawEventsTurn(getSession(activeKey), message);
-      if (!turn) return;
-      setRawExportFailure(undefined);
-      setRawExportingThreadId(activeKey);
-      try {
-        const { exportRawTurnEvents, readRawTurnEvents } = await _loadChatExport();
-        const replay = await mastraClient.observeAgentStream({
-          agentId,
-          runId: turn.runId,
-          threadId: activeKey === DEFAULT_THREAD_SESSION_KEY ? undefined : activeKey,
-          snapshot: true,
-        });
-        const events = await readRawTurnEvents(replay.stream);
-        exportRawTurnEvents(
-          turn.messageId,
-          turn.userInput,
-          events,
-          getSession(activeKey).runs[turn.runId]?.requestedModel,
-        );
-      } catch (error) {
-        const failure = toError(error);
-        logger.error("raw turn export error", { error: failure });
-        setRawExportFailure({ threadId: activeKey, message: failure.message });
-      } finally {
-        setRawExportingThreadId(undefined);
-      }
-    },
-    [activeKey, agentId, getSession, mastraClient],
-  );
+  const exportActions = useChatExport(mastraClient, agentId, threads, activeKey, getSession);
 
   // Merge optimistic rows over the server list, newest first, dropping any
   // optimistic entry the server already returns so a thread is never listed
@@ -1951,16 +1741,13 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     isLoadingMore,
     hasMore: activeSession.hasMoreHistory,
     isLoadingHistory:
-      !persistenceReady ||
+      identityLoading ||
       isLoadingHistory ||
       Boolean(browserTranscriptKey && hydratedBrowserTranscriptKey !== browserTranscriptKey),
     browserPersistenceHydrated:
       !browserPersistence ||
-      Boolean(
-        persistenceReady &&
-        browserTranscriptKey &&
-        hydratedBrowserTranscriptKey === browserTranscriptKey,
-      ),
+      (!identityLoading &&
+        (!browserTranscriptKey || hydratedBrowserTranscriptKey === browserTranscriptKey)),
     ...(mastraClient.attachments ? {} : { allowAttachments: false }),
     ...(enableClear ? { onClear: handleClear } : {}),
     threadPlacement,
@@ -1989,28 +1776,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           onToggleSidebar: toggleSidebar,
         }
       : {}),
-    // Export is opt-in: only expose the handlers (which light up the
-    // header + per-message export menus in ChatView) when enabled.
-    ...(enableExport
-      ? {
-          onExportConversation: exportConversation,
-          onExportMessage: exportMessage,
-          ...(mastraClient.backgroundTurns
-            ? {
-                onExportRawEvents: exportRawEvents,
-                canExportRawEvents,
-                checkRawEventsAvailable,
-                ...(rawEventsTurn(activeSession)
-                  ? { onExportFailedTurnRawEvents: () => exportRawEvents() }
-                  : {}),
-                ...(rawExportFailure?.threadId === activeKey
-                  ? { rawEventsExportError: rawExportFailure.message }
-                  : {}),
-                rawEventsExporting: rawExportingThreadId === activeKey,
-              }
-            : {}),
-        }
-      : {}),
+    ...(enableExport ? exportActions : {}),
     feedbackByMessage: activeSession.feedbackByMessage,
     diagnosticDestination: {
       owner: mastraClient.diagnosticOwner,
@@ -2057,8 +1823,7 @@ export interface MastraChatProps<
  * of the resource's threads with select / new / delete, persisted
  * across reloads) - all with no host wiring. The model picker is opt-in
  * via `showModelPicker`; thread management is on by default, laid out per
- * `threadPlacement` (`auto` docks it right and falls back to a tab strip on a
- * narrow chat) and turned off with `threadPlacement: "disabled"`.
+ * {@link ThreadPlacement} and turned off with `threadPlacement: "disabled"`.
  */
 export const MastraChat = <TValues extends Record<string, unknown> = Record<string, unknown>>({
   className,

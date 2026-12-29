@@ -1,5 +1,5 @@
 import { Button, Input, Label } from "@databricks/appkit-ui/react";
-import { getAuthStatus } from "@dbx-tools/shared-auth";
+import { getAuthStatus, type AuthStatus } from "@dbx-tools/shared-auth";
 import {
   type PasskeyOperation,
   passkeyDisplayName,
@@ -22,6 +22,7 @@ import {
 } from "react";
 
 import { BrandIcon, useBrand } from "../../branding/react/brand.tsx";
+import { AuthGateContext } from "../../react/_auth-gate-context.ts";
 
 type Phase = "loading" | "email" | "code" | "authed" | "open";
 
@@ -47,10 +48,9 @@ export function AuthGate({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [passkeysEnabled, setPasskeysEnabled] = useState(false);
-  const [configuredPasskeyNamePrefix, setConfiguredPasskeyNamePrefix] = useState<
-    string | undefined
-  >();
+  const [session, setSession] = useState<AuthStatus>();
+  const passkeysEnabled = session?.passkeysEnabled === true && passkeysAvailable();
+  const configuredPasskeyNamePrefix = session?.passkeyNamePrefix;
   const [createPasskey, setCreatePasskey] = useState(true);
   const id = useId();
   const passkeyOperation = useRef<PasskeyOperation | undefined>(undefined);
@@ -68,8 +68,7 @@ export function AuthGate({
     void getAuthStatus()
       .then((status) => {
         if (cancelled) return;
-        setPasskeysEnabled(status.passkeysEnabled === true && passkeysAvailable());
-        setConfiguredPasskeyNamePrefix(status.passkeyNamePrefix);
+        setSession(status);
         setPhase(status.enabled ? (status.authenticated ? "authed" : "email") : "open");
       })
       .catch(() => {
@@ -215,7 +214,11 @@ export function AuthGate({
     }
   }, [cancelPasskey]);
 
-  if (phase === "authed" || phase === "open") return <>{children}</>;
+  if (phase === "authed" || phase === "open") {
+    // A sign-in after the initial check needs a fresh identity lookup.
+    const checked = phase === "open" || session?.authenticated ? session : null;
+    return <AuthGateContext.Provider value={checked}>{children}</AuthGateContext.Provider>;
+  }
   if (phase === "loading") return null;
 
   return (
