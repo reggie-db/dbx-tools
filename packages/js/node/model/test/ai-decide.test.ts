@@ -1,3 +1,4 @@
+import { spyOn } from "bun:test";
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import type { WorkspaceFetchClient } from "@dbx-tools/auth-fetch";
@@ -10,6 +11,7 @@ import {
   AiDecideError,
   aiDecideInputBytes,
   createDatabricksDecisionModel,
+  invokeAiDecide,
   selectWithAiDecide,
   type AiDecideCandidate,
   type AiDecideRequest,
@@ -1633,6 +1635,97 @@ describe("selectWithAiDecide", () => {
       ),
       (error: unknown) => error === reason,
     );
+  });
+
+  it("reports a missing ai-functions scope once, without echoing the upstream body", async () => {
+    const workspace: WorkspaceFetchClient = {
+      getHost: () => "https://workspace.invalid",
+      authenticate: (headers) => headers.set("authorization", "Bearer secret-token"),
+    };
+    const fetched = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json(
+        {
+          error_code: 403,
+          message:
+            "Provided access token secret-token does not have required scopes: ai-functions " +
+            "[ReqId: 9e458332-2165-4dc0-aa45-37570fe3367c]",
+        },
+        { status: 403 },
+      ),
+    );
+    try {
+      await assert.rejects(
+        selectWithAiDecide({
+          client: workspace,
+          context: { messages: [{ role: "user", content: "Test" }] },
+          candidates: [candidate("eligible", "advanced")],
+        }),
+        (error: unknown) => {
+          assert.ok(error instanceof AiDecideError);
+          assert.equal(error.status, 403);
+          assert.equal(error.upstream, true);
+          assert.equal(
+            error.message,
+            "Databricks AI Decide failed with HTTP 403: the access token is missing the " +
+              "required ai-functions scope. Add ai-functions to the scopes of the configured " +
+              "Databricks credential, sign in again and retry. " +
+              "[ReqId: 9e458332-2165-4dc0-aa45-37570fe3367c]",
+          );
+          return true;
+        },
+      );
+      assert.equal(fetched.mock.calls.length, 1);
+    } finally {
+      fetched.mockRestore();
+    }
+  });
+
+  it("keeps the upstream detail for other failures and reads a header request id", async () => {
+    const workspace: WorkspaceFetchClient = {
+      getHost: () => "https://workspace.invalid",
+      authenticate: () => {},
+    };
+    const request = {
+      state: [{ type: "text" as const, text: "Test" }],
+      questions: {},
+      options: { version: "2.0" as const },
+    };
+    const fetched = spyOn(globalThis, "fetch");
+    const invoke = async (status: number, body: string, headers?: Record<string, string>) => {
+      fetched.mockResolvedValueOnce(new Response(body, { status, headers }));
+      try {
+        await invokeAiDecide(workspace, request, new AbortController().signal, 1_000);
+      } catch (error) {
+        assert.ok(error instanceof AiDecideError);
+        assert.equal(error.status, status);
+        return error.message;
+      }
+      return assert.fail("Expected the request to fail");
+    };
+    try {
+      assert.equal(
+        await invoke(403, "User is not permitted."),
+        "Databricks AI Decide failed with HTTP 403: User is not permitted.",
+      );
+      assert.equal(
+        await invoke(403, "Token does not have required scopes: sql"),
+        "Databricks AI Decide failed with HTTP 403: Token does not have required scopes: sql",
+      );
+      assert.match(
+        await invoke(403, "Token does not have required scopes: sql, ai-functions", {
+          "x-request-id": "request-7",
+        }),
+        /missing the required ai-functions scope.*\[ReqId: request-7\]$/,
+      );
+      const redacted = await invoke(403, "Missing scope: ai-functions [ReqId: secret.value]", {
+        "x-request-id": "Bearer secret-token",
+        "x-databricks-request-id": "request-8",
+      });
+      assert.doesNotMatch(redacted, /secret/);
+      assert.match(redacted, /\[ReqId: request-8\]$/);
+    } finally {
+      fetched.mockRestore();
+    }
   });
 });
 

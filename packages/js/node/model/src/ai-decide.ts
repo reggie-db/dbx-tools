@@ -38,6 +38,9 @@ import { modelFamily } from "./policy.ts";
 /** Databricks REST path for the AI Functions decision endpoint. */
 export const AI_DECIDE_PATH = "/api/2.0/ai-functions/ai-decide";
 
+const MISSING_AI_DECIDE_SCOPE =
+  /\b(?:required|missing) scopes?\b[:\s"'\[]+(?:[\w.-]+[\s,"']+)*ai-functions(?![\w-])/i;
+
 /** Documented combined UTF-8 limit for AI Decide state and questions. */
 export const AI_DECIDE_INPUT_BUDGET_BYTES = 32 * 1024;
 
@@ -822,14 +825,28 @@ export async function invokeAiDecide(
     signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
   });
   if (!response.ok) {
-    const detail = (await response.text().catch(() => "")).trim().slice(0, 500);
-    throw new AiDecideError(
-      response.status,
-      `Databricks AI Decide failed with HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
-      true,
-    );
+    throw new AiDecideError(response.status, await aiDecideFailureMessage(response), true);
   }
   return response.json() as Promise<unknown>;
+}
+
+async function aiDecideFailureMessage(response: Response): Promise<string> {
+  const detail = (await response.text().catch(() => "")).trim();
+  const failure = `Databricks AI Decide failed with HTTP ${response.status}`;
+  if (response.status !== 403 || !MISSING_AI_DECIDE_SCOPE.test(detail)) {
+    return detail ? `${failure}: ${detail.slice(0, 500)}` : failure;
+  }
+  // Replace the upstream text so that nothing it echoes about the credential is repeated.
+  const requestId = [
+    /\[ReqId:\s*([\w-]{1,128})\]/i.exec(detail)?.[1],
+    response.headers.get("x-request-id"),
+    response.headers.get("x-databricks-request-id"),
+  ].find((id) => id && /^[\w-]{1,128}$/.test(id));
+  return (
+    `${failure}: the access token is missing the required ai-functions scope. ` +
+    "Add ai-functions to the scopes of the configured Databricks credential, sign in again " +
+    `and retry.${requestId ? ` [ReqId: ${requestId}]` : ""}`
+  );
 }
 
 function numericRecord(value: unknown): Record<string, number> {
