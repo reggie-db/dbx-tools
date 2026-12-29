@@ -264,11 +264,6 @@ for (const mode of ["changed"]) {
     );
     assert.equal(commit.status, 0, commit.stderr);
     writeFileSync(join(root, "docs/scripts/helper.mjs"), "export const changed = true;\n");
-    const stage = spawnSync("git", ["add", "docs/scripts/helper.mjs"], {
-      cwd: root,
-      encoding: "utf8",
-    });
-    assert.equal(stage.status, 0, stage.stderr);
     const result = spawnSync(
       process.execPath,
       [fileURLToPath(new URL("../tasks/test-workspace.ts", import.meta.url)), mode, "--root", root],

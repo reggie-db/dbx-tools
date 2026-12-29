@@ -161,7 +161,14 @@ function changedFiles(root: string, base?: string): string[] {
     stderr: "ignore",
     check: true,
   }).stdoutLines;
-  return [...sequence(committed, working).filter(Boolean).distinct()].sort();
+  const untracked = spawnSync("git", ["ls-files", "--others", "--exclude-standard"], {
+    cwd: root,
+    stdin: "ignore",
+    stdout: "capture",
+    stderr: "ignore",
+    check: true,
+  }).stdoutLines;
+  return [...sequence(committed, working, untracked).filter(Boolean).distinct()].sort();
 }
 
 /** Select tests for dependency-aware local modes whose inputs cannot be generated. */
