@@ -296,7 +296,7 @@ describe("package discovery cache", () => {
     assert.equal(readFileSync(cachePath, "utf8"), before);
   });
 
-  it("coalesces concurrent process refreshes with check-lock-check", async () => {
+  it("coalesces concurrent refreshes from processes in different working directories", async () => {
     const root = temp("dev-package-lock-root-");
     const cacheDirectory = temp("dev-package-lock-cache-");
     const bin = temp("dev-package-lock-bin-");
@@ -310,6 +310,8 @@ describe("package discovery cache", () => {
       [
         "#!/bin/sh",
         'printf x >> "$DBX_TOOLS_TEST_RG_COUNT"',
+        // Hold the scan open long enough for the other process to reach the lock.
+        "sleep 1",
         `exec ${JSON.stringify(realRg)} "$@"`,
         "",
       ].join("\n"),
@@ -332,9 +334,9 @@ describe("package discovery cache", () => {
       PATH: `${bin}:${process.env.PATH ?? ""}`,
       DBX_TOOLS_TEST_RG_COUNT: count,
     };
-    const children = [0, 1].map(() =>
+    const children = [root, temp("dev-package-lock-cwd-")].map((cwd) =>
       Bun.spawn([process.execPath, runner, options], {
-        cwd: root,
+        cwd,
         env,
         stdout: "pipe",
         stderr: "pipe",

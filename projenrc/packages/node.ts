@@ -18,7 +18,7 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
       "Cached local package discovery, Bun development linking, and development command supervision",
     workspaceDeps: ["cli-args", "core", "path", "shared-core"],
     catalogDeps: ["commander", "zod"],
-    deps: ["loqkit@1.0.0"],
+    deps: ["loqkit@1.1.0"],
     devCatalogDeps: ["vite", "vitest"],
     devDeps: [`@types/bun@${bunWorkflow.BUN_VERSION}`],
     optionalPeers: [VITE_PEER],
