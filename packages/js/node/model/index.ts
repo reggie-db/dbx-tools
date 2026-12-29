@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/model";
-export const PACKAGE_VERSION = "0.11.105";
+export const PACKAGE_VERSION = "0.11.106";
 export * as aIDecideActivity from "./src/ai-decide-activity.ts";
 export * as aIDecide from "./src/ai-decide.ts";
 export * as bindings from "./src/bindings.ts";

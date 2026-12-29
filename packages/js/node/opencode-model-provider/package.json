@@ -58,7 +58,7 @@
       "./package.json": "./package.json"
     }
   },
-  "version": "0.11.105",
+  "version": "0.11.106",
   "types": "src/plugin.ts",
   "dbxToolsConfig": {
     "tags": [
