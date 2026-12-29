@@ -64,4 +64,3 @@ export { humanizeToolName, genieActivityItems, formatRawToolPayload, structuredT
 export type { ToolInputPresentation, WebSearchProgressGroup } from "./src/react/tool-pill.tsx";
 export { isActiveChatStatus, isRespondingChatStatus } from "./src/react/types.ts";
 export type { ChatStatus, ChatMetric, ChatMetrics, ToolEvent, ToolProgress, ChatModelOption, ChatInputMessage, QueuedSteer, FeedbackValue, FeedbackSubmission, MessageFeedback, ThreadSummary, ThreadPlacement, ChatViewProps, ApprovalDecision, PendingApproval } from "./src/react/types.ts";
-export { useChatThreadQuery } from "./src/react/use-chat-thread-query.ts";

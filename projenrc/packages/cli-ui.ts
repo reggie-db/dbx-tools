@@ -9,6 +9,16 @@ import type { PackageSpec } from "../package-spec.ts";
 import { FEATURE_PACKAGES } from "@dbx-tools/cli/features";
 
 const DOM_TEST_DEPENDENCY = "happy-dom@^21.0.4";
+// npm can select a newer core whose peers conflict with passkey's exact versions.
+const BROWSER_AUTH_DEPS = [
+  "@better-auth/core",
+  "@better-auth/passkey",
+  "@better-auth/utils",
+  "@better-fetch/fetch",
+  "@simplewebauthn/browser",
+  "better-auth",
+  "better-call",
+] as const;
 const CLI_BINS: Readonly<Record<string, string>> = {
   [SCOPE]: "./bin/dbx-tools.ts",
   dbx: "./bin/dbx-tools.ts",
@@ -86,15 +96,13 @@ export const CLI_UI_PACKAGE_SPECS = [
       "shared-search",
     ],
     catalogDeps: [
-      "@better-auth/passkey",
-      "@simplewebauthn/browser",
+      ...BROWSER_AUTH_DEPS,
       "@databricks/appkit-ui",
       "@tanstack/react-table",
       "lucide-react",
       "shiki",
       "tailwindcss",
       "streamdown",
-      "better-auth",
       "zod",
     ],
     exports: {
@@ -120,7 +128,6 @@ export const CLI_UI_PACKAGE_SPECS = [
       "ui",
     ],
     catalogDeps: [
-      "@better-auth/passkey",
       "@databricks/appkit-ui",
       "@mastra/client-js",
       "@mastra/core",
@@ -128,8 +135,6 @@ export const CLI_UI_PACKAGE_SPECS = [
       "@tailwindcss/typography",
       "@tanstack/react-table",
       "ai",
-      "@simplewebauthn/browser",
-      "better-auth",
       "echarts",
       "echarts-for-react",
       "lucide-react",
@@ -138,6 +143,7 @@ export const CLI_UI_PACKAGE_SPECS = [
       "streamdown",
       "zod",
     ],
+    devWorkspaceDeps: ["projen"],
     devCatalogDeps: ["@tailwindcss/node"],
     optionalCatalogPeers: ["react-router-dom"],
   },
@@ -181,16 +187,10 @@ export const CLI_UI_PACKAGE_SPECS = [
       "tunnel",
     ],
     catalogDeps: [
-      "@better-auth/core",
-      "@better-auth/passkey",
-      "@better-auth/utils",
-      "@better-fetch/fetch",
+      ...BROWSER_AUTH_DEPS,
       "@mastra/core",
       "@mlflow/core",
-      "@simplewebauthn/browser",
       "@sparticuz/chromium",
-      "better-auth",
-      "better-call",
       "lucide-react",
       "react-router-dom",
       "sharp",

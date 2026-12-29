@@ -1,6 +1,11 @@
 {
   "dependencies": [
     {
+      "name": "@dbx-tools/projen",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@tailwindcss/node",
       "version": "catalog:",
       "type": "build"
@@ -54,11 +59,6 @@
       "name": "react",
       "version": "catalog:",
       "type": "peer"
-    },
-    {
-      "name": "@better-auth/passkey",
-      "version": "catalog:",
-      "type": "runtime"
     },
     {
       "name": "@databricks/appkit-ui",
@@ -121,11 +121,6 @@
       "type": "runtime"
     },
     {
-      "name": "@simplewebauthn/browser",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
       "name": "@tailwindcss/typography",
       "version": "catalog:",
       "type": "runtime"
@@ -137,11 +132,6 @@
     },
     {
       "name": "ai",
-      "version": "catalog:",
-      "type": "runtime"
-    },
-    {
-      "name": "better-auth",
       "version": "catalog:",
       "type": "runtime"
     },

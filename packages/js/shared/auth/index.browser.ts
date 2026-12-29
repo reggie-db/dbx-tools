@@ -3,5 +3,5 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as client from "./src/browser/client.ts";
-export { beginPasskeySignIn, passkeyDisplayName, passkeysAvailable, beginPasskeyEnrollment, cancelPasskeyOperation, getAuthStatus, logout, requestEmailOtp, verifyEmailOtp, signInPasskey, addPasskey, listPasskeys, renamePasskey, removePasskey } from "./src/browser/client.ts";
+export { beginPasskeySignIn, passkeyDisplayName, passkeysAvailable, beginPasskeyEnrollment, cancelPasskeyOperation, requestEmailOtp, verifyEmailOtp, signInPasskey, addPasskey, listPasskeys, renamePasskey, removePasskey } from "./src/browser/client.ts";
 export type { PasskeyOperation } from "./src/browser/client.ts";

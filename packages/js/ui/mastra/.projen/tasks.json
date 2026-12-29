@@ -121,7 +121,8 @@
             "--no-orphans",
             "--isolate",
             "--timeout=0",
-            "./test/mastra-client.smoke.test.ts"
+            "./test/mastra-client.smoke.test.ts",
+            "./test/npm-consumer.smoke.test.ts"
           ]
         }
       ]

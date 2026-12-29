@@ -13,23 +13,8 @@ import { WebAuthnAbortService } from "@simplewebauthn/browser";
 import { createAuthClient } from "better-auth/client";
 import { emailOTPClient } from "better-auth/client/plugins";
 
-import {
-  AUTH_BASE_PATH,
-  type AuthStatus,
-  authLogoutResultSchema,
-  authStatusSchema,
-  passkeyDisplayName as formatPasskeyDisplayName,
-} from "../auth.ts";
-
-interface BrowserLocation {
-  readonly hostname: string;
-  readonly origin: string;
-  assign(url: string): void;
-}
-
-function browserLocation(): BrowserLocation | undefined {
-  return (globalThis as unknown as { location?: BrowserLocation }).location;
-}
+import { browserLocation } from "../_browser-location.ts";
+import { AUTH_BASE_PATH, passkeyDisplayName as formatPasskeyDisplayName } from "../auth.ts";
 
 function baseURL(): string {
   const origin = browserLocation()?.origin ?? "http://localhost";
@@ -138,27 +123,6 @@ export function beginPasskeyEnrollment(name?: string): PasskeyOperation {
 /** Cancel the currently active passkey request and browser ceremony, if any. */
 export function cancelPasskeyOperation(): void {
   activePasskeyOperation?.cancel();
-}
-
-/** Read the current browser session status from the shared auth endpoint. */
-export async function getAuthStatus(): Promise<AuthStatus> {
-  const response = await fetch(`${AUTH_BASE_PATH}/status`, { credentials: "include" });
-  if (!response.ok) throw new Error(`Auth status failed with ${response.status}`);
-  const result = authStatusSchema.safeParse(await response.json());
-  if (!result.success) throw new Error("Auth status returned an invalid response");
-  return result.data;
-}
-
-/** End the current browser session and follow the server's same-origin redirect. */
-export async function logout(): Promise<boolean> {
-  const response = await fetch(`${AUTH_BASE_PATH}/logout`, {
-    method: "POST",
-    credentials: "include",
-  });
-  const result = authLogoutResultSchema.safeParse(await response.json());
-  if (!response.ok || !result.success || !result.data.ok) return false;
-  browserLocation()?.assign(result.data.redirectTo);
-  return true;
 }
 
 /** Request an email one-time password for the supplied address. */

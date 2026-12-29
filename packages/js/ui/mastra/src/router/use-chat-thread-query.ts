@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { ThreadIdChangeReason } from "./mastra-chat.tsx";
+import type { ThreadIdChangeReason } from "../react/mastra-chat.tsx";
 
 const DEFAULT_THREAD_PARAMETER = "thread";
 

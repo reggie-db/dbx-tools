@@ -85,7 +85,8 @@ export const SHARED_PACKAGE_SPECS = [
     description:
       "Universal React Email presentation shared by dbx-tools server and browser surfaces",
     workspaceDeps: ["shared-core"],
-    catalogDeps: ["@react-email/components", "react", "zod"],
+    // Keep components' pinned renderer nested so npm can satisfy PostHog's optional peer.
+    catalogDeps: ["@react-email/components", "@react-email/render", "react", "zod"],
     devCatalogDeps: ["@types/react"],
   },
   {

@@ -28,6 +28,7 @@
   "dependencies": {
     "@dbx-tools/shared-core": "workspace:*",
     "@react-email/components": "catalog:",
+    "@react-email/render": "catalog:",
     "react": "catalog:",
     "zod": "catalog:"
   },

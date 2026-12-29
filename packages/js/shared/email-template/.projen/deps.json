@@ -21,6 +21,11 @@
       "type": "runtime"
     },
     {
+      "name": "@react-email/render",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "react",
       "version": "catalog:",
       "type": "runtime"

@@ -1,7 +1,7 @@
 import { Button, Input, Label } from "@databricks/appkit-ui/react";
+import { getAuthStatus } from "@dbx-tools/shared-auth";
 import {
   type PasskeyOperation,
-  getAuthStatus,
   passkeyDisplayName,
   passkeysAvailable,
   beginPasskeySignIn,

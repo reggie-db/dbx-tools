@@ -316,7 +316,9 @@ Configure the client with these options:
   `threadPlacement: "disabled"`.
 - `threadId` and `onThreadIdChange` let a host bind the active conversation to
   URL state or another external selector. Unknown external IDs are replaced by
-  a new thread and reported with the `missing` reason.
+  a new thread and reported with the `missing` reason. React Router hosts can
+  import `useChatThreadQuery` from `@dbx-tools/ui-mastra/router` and spread
+  its result onto `MastraAssistant`. Only this entry point needs `react-router-dom`.
 - `conversationHistory="browser"` sends the complete browser-held transcript
   with each turn for agents without Mastra memory. The default `"memory"`
   sends only the newest message because the persisted Mastra thread is the

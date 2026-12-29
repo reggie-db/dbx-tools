@@ -1,11 +1,11 @@
 import type { Passkey } from "@better-auth/passkey/client";
 import { Button, Input } from "@databricks/appkit-ui/react";
+import { getAuthStatus } from "@dbx-tools/shared-auth";
 import {
   passkeysAvailable,
   type PasskeyOperation,
   passkeyDisplayName,
   listPasskeys,
-  getAuthStatus,
   beginPasskeyEnrollment,
   renamePasskey,
   removePasskey,

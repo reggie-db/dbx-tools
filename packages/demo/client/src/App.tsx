@@ -1,5 +1,5 @@
 import { Button, Separator } from "@databricks/appkit-ui/react";
-import { getAuthStatus, logout as logoutBrowser } from "@dbx-tools/shared-auth/browser";
+import { getAuthStatus, logout as logoutBrowser } from "@dbx-tools/shared-auth";
 import { defaultBrandContext, parseBrandContext, PACKAGE_VERSION } from "@dbx-tools/shared-core";
 import { BrandIcon, BrandProvider, useBrand } from "@dbx-tools/ui/branding/react";
 import {

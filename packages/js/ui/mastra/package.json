@@ -21,6 +21,7 @@
     "projen": "projen"
   },
   "devDependencies": {
+    "@dbx-tools/projen": "workspace:*",
     "@tailwindcss/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
@@ -41,7 +42,6 @@
     }
   },
   "dependencies": {
-    "@better-auth/passkey": "catalog:",
     "@databricks/appkit-ui": "catalog:",
     "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
@@ -54,11 +54,9 @@
     "@mastra/client-js": "catalog:",
     "@mastra/core": "catalog:",
     "@modelcontextprotocol/ext-apps": "catalog:",
-    "@simplewebauthn/browser": "catalog:",
     "@tailwindcss/typography": "catalog:",
     "@tanstack/react-table": "catalog:",
     "ai": "catalog:",
-    "better-auth": "catalog:",
     "echarts": "catalog:",
     "echarts-for-react": "catalog:",
     "lucide-react": "catalog:",
@@ -83,6 +81,7 @@
   "exports": {
     ".": "./index.ts",
     "./react": "./index.react.ts",
+    "./router": "./index.router.ts",
     "./support": "./index.support.ts",
     "./styles.css": "./src/styles.css",
     "./package.json": "./package.json"

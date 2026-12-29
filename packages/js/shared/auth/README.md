@@ -8,10 +8,9 @@ for the routes owned by
 ## Read authentication status
 
 ```ts
-import { authStatusSchema } from "@dbx-tools/shared-auth";
+import { getAuthStatus } from "@dbx-tools/shared-auth";
 
-const response = await fetch("/api/email/auth/status", { credentials: "include" });
-const status = authStatusSchema.parse(await response.json());
+const status = await getAuthStatus();
 
 if (status.enabled && !status.authenticated) {
   showSignIn();
@@ -46,12 +45,12 @@ Databricks authentication source.
 
 ## Use browser sign-in helpers
 
-The `browser` module requests and verifies email one-time passwords (OTPs),
-starts passkey sign-in or enrollment, manages enrolled passkeys, reads gate
-status, and logs out through the server-provided same-origin redirect.
+Import `getAuthStatus` and `logout` from the package root. Both use `fetch`
+without loading the sign-in client. Import the browser module for email one-time
+passwords (OTPs), passkey sign-in, enrollment, and passkey management.
 
 ```ts
-import { requestEmailOtp, verifyEmailOtp } from "@dbx-tools/shared-auth";
+import { requestEmailOtp, verifyEmailOtp } from "@dbx-tools/shared-auth/browser";
 
 export async function requestCode(email: string) {
   return requestEmailOtp(email);
@@ -80,7 +79,8 @@ server routes.
 ## Package exports
 
 - `auth`: validates passwordless gate requests and responses.
-- `browser`: performs email OTP, passkey, status, and logout operations.
+- `session`: reads auth status and logs out through the server-provided same-origin redirect.
+- `browser`: performs email OTP and passkey operations.
 - `config`: defines Databricks authentication and target values.
 - `profile`: validates secret-free profile lists and selections.
 - `client`: validates resolved, secret-free Databricks client information.

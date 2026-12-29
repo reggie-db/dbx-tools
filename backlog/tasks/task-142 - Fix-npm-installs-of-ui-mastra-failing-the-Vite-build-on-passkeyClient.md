@@ -1,11 +1,11 @@
 ---
 id: TASK-142
 title: Fix npm installs of ui-mastra failing the Vite build on passkeyClient
-status: In Progress
+status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-29T05:07:48Z'
-updated_date: '2026-12-29T05:57:51Z'
+updated_date: '2026-12-29T06:20:47Z'
 labels:
   - frontend
 dependencies: []
@@ -30,14 +30,32 @@ Adding `@better-auth/passkey`, `better-auth` and `@simplewebauthn/browser` as di
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A project that installs only `@dbx-tools/ui-mastra`, React and Vite with npm builds a client importing `MastraAssistant`, without overrides or direct auth dependencies
-- [ ] #2 `npm ls` reports no invalid auth packages in that project
-- [ ] #3 An automated check covers an npm install and Vite build of the published packages
+- [x] #1 A project that installs only `@dbx-tools/ui-mastra`, React and Vite with npm builds a client importing `MastraAssistant`, without overrides or direct auth dependencies
+- [x] #2 `npm ls` reports no invalid auth packages in that project
+- [x] #3 An automated check covers an npm install and Vite build of the published packages
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #1 Acceptance criteria verified with recorded evidence.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Move session reads and logout to the shared-auth root, pin the sign-in peer set in the owning UI package, then build an isolated npm consumer against packed workspaces and validate its dependency tree.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Verified via packages/js/ui/mastra/test/npm-consumer.smoke.test.ts: packed @dbx-tools/ui-mastra and its workspace closure, served them through a local npm registry, ran npm install + npm ls --all (exit 0, zero problems) + vite build (4520 modules, built in 747ms) with only @dbx-tools/ui-mastra, react, react-dom, and vite. Also verified bun run compile, eslint, format:check, docs:check-source, docs:link-check, docs:check-readme-policy, python-node-bindings:check, bun-lockfile --check, version:check, and unit tests for shared-auth, ui, ui-mastra, appkit-tunnel, and demo.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Split plain-fetch session helpers (getAuthStatus, logout) to the @dbx-tools/shared-auth root, moved the React Router hook useChatThreadQuery to @dbx-tools/ui-mastra/router so optional peer react-router-dom is not imported by @dbx-tools/ui-mastra/react, dropped direct Better Auth deps from @dbx-tools/ui-mastra, pinned the transitive Better Auth peer set in @dbx-tools/ui and @react-email/render in @dbx-tools/shared-email-template so npm installs a valid tree, updated all callers and READMEs, and added packages/js/ui/mastra/test/npm-consumer.smoke.test.ts.
+<!-- SECTION:FINAL_SUMMARY:END -->

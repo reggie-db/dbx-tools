@@ -1,6 +1,7 @@
 import { Button } from "@databricks/appkit-ui/react";
 import { BrandIcon } from "@dbx-tools/ui/branding/react";
-import { MastraAssistant, useChatThreadQuery } from "@dbx-tools/ui-mastra/react";
+import { MastraAssistant } from "@dbx-tools/ui-mastra/react";
+import { useChatThreadQuery } from "@dbx-tools/ui-mastra/router";
 import { BoxIcon, RouteIcon, SearchIcon, ServerIcon, ShapesIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ChatSettingsMenu, useChatPreferences } from "@/chat-preferences";

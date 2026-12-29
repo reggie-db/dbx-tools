@@ -1,8 +1,7 @@
-import { AUTH_BASE_PATH } from "@dbx-tools/shared-auth";
+import { AUTH_BASE_PATH, getAuthStatus } from "@dbx-tools/shared-auth";
 import {
   beginPasskeyEnrollment,
   beginPasskeySignIn,
-  getAuthStatus,
   passkeyDisplayName,
   passkeysAvailable,
   requestEmailOtp,

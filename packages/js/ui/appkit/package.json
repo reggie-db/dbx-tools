@@ -33,7 +33,10 @@
     "react-dom": "catalog:"
   },
   "dependencies": {
+    "@better-auth/core": "catalog:",
     "@better-auth/passkey": "catalog:",
+    "@better-auth/utils": "catalog:",
+    "@better-fetch/fetch": "catalog:",
     "@databricks/appkit-ui": "catalog:",
     "@dbx-tools/shared-appkit": "workspace:*",
     "@dbx-tools/shared-auth": "workspace:*",
@@ -45,6 +48,7 @@
     "@simplewebauthn/browser": "catalog:",
     "@tanstack/react-table": "catalog:",
     "better-auth": "catalog:",
+    "better-call": "catalog:",
     "lucide-react": "catalog:",
     "shiki": "catalog:",
     "streamdown": "catalog:",
