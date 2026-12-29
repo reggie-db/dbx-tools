@@ -334,11 +334,6 @@ export async function reserveDevAppKitPorts(
   return { app, hmr };
 }
 
-/** Workspace package names whose sources the server graph follows. */
-function workspacePackageNames(root: string): Set<string> {
-  return new Set(workspacePackages(root).flatMap(({ name }) => (name === undefined ? [] : [name])));
-}
-
 /**
  * Trace the command's server module graph, or `undefined` when the command has no
  * script entry or tracing fails (every change then restarts, as before).
@@ -350,12 +345,14 @@ export async function devWatchServerGraph(
 ): Promise<ServerModuleGraph | undefined> {
   const entry = commandEntryFile(command, commandWorkingDirectory(command, cwd));
   if (!entry) return undefined;
-  const owner = commandPackage(command, cwd, workspacePackages(root));
+  const packages = workspacePackages(root);
+  const owner = commandPackage(command, cwd, packages);
   const runtimeLoaded = owner
     ? RUNTIME_LOADED_FILES.map((file) => join(owner.dir, file)).filter((file) => existsSync(file))
     : [];
   try {
-    return await serverModuleGraph(entry, root, workspacePackageNames(root), runtimeLoaded);
+    const names = new Set(packages.flatMap(({ name }) => (name === undefined ? [] : [name])));
+    return await serverModuleGraph(entry, root, names, runtimeLoaded);
   } catch (err) {
     logger.warn("server module graph unavailable; every change restarts the command", {
       error: toError(err),
