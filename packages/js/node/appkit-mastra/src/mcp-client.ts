@@ -8,12 +8,14 @@ import type { InputProcessor } from "@mastra/core/processors";
 import { MASTRA_THREAD_ID_KEY, type RequestContext } from "@mastra/core/request-context";
 import type { Tool, ToolHooks } from "@mastra/core/tools";
 import {
+  getMcpCallToolContent,
   MCPClient,
   type RequireToolApproval,
   type RequireToolApprovalContext,
   type RequireToolApprovalFn,
   type SerializableMCPToolCatalog,
 } from "@mastra/mcp";
+import { z } from "zod";
 import { createMcpSkillTools } from "./_mcp-skills.ts";
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpProvider } from "./mcp.ts";
@@ -22,6 +24,44 @@ import { MASTRA_APPLICATION_USER_KEY, MASTRA_MCP_APPROVAL_RUN_KEY } from "./requ
 /** Avoid a waiting indicator for discovery that completes within one UI frame batch. */
 export const MCP_READINESS_PROGRESS_DELAY_MS = 150;
 const logger = log.logger("mastra/mcp");
+
+const McpImageSchema = z.object({
+  type: z.literal("image"),
+  data: z.string(),
+  mimeType: z.string(),
+});
+
+/**
+ * Mastra gives the model only the text of a structured MCP result. Add the images
+ * the server returned beside it, so a model can look at what a tool rendered.
+ */
+function attachImageOutput(tools: MastraTools): void {
+  for (const tool of Object.values(tools) as Tool[]) {
+    const textOutput = tool.toModelOutput;
+    if (!textOutput) continue;
+    tool.toModelOutput = async (result) => {
+      const output = await textOutput(result);
+      const content = getMcpCallToolContent(result);
+      const images = (Array.isArray(content) ? content : []).flatMap((part) => {
+        const image = McpImageSchema.safeParse(part);
+        return image.success ? [image.data] : [];
+      });
+      if (!images.length) return output;
+      const text = isRecord(output) && output.type === "text" ? output.value : result;
+      return {
+        type: "content",
+        value: [
+          { type: "text", text: typeof text === "string" ? text : JSON.stringify(text) },
+          ...images.map(({ data, mimeType }) => ({
+            type: "image-data",
+            data,
+            mediaType: mimeType,
+          })),
+        ],
+      };
+    };
+  }
+}
 
 /**
  * Register sibling plugins implementing {@link MastraMcpProvider}.
@@ -203,6 +243,7 @@ export function registerMCP(context: PluginContextLike | undefined) {
     if (!definitions) throw new Error("MCP tool definitions are unavailable.");
     const tools = await client.toolsFromDefinitions({ definitions });
     attachProviderTransforms(tools, definitions);
+    attachImageOutput(tools);
     return { ...tools, ...skillTools };
   };
 

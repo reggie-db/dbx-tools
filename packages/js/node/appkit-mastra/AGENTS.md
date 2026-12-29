@@ -11,6 +11,9 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
   custom MCP adapters, schema conversion, or per-service tool inventories.
 - Keep file bytes out of model context: pass `MastraFileReferenceProvider`
   references and substitute bytes, for the caller only, on the server's `fetch`.
+  Images a tool returns for viewing are the exception: `registerMCP` passes them
+  to the model, and `toolImageProcessor` drops them from earlier turns and for
+  models that do not accept images.
 - Keep registration and application startup free of MCP network calls. The
   provider's lazy loader starts its service if needed and awaits readiness before
   returning connection settings on first use. Coalesce concurrent startup. Use

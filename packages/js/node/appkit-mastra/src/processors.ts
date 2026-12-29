@@ -16,11 +16,16 @@ import type {
   ProcessInputArgs,
   ProcessInputStepArgs,
   ProcessInputStepResult,
+  ProcessLLMRequestArgs,
 } from "@mastra/core/processors";
 import type { JSONValue } from "ai";
 
 import { RESPONSES_PROVIDER_OPTIONS } from "./model.ts";
-import { MASTRA_AI_DECIDE_REASONING_EFFORT_KEY } from "./serving.ts";
+import {
+  MASTRA_AI_DECIDE_REASONING_EFFORT_KEY,
+  MASTRA_MODEL_ROUTE_KEY,
+  type MastraModelRoute,
+} from "./serving.ts";
 
 const logger = log.logger("mastra/processors");
 
@@ -297,6 +302,40 @@ export const stripForeignResponsesState: CompatRule = {
 export const providerHistoryCompatProcessor = new ProviderHistoryCompat({
   additionalRules: [sanitizeResponsesReasoningReplay, stripForeignResponsesState],
 });
+
+/**
+ * Limit tool-result images to the turn that produced them, and to models that
+ * accept images: a text-only endpoint rejects the whole request. Stored messages
+ * keep the images. A model the plugin did not select is left to its host.
+ */
+export const toolImageProcessor: InputProcessor = {
+  id: "tool-images",
+  processLLMRequest({ prompt, requestContext }: ProcessLLMRequestArgs) {
+    const route = requestContext?.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute | undefined;
+    const viewable = !route || route.catalog?.modalities.input.includes("image") === true;
+    const turnStart = prompt.map(({ role }) => role).lastIndexOf("user");
+    let changed = false;
+    const next = prompt.map((message, index) => {
+      if (message.role !== "tool" || (viewable && index > turnStart)) return message;
+      const note = viewable
+        ? "[Image from an earlier turn omitted]"
+        : "[Image omitted: the selected model does not accept images]";
+      return {
+        ...message,
+        content: message.content.map((part) => {
+          if (part.output.type !== "content") return part;
+          const value = part.output.value.map((item) => {
+            if (item.type !== "media" || !item.mediaType.startsWith("image/")) return item;
+            changed = true;
+            return { type: "text" as const, text: note };
+          });
+          return { ...part, output: { ...part.output, value } };
+        }),
+      };
+    });
+    return changed ? { prompt: next } : undefined;
+  },
+};
 
 /**
  * Recursively clone `value`, omitting any property whose key is

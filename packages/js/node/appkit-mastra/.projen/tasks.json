@@ -135,6 +135,7 @@
             "--isolate",
             "--timeout=0",
             "./test/durable-replay.smoke.test.ts",
+            "./test/mcp-images.smoke.test.ts",
             "./test/mcp-skills.smoke.test.ts",
             "./test/memory-disconnect.smoke.test.ts",
             "./test/mlflow.smoke.test.ts",

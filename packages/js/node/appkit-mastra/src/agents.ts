@@ -126,6 +126,7 @@ import {
   buildResponsesProviderOptionsProcessor,
   providerHistoryCompatProcessor,
   stripStaleChartsProcessor,
+  toolImageProcessor,
 } from "./processors.ts";
 import { MASTRA_APPLICATION_USER_KEY, MASTRA_ORIGIN_KEY } from "./request-context.ts";
 import { MASTRA_RESOLVED_MODEL_KEY } from "./serving.ts";
@@ -994,6 +995,7 @@ export async function buildAgents(opts: {
   const inputProcessors = [
     buildResponsesProviderOptionsProcessor(config.sendReasoning !== false),
     providerHistoryCompatProcessor,
+    toolImageProcessor,
     // `render_data` can carry hundreds of inline rows. Keep the complete call
     // in Memory and the UI transcript, but use Mastra's native prompt-stage
     // filter to omit prior calls/results from later model requests. Current
