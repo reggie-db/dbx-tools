@@ -111,11 +111,15 @@ work and supporting documents. Keep release notes under `docs/releases/`.
 ## Progress checkpoints
 
 After substantial implementation progress or a completed, validated milestone,
-commit the task's changes and push the current authorized branch to its
+commit everything in the checkout and push the current authorized branch to its
 configured remote before reporting completion or handing off. Do not wait for
-another commit request. Keep commits scoped to the task, preserve unrelated
-work, and never force-push or include credentials. Explicit no-commit or no-push
-instructions take precedence. A checkpoint does not authorize a release or
+another commit request. Include all staged, unstaged, and untracked non-ignored
+changes, even ones made by the user or another agent. Work that must stay
+separate belongs on an isolated project branch in its own worktree, not in
+selectively staged commits. Hold back only credentials, private data,
+unresolved merge conflicts, and generated or oversized files, and report what
+was held back. Never force-push. Explicit no-commit or no-push instructions take
+precedence. A checkpoint does not authorize a release or
 deployment. If commit or push fails, report the failure and the saved local
 state.
 
