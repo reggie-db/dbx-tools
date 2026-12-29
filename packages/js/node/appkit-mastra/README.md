@@ -126,14 +126,38 @@ pass straight to Mastra:
   itself and reaches every other tool only from Code Mode. Keep tools that return
   images in `direct`: programs cannot show them to the model, and receive raw bytes.
 - `defaultOptions`, `errorProcessors`: native Mastra run options and error processors.
-- `isTaskComplete`: a function that receives the agent's MCP tools and returns Mastra's
-  native completion check, so a run continues until its result passes.
+- `isTaskComplete`: a function that returns Mastra's native completion check, so a run
+  continues until its result passes. It receives `tools()`, the agent's MCP tools, and
+  `models(...ids)`, models for a reviewing agent. Both use the caller's credential.
+- `modelOverride: false`: keep the agent's own models when a request, or the agent that
+  delegates to it, picks another one.
 - `attachmentReferences: true`: attached images get a `file-ref:` the agent can pass
   to a tool that takes a file.
 - `agents`: ids of registered agents this one can delegate to. Mastra gives the
   parent an `agent-<id>` tool and passes the conversation, including attached files.
 
 List an agent's id in `mcp.featuredAgents` to give MCP clients an `agent_<id>` tool.
+
+## Fall back to another model
+
+List several endpoints in an agent's `model`, or in the plugin's `defaultModel`:
+
+```ts
+createAgent({
+  instructions: "...",
+  model: ["databricks-gpt-6-luna", "databricks-claude-opus-5-5"],
+});
+```
+
+They become Mastra's native fallback list. When a call still fails after its retries,
+for example on a rate limit, the same step runs on the next model. A background
+turn, the default, tries the first model again on the next step; with
+`backgroundTurns: false` the run stays on the fallback. Every model uses the caller's credential, and the run's
+model and cost details name the one that answered. A model picked for one request
+replaces the whole list.
+
+`defaultModelFallbacks` is different: it only chooses an available model before a run
+starts, and does nothing when a call fails.
 
 ## Add a plugin-provided MCP service
 

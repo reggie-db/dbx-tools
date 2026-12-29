@@ -528,6 +528,9 @@ Model priority is:
 1. Highest-ranked available GPT from the live workspace catalogue,
    then the highest-ranked live chat model when no GPT is deployed.
 
+This order picks the model a run starts with. To move to another model when a call
+fails, for example on a rate limit, list several in `model` or `defaultModel`.
+
 The unconfigured default is live-only and fails clearly when the workspace has
 no usable endpoint. Static fallback ids remain available for explicitly
 configured fallback policy, but are never advertised as an available automatic

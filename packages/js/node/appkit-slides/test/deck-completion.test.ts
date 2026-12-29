@@ -1,9 +1,13 @@
 import { describe, expect, it } from "bun:test";
+import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
-import { deckCompletion } from "../src/_deck-completion.ts";
+import { deckCompletion, type DeckReview } from "../src/_deck-completion.ts";
 
-const tools = (rule?: string) => ({
+const PIXEL =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+const tools = (rule?: string, slides = 1) => ({
   slides_deck_validate: createTool({
     id: "slides_deck_validate",
     description: "Validate.",
@@ -16,29 +20,134 @@ const tools = (rule?: string) => ({
     inputSchema: z.object({ slideIds: z.string(), targetDeck: z.string() }),
     execute: async () => ({ items: rule ? [{ rule, severity: 1, slideId: "close" }] : [] }),
   }),
+  slides_deck_get_info: createTool({
+    id: "slides_deck_get_info",
+    description: "Info.",
+    inputSchema: z.object({ targetDeck: z.string() }),
+    execute: async () => ({
+      sections: [{ slides: Array.from({ length: slides }, (_, n) => ({ id: `slide-${n + 1}` })) }],
+    }),
+  }),
+  slides_deck_render: createTool({
+    id: "slides_deck_render",
+    description: "Render.",
+    inputSchema: z.object({
+      targetDeck: z.string(),
+      slideIds: z.array(z.string()),
+      themes: z.array(z.string()),
+    }),
+    execute: async ({ slideIds }) => ({ slideIds }),
+    toModelOutput: ({ slideIds }: { slideIds: string[] }) => ({
+      type: "content" as const,
+      value: slideIds.map(() => ({
+        type: "image-data" as const,
+        data: PIXEL,
+        mediaType: "image/png",
+      })),
+    }),
+  }),
 });
 
-async function check(reply: string, rule?: string) {
-  const [scorer] = deckCompletion(async () => tools(rule))!.scorers!;
-  return scorer!.run({ input: {}, output: reply, requestContext: {} });
+const PROBLEM = { slideId: "slide-1", problem: "Dark text on red.", fix: "Make it white." };
+
+/** A reviewer that reports `problems` every time and records what it was shown. */
+function reviewer(problems: object[] | Error) {
+  const prompts: string[] = [];
+  const respond = (prompt: unknown) => {
+    prompts.push(JSON.stringify(prompt));
+    if (problems instanceof Error) throw problems;
+    return JSON.stringify({ problems });
+  };
+  const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
+  const model = new MastraLanguageModelV2Mock({
+    doGenerate: async ({ prompt }) => ({
+      content: [{ type: "text", text: respond(prompt) }],
+      finishReason: "stop",
+      usage,
+      warnings: [],
+    }),
+    doStream: async ({ prompt }) => {
+      const text = respond(prompt);
+      return {
+        stream: new ReadableStream({
+          start(controller) {
+            controller.enqueue({ type: "stream-start", warnings: [] });
+            controller.enqueue({ type: "text-start", id: "review" });
+            controller.enqueue({ type: "text-delta", id: "review", delta: text });
+            controller.enqueue({ type: "text-end", id: "review" });
+            controller.enqueue({ type: "finish", finishReason: "stop", usage });
+            controller.close();
+          },
+        }),
+      };
+    },
+  });
+  return { prompts, model };
+}
+
+const REVIEW: DeckReview = { models: ["reviewer"], rounds: 2 };
+
+function checker(options: {
+  rule?: string;
+  slides?: number;
+  problems?: object[] | Error;
+  review?: DeckReview;
+}) {
+  const { prompts, model } = reviewer(options.problems ?? []);
+  const { scorers } = deckCompletion(options.review)({
+    tools: async () => tools(options.rule, options.slides),
+    models: async () => [{ id: "reviewer", model, maxRetries: 0 }],
+  });
+  return {
+    prompts,
+    check: (output: string) =>
+      scorers[0]!.run({ input: { originalTask: "A deck about coffee." }, output }),
+  };
 }
 
 describe("deck completion check", () => {
   it("passes a named deck with only advisory findings", async () => {
+    const { check } = checker({ rule: "layout/freeform" });
     for (const line of ["Deck ID: q4-review", "**Deck ID:** `q4-review`"]) {
-      expect((await check(line, "layout/freeform")).score).toBe(1);
+      expect((await check(line)).score).toBe(1);
     }
   });
 
-  it("keeps the agent working on a blank slide and says where", async () => {
-    const result = await check("Deck ID: q4-review", "copy/empty-placeholder");
+  it("keeps the agent working on a blank slide, and reviews nothing until it is fixed", async () => {
+    const { check, prompts } = checker({ rule: "copy/empty-placeholder", review: REVIEW });
+    const result = await check("Deck ID: q4-review");
     expect(result.score).toBe(0);
     expect(result.reason).toContain("copy/empty-placeholder on slide close");
+    expect(prompts).toHaveLength(0);
   });
 
   it("asks for the deck id when the reply names no deck", async () => {
-    const result = await check("All done.");
+    const result = await checker({}).check("All done.");
     expect(result.score).toBe(0);
     expect(result.reason).toContain("Deck ID: <id>");
+  });
+
+  it("sends back what the reviewer sees, for at most the configured rounds", async () => {
+    const { check, prompts } = checker({ problems: [PROBLEM], review: REVIEW });
+    for (let round = 1; round <= 2; round += 1) {
+      const result = await check("Deck ID: q4-review");
+      expect(result.score).toBe(0);
+      expect(result.reason).toContain("slide slide-1: Dark text on red. Fix: Make it white.");
+    }
+    expect((await check("Deck ID: q4-review")).score).toBe(1);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).toContain("A deck about coffee.");
+  });
+
+  it("shows the reviewer every slide of a long deck", async () => {
+    const { check, prompts } = checker({ slides: 14, review: REVIEW });
+    expect((await check("Deck ID: q4-review")).score).toBe(1);
+    expect(prompts[0]).toContain("Slide slide-14:");
+    expect(prompts[0]!.match(/"type":"file"/g)).toHaveLength(14);
+  });
+
+  it("delivers a valid deck when the reviewer is unavailable", async () => {
+    const { check } = checker({ problems: new Error("Rate limit exceeded"), review: REVIEW });
+    expect((await check("Deck ID: q4-review")).score).toBe(1);
   });
 });

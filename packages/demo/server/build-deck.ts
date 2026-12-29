@@ -148,6 +148,7 @@ let steps = 0;
 let largestStep = 0;
 let inputTokens = 0;
 let cachedTokens = 0;
+const stepModels = new Map<string, number>();
 try {
   const stream = await mastra
     .getAgent(args.delegate ? "assistant" : "deck_builder")
@@ -157,6 +158,8 @@ try {
     if (chunk.type === "step-finish") {
       const usage = chunk.payload.output?.usage;
       steps += 1;
+      const servedBy = String(chunk.payload.metadata?.modelId ?? "unknown");
+      stepModels.set(servedBy, (stepModels.get(servedBy) ?? 0) + 1);
       inputTokens += usage?.inputTokens ?? 0;
       cachedTokens += usage?.cachedInputTokens ?? 0;
       largestStep = Math.max(largestStep, usage?.inputTokens ?? 0);
@@ -188,7 +191,8 @@ try {
   // A delegated run counts only the delegating agent's own steps here.
   console.log(
     `\n${reply}\n\nFinished in ${seconds()}: ${steps} steps, ${inputTokens} input tokens ` +
-      `(${cachedTokens} cached), largest step ${largestStep}.`,
+      `(${cachedTokens} cached), largest step ${largestStep}.\n` +
+      `Steps by model: ${[...stepModels].map(([model, count]) => `${model} ${count}`).join(", ")}.`,
   );
 
   for (const deck of (await listDecks()).filter(({ id }) => !existing.has(id))) {

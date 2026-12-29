@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@opencode'
 created_date: '2026-12-29T13:44:52Z'
-updated_date: '2026-12-29T15:20:51Z'
+updated_date: '2026-12-29T16:41:15Z'
 labels: []
 dependencies: []
 priority: high
@@ -40,6 +40,9 @@ Chat builds decks through many single tool calls, hits rate limits and stops wit
 
 <!-- SECTION:PLAN:BEGIN -->
 1. Builder module and local CLI. 2. Run samples with and without attachments, review slides, tune. 3. appkit-mastra support: approval policy that Code Mode can use, attachments, subagents. 4. Agent, tool and MCP entry points. 5. User review, then deploy.
+
+6. Pass runtime model fallbacks to Mastra (agent option modelFallbacks), since defaultModelFallbacks only picks an available model before a run.
+7. Add a capped visual review by a stronger model to the completion check; GPT-6 Luna keeps building.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -50,4 +53,7 @@ Mastra native agents, subagents and MCP featured agents provide the three entry 
 
 Final code reviewed locally on GPT-6 Luna with dbx-slides 0.1.7. Sheetz prompt: 6 slides, 153 s, 22 steps, completion check passed, no disclaimer wording. Attached brief and photo through a delegating agent: 5 slides, 278 s. No blocking lint finding or empty placeholder in either. The image reaches slides through a caller-scoped file reference.
 Entry points: direct agent and native delegation were run for real; the MCP agent tool is covered by a transport test with a stand-in model. Not deployed: waiting for the user to approve the slides.
+
+Added runtime model fallbacks (agent model lists become Mastra native fallbacks) and a capped visual review by Opus 5.5. Fallback is tested with simulated 429 responses only.
+The builder now picks designs from the dbx-slides templates and catalog. A 12-slide outline that named no templates produced 12 different catalog designs, 913 s, 12.4M input tokens with 12.1M cached. That run hit the 60-step limit before confirming its last fixes; the limit is now 80. Rendered images accumulate in context and are the main token cost.
 <!-- SECTION:NOTES:END -->

@@ -59,6 +59,7 @@ import type {
   AgentConfig,
   AgentExecutionOptions,
   AgentInstructions,
+  ModelWithRetries,
   ToolsInput,
 } from "@mastra/core/agent";
 import { Agent } from "@mastra/core/agent";
@@ -69,8 +70,11 @@ import type {
   OutputProcessor,
   ProcessInputStepResult,
 } from "@mastra/core/processors";
-import { MASTRA_RESOURCE_ID_KEY, MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
-import type { RequestContext } from "@mastra/core/request-context";
+import {
+  MASTRA_RESOURCE_ID_KEY,
+  MASTRA_THREAD_ID_KEY,
+  RequestContext,
+} from "@mastra/core/request-context";
 import { resolveAgentSkills, type InlineSkill } from "@mastra/core/skills";
 import type { CodeModeTransport, Tool, ToolHooks } from "@mastra/core/tools";
 import { createCodeMode, createTool } from "@mastra/core/tools";
@@ -121,7 +125,7 @@ import {
   emitModelUsagePart,
   modelRoutePartData,
 } from "./model-usage.ts";
-import { buildModel, modelCaller } from "./model.ts";
+import { buildModelList, continueModel, modelCaller, type SelectedModel } from "./model.ts";
 import {
   buildResponsesProviderOptionsProcessor,
   providerHistoryCompatProcessor,
@@ -360,6 +364,14 @@ export type MastraToolsFn<TRequestContext extends Record<string, unknown> | unkn
 /** Function form of {@link MastraAgentDefinition.workspace}; `undefined` disables it for this agent. */
 export type MastraAgentWorkspaceResolver = () => Workspace | undefined;
 
+/** What a completion check may use on behalf of the run's caller. */
+export interface CompletionCheckContext {
+  /** The agent's MCP tools, scoped to this caller. */
+  tools(): Promise<MastraTools>;
+  /** Models for a reviewing agent: the first one, then its fallbacks. */
+  models(...modelIds: string[]): Promise<ModelWithRetries[]>;
+}
+
 /**
  * A code-defined Mastra agent. Mirrors the shape AppKit's `agents`
  * plugin uses for `AgentDefinition`. The registry key under
@@ -395,11 +407,18 @@ export interface MastraAgentDefinition<
    *   from the per-request `WorkspaceClient`.
    * - `string`: shorthand for "use the default resolver but swap the
    *   `modelId`" (e.g. `"databricks-meta-llama-3-3-70b-instruct"`).
+   * - `string[]`: the first model, then the ones Mastra falls back to when a
+   *   call still fails after its retries, for example on a rate limit.
    * - Any other Mastra `DynamicArgument<MastraModelConfig>`: passed
    *   straight through to `Agent.model`. Use this when you need full
    *   control over auth or providerId.
    */
-  model?: AgentConfig<string, ToolsInput, undefined, TRequestContext>["model"] | string;
+  model?:
+    | AgentConfig<string, ToolsInput, undefined, TRequestContext>["model"]
+    | string
+    | readonly string[];
+  /** Set to `false` to keep `model` when a request, or a delegating agent's request, picks another. */
+  modelOverride?: false;
   /**
    * Per-agent tool record. Either a plain map or a callback that receives the
    * typed {@link MastraPlugins} sibling-plugin index. The callback runs exactly
@@ -418,10 +437,8 @@ export interface MastraAgentDefinition<
   mcpServers?: readonly string[];
   /** Native defaults for the agent's run. */
   defaultOptions?: Pick<AgentExecutionOptions, "maxSteps" | "maxProcessorRetries" | "delegation">;
-  /** Native completion checks with lazy access to this caller's scoped MCP tools. */
-  isTaskComplete?: (
-    getTools: () => Promise<MastraTools>,
-  ) => AgentExecutionOptions["isTaskComplete"];
+  /** Native completion checks, built once per run with access to what this caller may use. */
+  isTaskComplete?: (run: CompletionCheckContext) => AgentExecutionOptions["isTaskComplete"];
   /** Replace inline images with caller-scoped file references in model prompts. */
   attachmentReferences?: boolean;
   /** Mastra-native error processors. Mastra adds its stability defaults by processor id. */
@@ -1053,7 +1070,7 @@ export async function buildAgents(opts: {
           })
         : undefined;
     const modelUsageProcessor = buildModelUsageMessageProcessor();
-    const runModel = resolveRunModel(config, def.model);
+    const runModel = resolveRunModel(config, def);
     const pauseTools: MastraTools = runModel.processor
       ? { [CREDENTIAL_PAUSE_TOOL_ID]: credentialPauseTool }
       : {};
@@ -1110,7 +1127,17 @@ export async function buildAgents(opts: {
           ...def.defaultOptions,
           ...(def.isTaskComplete
             ? {
-                isTaskComplete: def.isTaskComplete(() => nativeMcpTools.resolve(requestContext)),
+                isTaskComplete: def.isTaskComplete({
+                  tools: () => nativeMcpTools.resolve(requestContext),
+                  models: async (...modelIds) =>
+                    fallbackEntries(
+                      await buildModelList(
+                        { ...config, modelOverride: false },
+                        new RequestContext(requestContext.entries()),
+                        modelIds,
+                      ),
+                    ),
+                }),
               }
             : {}),
         };
@@ -1311,9 +1338,9 @@ function describeAgentDefaultModel(
   config: MastraPluginConfig,
   def: AnyMastraAgentDefinition,
 ): AgentDefaultModel {
-  const effective = def.model ?? config.defaultModel;
-  if (typeof effective === "string") return { kind: "configured", model: effective };
-  if (effective !== undefined) return { kind: "dynamic" };
+  const modelIds = modelIdsOf(def.model ?? config.defaultModel);
+  if (!modelIds) return { kind: "dynamic" };
+  if (modelIds[0]) return { kind: "configured", model: modelIds[0] };
   const environment = process.env.DATABRICKS_SERVING_ENDPOINT_NAME;
   return environment ? { kind: "configured", model: environment } : { kind: "auto" };
 }
@@ -1384,77 +1411,82 @@ function fallbackDefinitions(): Record<string, AnyMastraAgentDefinition> {
   };
 }
 
-/**
- * Pick the effective model spec for an agent. Fallback ladder, in
- * order:
- *
- *   1. Per-agent `def.model` (string sugar or `DynamicArgument`).
- *   2. Plugin-level `config.defaultModel` (string sugar or
- *      `DynamicArgument`) - mirrors AppKit's `agents({ defaultModel })`.
- *   3. The auto-resolver that mints user-scoped tokens against
- *      `/serving-endpoints` via {@link buildModel}.
- *
- * String values are treated as `modelId` sugar and threaded through
- * `buildModel`'s override hook so the runtime fuzzy matcher and the
- * per-request `X-Mastra-Model` override layer on top of the static
- * choice. Non-string `DynamicArgument`s are passed through verbatim;
- * callers that need full control over `providerId` / `headers` /
- * `modelId` bypass the resolver pipeline entirely.
- */
-function resolveModel(
-  config: MastraPluginConfig,
-  override: AnyMastraAgentDefinition["model"],
-): AgentConfig["model"] {
-  const effective = override ?? config.defaultModel;
-  if (effective === undefined) {
-    return ({ requestContext }) => buildModel(config, requestContext);
-  }
-  if (typeof effective === "string") {
-    const modelId = effective;
-    return ({ requestContext }) => buildModel(config, requestContext, { modelId });
-  }
-  return effective;
+/** Attempts the last model of a list gets, because no other model follows it. */
+const LAST_MODEL_RETRIES = 3;
+
+/** Mastra's native fallback list: it moves on when a model still fails after its retries. */
+function fallbackEntries(models: readonly SelectedModel[]): ModelWithRetries[] {
+  return models.map(({ model }, index) => ({
+    id: model.modelId,
+    model,
+    maxRetries: index === models.length - 1 ? LAST_MODEL_RETRIES : 0,
+  }));
+}
+
+/** Endpoint names in `model`, or undefined for a model the application provides itself. */
+function modelIdsOf(model: AnyMastraAgentDefinition["model"]): readonly string[] | undefined {
+  if (model === undefined) return [];
+  if (typeof model === "string") return [model];
+  if (!Array.isArray(model)) return undefined;
+  const ids = (model as readonly unknown[]).filter((entry) => typeof entry === "string");
+  return ids.length === model.length ? ids : undefined;
 }
 
 /**
- * Pair an agent's model with the processor that renews its credential. A durable
- * run keeps the model it started with, whose headers hold the original request's
- * token, so steps after a resume need the same endpoint with the resuming
- * request's credential. Application-provided models manage their own credentials.
+ * Resolve an agent's model, in order: `def.model`, `config.defaultModel`, then the
+ * automatic resolver. Endpoint names go through {@link buildModelList}, so fuzzy matching
+ * and the request's own model choice apply; several names become Mastra's native fallback
+ * list. Any other Mastra model passes through and manages its own credentials.
+ *
+ * The processor keeps each step's credential and route current. A durable run keeps the
+ * model it started with, whose headers hold the original request's token, so steps after
+ * a resume need the same endpoint with the resuming request's credential.
  */
 function resolveRunModel(
   config: MastraPluginConfig,
-  override: AnyMastraAgentDefinition["model"],
+  def: AnyMastraAgentDefinition,
 ): { model: AgentConfig["model"]; processor?: InputProcessor } {
-  const effective = override ?? config.defaultModel;
-  const model = resolveModel(config, override);
-  if (typeof model !== "function" || (effective !== undefined && typeof effective !== "string")) {
-    return { model };
-  }
-  const resolvedFor = new WeakSet<object>();
-  const renewed = new WeakMap<object, ReturnType<typeof buildModel>>();
-  const pausing = async (next: ReturnType<typeof buildModel>, requestContext: RequestContext) =>
-    pausableModel(await next, modelCaller(config, requestContext));
+  const effective = def.model ?? config.defaultModel;
+  const modelIds = modelIdsOf(effective);
+  if (!modelIds) return { model: effective as AgentConfig["model"] };
+  const modelConfig = def.modelOverride === false ? { ...config, modelOverride: false } : config;
+  const selected = new WeakMap<object, readonly SelectedModel[]>();
+  const renewed = new WeakMap<object, Map<string, Promise<SelectedModel>>>();
+  const pausing = (entry: SelectedModel, requestContext: RequestContext): SelectedModel => ({
+    ...entry,
+    model: pausableModel(entry.model, modelCaller(config, requestContext)),
+  });
   return {
-    model: ({ requestContext }) => {
-      resolvedFor.add(requestContext);
-      const modelId = typeof effective === "string" ? { modelId: effective } : {};
-      return pausing(buildModel(config, requestContext, modelId), requestContext);
+    model: async ({ requestContext }) => {
+      const models = (await buildModelList(modelConfig, requestContext, modelIds)).map((entry) =>
+        pausing(entry, requestContext),
+      );
+      selected.set(requestContext, models);
+      return models.length === 1 ? models[0]!.model : fallbackEntries(models);
     },
     processor: {
-      id: "databricks-model-credential",
-      description: "Uses the resuming request's credential for model calls after a run resumes.",
+      id: "databricks-run-model",
+      description:
+        "Records the model serving each step and uses the resuming request's credential after a run resumes.",
       async processInputStep({ model: current, requestContext }) {
-        if (!requestContext || resolvedFor.has(requestContext)) return undefined;
-        let next = renewed.get(requestContext);
-        if (!next) {
-          next = pausing(
-            buildModel(config, requestContext, { continueModelId: current.modelId }),
-            requestContext,
-          );
-          renewed.set(requestContext, next);
+        if (!requestContext) return undefined;
+        const started = selected.get(requestContext);
+        if (started) {
+          started.find(({ model }) => model.modelId === current.modelId)?.select(requestContext);
+          return undefined;
         }
-        return { model: (await next) as unknown as ProcessInputStepResult["model"] };
+        const models = renewed.get(requestContext) ?? new Map<string, Promise<SelectedModel>>();
+        renewed.set(requestContext, models);
+        let next = models.get(current.modelId);
+        if (!next) {
+          next = continueModel(modelConfig, requestContext, current.modelId).then((entry) =>
+            pausing(entry, requestContext),
+          );
+          models.set(current.modelId, next);
+        }
+        const entry = await next;
+        entry.select(requestContext);
+        return { model: entry.model as unknown as ProcessInputStepResult["model"] };
       },
     },
   };

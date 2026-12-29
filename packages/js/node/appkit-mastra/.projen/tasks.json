@@ -197,6 +197,7 @@
             "./test/lifecycle.test.ts",
             "./test/mcp-readiness.test.ts",
             "./test/memory.test.ts",
+            "./test/model-fallback.test.ts",
             "./test/model-usage.test.ts",
             "./test/model.test.ts",
             "./test/monty-sandbox.test.ts",

@@ -800,6 +800,74 @@ export async function buildModel(
   });
 }
 
+/** Request values {@link buildModel} records about the endpoint it selected. */
+const SELECTION_KEYS = [
+  MASTRA_AI_DECIDE_REASONING_EFFORT_KEY,
+  MASTRA_RESOLVED_MODEL_KEY,
+  MASTRA_MODEL_ROUTE_KEY,
+] as const;
+
+/** One model of a fallback list with the request values that describe it. */
+export interface SelectedModel {
+  model: DatabricksLanguageModel;
+  /** Mark this model as the one serving `requestContext`. */
+  select(requestContext: RequestContext): void;
+}
+
+function selectedModel(model: DatabricksLanguageModel, built: RequestContext): SelectedModel {
+  const values = SELECTION_KEYS.map((key) => [key, built.get(key)] as const);
+  return {
+    model,
+    select: (target) => values.forEach(([key, value]) => target.set(key, value)),
+  };
+}
+
+/** Rebuild the endpoint a run already uses with this request's credential. */
+export async function continueModel(
+  config: MastraPluginConfig,
+  requestContext: RequestContext,
+  modelId: string,
+): Promise<SelectedModel> {
+  const model = await buildModel(config, requestContext, { continueModelId: modelId });
+  return selectedModel(model, requestContext);
+}
+
+/**
+ * Build a primary model and the models Mastra may fall back to while a run is under way.
+ * The primary is selected exactly like {@link buildModel}. A model the request chose
+ * replaces the whole list, and fallbacks that resolve to an earlier endpoint are dropped.
+ */
+export async function buildModelList(
+  config: MastraPluginConfig,
+  requestContext: RequestContext,
+  modelIds: readonly string[],
+): Promise<SelectedModel[]> {
+  const chosen =
+    resolveServingConfig(config).allowOverride && requestContext.get(MASTRA_MODEL_OVERRIDE_KEY);
+  const [primaryId, ...fallbackIds] = modelIds;
+  const primary = selectedModel(
+    await buildModel(config, requestContext, primaryId === undefined ? {} : { modelId: primaryId }),
+    requestContext,
+  );
+  const fallbacks = await Promise.all(
+    (chosen ? [] : fallbackIds).map(async (modelId) => {
+      // Building a fallback must not describe the request as served by it.
+      const context = new RequestContext(requestContext.entries());
+      const model = await buildModel({ ...config, modelOverride: false }, context, { modelId });
+      context.set(MASTRA_MODEL_ROUTE_KEY, {
+        ...(context.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute),
+        selection: "fallback",
+        requestedModel: primary.model.modelId,
+      } satisfies MastraModelRoute);
+      return selectedModel(model, context);
+    }),
+  );
+  const seen = new Set<string>();
+  return [primary, ...fallbacks].filter(
+    ({ model }) => !seen.has(model.modelId) && seen.add(model.modelId),
+  );
+}
+
 /** Resolve every usable image-generation model, best-first, from the runtime catalog. */
 export async function buildImageModels(
   config: MastraPluginConfig,

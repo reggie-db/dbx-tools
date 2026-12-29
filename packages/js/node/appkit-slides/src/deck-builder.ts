@@ -21,34 +21,48 @@ const DIRECT_TOOLS = [
   `${SLIDES_PLUGIN_NAME}_deck_sheet`,
 ];
 
-/** A deck takes several minutes and many tokens; Databricks asks callers to wait a minute. */
-const RATE_LIMIT_RETRIES = 12;
-const RATE_LIMIT_MAX_WAIT_MS = 90_000;
+/** Short waits before a rate-limited step moves to the next model. */
+const RATE_LIMIT_RETRIES = 2;
+const RATE_LIMIT_MAX_WAIT_MS = 15_000;
 
 /**
  * One deck can use over a million input tokens, which rate-limits frontier models first.
  * This model finished sample decks reliably, sees the slides it renders, and reuses most
  * of its prompt from cache. Catalog tiers do not fit: `advanced` includes frontier models.
  */
-const DEFAULT_MODEL = "databricks-gpt-6-luna";
+const BUILD_MODEL = "databricks-gpt-6-luna";
+/** Steps the build model cannot serve, and the final look at the slides, go to this one. */
+const DESIGN_MODEL = "databricks-claude-opus-5-5";
+/** Last resort for both jobs, with its own rate limit. */
+const LAST_MODEL = "databricks-gpt-6-1-sol";
+const REVIEW_ROUNDS = 2;
 
 const INSTRUCTIONS = [
   "You build one finished slide deck from a request and any attached files.",
   "Nobody can answer questions while you work, so decide and carry on until the deck is done.",
   "",
   "1. Read the slides authoring guidance from the slides MCP skills. Their references are large and",
-  "   everything you return stays in context, so in one program return only the sections for the",
-  "   slide kinds and block types you plan to use.",
+  "   everything you return stays in context, so return only the sections you need.",
   "2. Find the brand the request names with list_brands and get_brand. Without one, use get_default_brand.",
-  "3. Plan the slides: one point each, with a layout that suits it. Vary the layouts.",
-  "4. In Code Mode, create the deck from the blank template, add the brand and attached images as assets, and write every slide, replacing the starting slide.",
-  "   Write one slide first and write the rest in the same shape once it is accepted. Read the deck's",
-  "   current revision before each write. Catch each slide's error so one failure does not stop the",
-  "   rest, and return only ids, findings and the first 300 characters of each error.",
+  "3. Plan the slides: one point each. For each, choose the ready-made design that shows that point",
+  "   best from the deck templates and the dbx-slides-business-value catalog, including its editorial",
+  "   variants. Judge by what the slide has to show: a change in cost, a flow, a schedule, a choice.",
+  "   Use a different design for each slide. Compose one yourself only when no design fits.",
+  "4. In Code Mode, create the deck from the closest template, add the brand and attached images as",
+  "   assets, and remove template slides you do not use. For each chosen design, first return only its",
+  "   card's slots, then load its slide JSON in the program, fill every slot, give it your own id and",
+  "   insert it. Keep its block ids and structure, and recompute any bars or positions that show data.",
+  "   Then adapt it to the brand: color, a filled panel or an image where the design leaves room.",
+  "   Write one slide first and the rest once it is accepted. Read the deck's current revision before",
+  "   each write. Catch each slide's error so one failure does not stop the rest, and return only ids,",
+  "   findings and the first 300 characters of each error.",
   "5. Render every slide once, in one appearance, and fix overlaps, clipped text, empty space and",
   "   weak layouts. Render again only the slides you changed, and stop after two rounds of fixes.",
   "6. Lint the deck. Fix every severity 3 finding and every copy/empty-placeholder finding.",
   `7. Reply with the deck title, a line "${DECK_ID_LINE}", and one line per slide.`,
+  "",
+  "A design reviewer then looks at the slides. When it reports problems, fix exactly those, render the",
+  "slides you changed, and reply again in the same form.",
   "",
   "Attached files are your source for content and style. Place an attached image with its file reference.",
   "Use the brand's real logo and imagery. Never draw a logo.",
@@ -75,7 +89,8 @@ export function deckBuilder(overrides: Partial<MastraAgentDefinition> = {}): Mas
       "Builds a complete, branded slide deck from a description and any attached files. " +
       "Give it the whole request; it returns the finished deck.",
     instructions: INSTRUCTIONS,
-    model: DEFAULT_MODEL,
+    model: [BUILD_MODEL, DESIGN_MODEL, LAST_MODEL],
+    modelOverride: false,
     mcpServers: [SLIDES_PLUGIN_NAME],
     ambientTools: false,
     tools: async (plugins) =>
@@ -86,8 +101,11 @@ export function deckBuilder(overrides: Partial<MastraAgentDefinition> = {}): Mas
     workspace: () => undefined,
     codeMode: { transport: "auto", direct: DIRECT_TOOLS, timeout: 120_000 },
     attachmentReferences: true,
-    isTaskComplete: deckCompletion,
-    defaultOptions: { maxSteps: 40, maxProcessorRetries: RATE_LIMIT_RETRIES },
+    isTaskComplete: deckCompletion({
+      models: [DESIGN_MODEL, LAST_MODEL],
+      rounds: REVIEW_ROUNDS,
+    }),
+    defaultOptions: { maxSteps: 80, maxProcessorRetries: RATE_LIMIT_RETRIES },
     errorProcessors: [
       new StreamErrorRetryProcessor({
         maxRetries: RATE_LIMIT_RETRIES,

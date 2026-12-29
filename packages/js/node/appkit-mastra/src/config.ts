@@ -410,6 +410,8 @@ export interface MastraPluginConfig extends BasePluginConfig {
    *
    * - `string`: shorthand for "use the OBO auto-resolver but swap the
    *   `modelId`" (e.g. `"databricks-claude-sonnet-4-6"`).
+   * - `string[]`: the first model, then the ones a run falls back to when a
+   *   call still fails after its retries.
    * - Any other Mastra `DynamicArgument<MastraModelConfig>`: passed
    *   through verbatim. Use this when you need full control over auth
    *   or `providerId`.
@@ -418,7 +420,7 @@ export interface MastraPluginConfig extends BasePluginConfig {
    * `DATABRICKS_SERVING_ENDPOINT_NAME` → built-in `/serving-endpoints`
    * resolver.
    */
-  defaultModel?: AgentConfig["model"] | string;
+  defaultModel?: AgentConfig["model"] | string | readonly string[];
   /**
    * Explicit Databricks workspace client for every model-backed plugin capability,
    * including primary agents, summaries, titles, charts, follow-up suggestions,
@@ -461,6 +463,9 @@ export interface MastraPluginConfig extends BasePluginConfig {
    */
   modelOverride?: boolean;
   /**
+   * This only picks an available model before a run. To switch models when a call
+   * fails, list several in an agent's `model` or in `defaultModel`.
+   *
    * Priority-ordered list of endpoint names tried *first* when no
    * agent / plugin / env / request-override model id is set, ahead of
    * the catalog-ranked live endpoints. The resolver picks the

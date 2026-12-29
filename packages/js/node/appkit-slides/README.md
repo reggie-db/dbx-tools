@@ -121,10 +121,13 @@ permission to edit a deck.
 ## Build whole decks with an agent
 
 `deckBuilder()` returns an agent definition that turns one request and any attached
-files into a finished deck. It writes slides from Code Mode, looks at the rendered
+files into a finished deck. It picks a ready-made design for each slide from the deck
+templates and the slide catalog, writes slides from Code Mode, looks at the rendered
 result, fixes problems, and reuses saved brands when `generator()` is registered.
 A run is not finished until the deck validates, has no severity 3 lint finding and
-has no empty placeholder.
+has no empty placeholder. A second model then looks at every slide, up to twice, and
+sends back problems such as unreadable text or badly cropped images. If the review
+cannot run, the valid deck is delivered without it and a warning is logged.
 
 ```ts
 mastra({
@@ -138,8 +141,10 @@ mastra({
 ```
 
 Chat with it directly, let another agent delegate to it, or call it from an MCP
-client. A deck takes a few minutes. Pass `deckBuilder({ model: "..." })` to change the
-model; it must accept images.
+client. A deck takes several minutes. GPT-6 Luna builds it and Claude Opus 5.5 reviews
+it; when a model is rate limited or fails, the step moves to the next one. Pass
+`deckBuilder({ model: ["...", "..."] })` to change the building models; they must accept
+images. A model picked in chat does not change the builder.
 
 ## Saved images
 
