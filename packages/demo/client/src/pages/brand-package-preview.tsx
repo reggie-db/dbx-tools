@@ -13,6 +13,8 @@ import { downloadFile } from "@dbx-tools/ui-mastra/support";
 import { ArrowUpRight, DownloadIcon, LoaderCircle } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
+import { brandPalette } from "./brand-palette.ts";
+
 interface BrandAssetPreviewProps {
   source: string;
   label: string;
@@ -67,11 +69,7 @@ export function BrandPackagePreview({
       : []),
     { label: "Favicon", field: "favicon", source: brand.assets.favicon },
   ];
-  const colors = Object.entries(brand.colors).flatMap(([name, value]) =>
-    typeof value === "string"
-      ? [{ name, value }]
-      : Object.entries(value).map(([role, color]) => ({ name: `${name}.${role}`, value: color })),
-  );
+  const colors = brandPalette(brand.colors);
   const jsonLabel = brandPackage ? "package" : "brand";
   const downloadJson = () => {
     const stem = toSlugWithOptions({ maxLength: 60 }, brand.name) || "brand";
