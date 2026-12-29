@@ -51,7 +51,7 @@ describe("web-search plugin runtime ownership", () => {
       /allow-list/,
     );
 
-    first.shutdown();
+    first.abortActiveOperations();
     const afterShutdown = await second
       .exports()
       .fetch({ url: "https://1.1.1.1/b", format: "text" });

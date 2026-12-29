@@ -18,6 +18,7 @@ import {
   createWorkspaceClient,
   defineOperations,
   entries,
+  executionContextUserId,
   openEventStream,
   type AgentToolExecutionContext,
   requestHeaders,
@@ -325,7 +326,7 @@ export class AppKitLakeboxPlugin extends ToolRegistryPlugin<LakeboxPluginConfig>
   private executionIdentity(): string {
     const context = tryGetExecutionContext();
     if (!context) throw new Error("Lakebox tools require an AppKit execution context");
-    return "userId" in context ? context.userId : context.serviceUserId;
+    return executionContextUserId(context);
   }
 
   /**

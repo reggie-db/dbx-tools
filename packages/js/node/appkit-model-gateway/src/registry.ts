@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
+import { executionContextUserId } from "@dbx-tools/appkit";
 import { createLoadingCache, projectCache, type LoadingCache } from "@dbx-tools/cache";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 import type { ModelCatalogClient, SelectionFeed } from "@dbx-tools/dbx-model-catalog";
@@ -504,7 +505,7 @@ async function registryContext(): Promise<RegistryContext> {
   return {
     client: context.client,
     host,
-    catalogKey: `execution:${"userId" in context ? context.userId : context.serviceUserId}`,
+    catalogKey: `execution:${executionContextUserId(context)}`,
   };
 }
 

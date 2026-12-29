@@ -58,13 +58,7 @@ export function createWebSearchRuntime(
   overrides?: WebSearchPluginConfig,
   execute: WebSearchExecutor = directExecute,
 ): WebSearchRuntime {
-  return {
-    config: resolveWebSearchConfig(overrides),
-    execute,
-    familyCooldowns: new Map(),
-    availableFamilies: new Set(),
-    familyProbes: new Map(),
-  };
+  return createResolvedWebSearchRuntime(resolveWebSearchConfig(overrides), execute);
 }
 
 /** Build an isolated runtime from config that has already been resolved. */
@@ -84,11 +78,6 @@ export function createResolvedWebSearchRuntime(
 /** Normalize an explicit runtime or legacy resolved config for one operation. */
 export function toWebSearchRuntime(input: WebSearchRuntimeInput): WebSearchRuntime {
   return "execute" in input ? input : createResolvedWebSearchRuntime(input);
-}
-
-/** Install an executor on an explicit runtime. */
-export function setWebSearchExecutor(runtime: WebSearchRuntime, execute: WebSearchExecutor): void {
-  runtime.execute = execute;
 }
 
 /**

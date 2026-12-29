@@ -195,7 +195,7 @@ export async function startGraphitiBackend(
   if (configured.listen.scheme !== "tcp") {
     throw new Error("AppKit memory requires a TCP Graphiti listener");
   }
-  const [graphitiPort] = await distinctPorts(
+  const graphitiPort = await sidecarPort(
     configUtils.resolveOpts(AppPortOptionsSchema, null, ENV_ONLY).appPort,
     configured.listen.port,
   );
@@ -277,15 +277,12 @@ async function availablePort(): Promise<number> {
   });
 }
 
-async function distinctPorts(appPort: number, graphitiPort: number): Promise<[number]> {
-  const ports = [appPort];
-  for (const configuredPort of [graphitiPort]) {
-    if (configuredPort && ports.includes(configuredPort)) {
-      throw new ConfigurationError("Graphiti sidecar ports must differ from DATABRICKS_APP_PORT");
-    }
-    let port = configuredPort || (await availablePort());
-    while (ports.includes(port)) port = await availablePort();
-    ports.push(port);
+/** The configured port, or a free one, that the app itself does not use. */
+async function sidecarPort(appPort: number, configuredPort: number): Promise<number> {
+  if (configuredPort && configuredPort === appPort) {
+    throw new ConfigurationError("Graphiti sidecar ports must differ from DATABRICKS_APP_PORT");
   }
-  return ports.slice(1) as [number];
+  let port = configuredPort || (await availablePort());
+  while (port === appPort) port = await availablePort();
+  return port;
 }

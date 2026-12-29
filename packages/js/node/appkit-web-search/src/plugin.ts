@@ -231,19 +231,6 @@ export class WebSearchPlugin extends ToolRegistryPlugin<WebSearchPluginConfig> {
     });
   }
 
-  /**
-   * No runtime resources require draining. The instance-owned config and
-   * executor become unreachable with this plugin.
-   */
-  shutdown(): void {
-    return;
-  }
-
-  /** Abort in-flight work owned by this plugin instance. */
-  override abortActiveOperations(): void {
-    super.abortActiveOperations();
-  }
-
   override exports() {
     return {
       /**
