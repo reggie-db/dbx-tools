@@ -23,10 +23,25 @@ export const CODE_COPY_CONTROLS = {
 /** Code languages detected automatically in free-form text fields. */
 export type DetectedCodeLanguage = "sql" | "python" | "typescript" | "bash" | "json";
 
+/** A SQL statement opening; prose such as "Create a new deck" shares only its first word. */
+const SQL_STATEMENT = new RegExp(
+  [
+    String.raw`^(?:select\s[\s\S]*\bfrom\b`,
+    String.raw`select\s+[\d'"*(]`,
+    String.raw`with\s+(?:recursive\s+)?\S+\s*(?:\([^)]*\)\s*)?as\s*\(`,
+    String.raw`insert\s+(?:into|overwrite)\b`,
+    String.raw`update\s+\S+\s+(?:(?:as\s+)?\w+\s+)?set\b`,
+    String.raw`delete\s+from\b`,
+    String.raw`merge\s+(?:into|with)\b`,
+    String.raw`(?:create|alter)\s+(?:or\s+(?:replace|refresh)\s+)?(?:(?:temp|temporary|global|external|materialized|streaming|live)\s+)*(?:table|view|schema|catalog|database|function|procedure|volume|index)\b)`,
+  ].join("|"),
+  "i",
+);
+
 /** Detect a supported code language from a complete free-form text value. */
 export function detectCodeLanguage(source: string): DetectedCodeLanguage | undefined {
   const trimmed = source.trim();
-  if (/^(?:select|with|insert|update|delete|merge|create|alter)\b/i.test(trimmed)) return "sql";
+  if (SQL_STATEMENT.test(trimmed)) return "sql";
   if (/^(?:from\s+\S+\s+import|import\s+\S+|def\s+\w+|class\s+\w+):?/m.test(trimmed)) {
     return "python";
   }

@@ -295,6 +295,16 @@ describe("parseNestedJsonText", () => {
 describe("detectCodeLanguage", () => {
   it("detects SQL independently of field names", () => {
     assert.equal(detectCodeLanguage("SELECT * FROM sales"), "sql");
+    for (const sql of [
+      "select 1",
+      "WITH a AS (SELECT 1) SELECT * FROM a",
+      "CREATE OR REPLACE TABLE a.b (id INT)",
+      "UPDATE sales SET total = 1",
+    ]) {
+      assert.equal(detectCodeLanguage(sql), "sql", sql);
+    }
+    assert.equal(detectCodeLanguage("Create a new editable 10-slide deck"), undefined);
+    assert.equal(detectCodeLanguage("Update the title and set a footer"), undefined);
     assert.equal(detectCodeLanguage("plain sentence"), undefined);
   });
 });
