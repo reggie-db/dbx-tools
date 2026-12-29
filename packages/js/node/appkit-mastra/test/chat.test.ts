@@ -472,7 +472,11 @@ describe("background chat routes", () => {
     const log = logger("test/chat");
     log.error = (...args) => errors.push(args);
     const built = await buildAgents({
-      config: { agents: { analyst: { instructions: "Answer directly." } } },
+      // The step check picks a model by calling the workspace, which a unit test must not do.
+      config: {
+        agentMaxStepsCheck: false,
+        agents: { analyst: { instructions: "Answer directly." } },
+      },
       context: undefined,
       log,
     });

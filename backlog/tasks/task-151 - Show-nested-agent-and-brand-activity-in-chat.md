@@ -5,6 +5,7 @@ status: In Progress
 assignee:
   - '@opencode'
 created_date: '2026-12-29T18:51:10Z'
+updated_date: '2026-12-29T19:53:55Z'
 labels: []
 dependencies: []
 ordinal: 18000
@@ -35,3 +36,9 @@ Long deck builds look idle behind a single tool call. Brand progress is buried i
 <!-- SECTION:PLAN:BEGIN -->
 Verify native Mastra forwarding with a scripted child. Reuse the existing progress writer and recursive Activity, check Paseo following behavior, and verify formatted and raw views in Chromium.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Nested work is one tool_call event rendered by toolActivityItem at any depth. Verified live on the demo with a 7-Eleven deck run after deploy. Unit tests cover live, saved, replayed, nested, thrown and brand-stage calls.
+<!-- SECTION:NOTES:END -->

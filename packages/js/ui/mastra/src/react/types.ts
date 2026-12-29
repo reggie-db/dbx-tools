@@ -49,6 +49,8 @@ export type ToolEvent = {
   /** Complete tool result/error as emitted by Mastra. */
   output?: unknown;
   progress?: ToolProgress[];
+  /** Calls made inside this one, such as a delegated agent's tools, in the order they started. */
+  children?: ToolEvent[];
 };
 
 /**

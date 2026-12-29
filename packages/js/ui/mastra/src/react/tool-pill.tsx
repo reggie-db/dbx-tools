@@ -7,7 +7,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@databricks/appkit-ui/react";
-import { capitalize, isRecord, toLabel } from "@dbx-tools/shared-core";
+import { boundedPayload, capitalize, isRecord, toLabel } from "@dbx-tools/shared-core";
 import {
   GenieAgentTextMetadataSchema,
   GenieMessageSchema,
@@ -95,7 +95,7 @@ export const humanizeToolName = (toolName: string): string => {
  * server-side label generator.
  */
 const runningLabelFor = (event: ToolEvent): string => {
-  const progress = withoutSteps(event.progress);
+  const progress = event.progress ?? [];
   for (let index = progress.length - 1; index >= 0; index--) {
     const update = progress[index];
     if (update?.type === "tool_status" && update.presentation?.phase === "after") continue;
@@ -685,64 +685,6 @@ const RawToolPayload = ({
     />
   );
 
-/** Bound recursive tool payloads before mounting the table/Markdown renderers. */
-export function boundedToolPayload(
-  value: unknown,
-  budget: { remaining: number; characters: number } = {
-    remaining: MAX_PREVIEW_ITEMS,
-    characters: MAX_PREVIEW_STRING_LENGTH * 2,
-  },
-  seen = new WeakSet<object>(),
-): { value: unknown; truncated: boolean } {
-  if (budget.remaining <= 0) return { value: "[Preview truncated]", truncated: true };
-  budget.remaining -= 1;
-  if (typeof value === "string") {
-    const length = Math.min(budget.characters, MAX_PREVIEW_STRING_LENGTH);
-    budget.characters -= Math.min(length, value.length);
-    return value.length > length
-      ? {
-          value: `${value.slice(0, length)}\n\n[Preview truncated]`,
-          truncated: true,
-        }
-      : { value, truncated: false };
-  }
-  if (value === null || typeof value !== "object") return { value, truncated: false };
-  if (seen.has(value)) return { value: "[Repeated reference]", truncated: true };
-  seen.add(value);
-  let truncated = false;
-  if (Array.isArray(value)) {
-    const result: unknown[] = [];
-    for (const item of value) {
-      if (budget.remaining <= 0) {
-        truncated = true;
-        break;
-      }
-      const bounded = boundedToolPayload(item, budget, seen);
-      result.push(bounded.value);
-      truncated ||= bounded.truncated;
-    }
-    if (result.length < value.length) {
-      result.push(`[${value.length - result.length} more items]`);
-      truncated = true;
-    }
-    return { value: result, truncated };
-  }
-  const result: Record<string, unknown> = Object.create(null);
-  for (const key in value) {
-    if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
-    if (budget.remaining <= 0) {
-      truncated = true;
-      break;
-    }
-    const bounded = boundedToolPayload((value as Record<string, unknown>)[key], budget, seen);
-    result[key.slice(0, 120)] = bounded.value;
-    truncated ||= key.length > 120;
-    truncated ||= bounded.truncated;
-  }
-  if (truncated) result.__preview = "Additional fields or nested values may be omitted";
-  return { value: result, truncated };
-}
-
 const ToolPayloadPreview = ({
   value,
   label,
@@ -758,7 +700,7 @@ const ToolPayloadPreview = ({
     typeof value === "string" && value.length <= MAX_PREVIEW_STRING_LENGTH
       ? structuredToolPayload(value)
       : undefined;
-  const preview = boundedToolPayload(nested ?? value);
+  const preview = boundedPayload(nested ?? value);
   return (
     <div className="max-w-full overflow-x-auto">
       {preview.truncated ? (
@@ -962,7 +904,7 @@ const toolStatusProgressDetail = (event: ToolEvent): string | undefined => {
   ) {
     return undefined;
   }
-  return [...withoutSteps(event.progress)]
+  return [...(event.progress ?? [])]
     .reverse()
     .find(
       (progress): progress is ToolStatusProgress =>
@@ -1005,7 +947,7 @@ const progressEventStatus = (update: ToolProgress): ActivityItem["status"] =>
     : "complete";
 
 const progressEventItems = (event: ToolEvent): ActivityItem[] => {
-  const progress = withoutSteps(event.progress).filter(
+  const progress = (event.progress ?? []).filter(
     (update) => update.type !== "tool_status" || !update.presentation,
   );
   return progress.map((update, index): ActivityItem => ({
@@ -1014,7 +956,7 @@ const progressEventItems = (event: ToolEvent): ActivityItem[] => {
     title: progressEventLabel(update),
     status: progressEventStatus(update),
     renderDetails: () => (
-      <RecordPreview value={boundedToolPayload(update).value} linkSafety={CHAT_LINK_SAFETY} />
+      <RecordPreview value={boundedPayload(update).value} linkSafety={CHAT_LINK_SAFETY} />
     ),
   }));
 };
@@ -1049,7 +991,7 @@ const hasExpandableDetails = (event: ToolEvent): boolean => {
   }
   if (event.output !== undefined) return true;
   // Other progress records already have their own entries under Events.
-  return withoutSteps(event.progress).some(
+  return (event.progress ?? []).some(
     (progress) =>
       progress.type === "tool_status" &&
       (progress.status === "search" ||
@@ -1076,7 +1018,7 @@ export const ToolCallDetails = ({
   const inputPresentation = toolInputPresentation(event.toolName, event.input);
   const outputPresentation =
     event.toolName === "execute_typescript" && "output" in event
-      ? toolOutputPresentation(event.toolName, boundedToolPayload(event.output).value)
+      ? toolOutputPresentation(event.toolName, boundedPayload(event.output).value)
       : undefined;
   const input =
     inputPresentation && !raw ? (
@@ -1185,49 +1127,21 @@ export function activitySemanticIcon(kind: ActivityPresentationData["kind"]) {
   return <Icon aria-hidden="true" />;
 }
 
-/** Updates that are rows of their own under a call, such as a delegated agent's tool calls. */
-const isStep = (update: ToolProgress): update is ToolStatusProgress =>
-  update.type === "tool_status" && update.step !== undefined;
-
-const withoutSteps = (progress: ToolEvent["progress"]): ToolProgress[] =>
-  (progress ?? []).filter((update) => !isStep(update));
-
-/** One row per step in the order each started, showing its latest update. */
-function stepActivityItems(event: ToolEvent): ActivityItem[] {
-  const latest = new Map<string, ToolStatusProgress>();
-  for (const update of event.progress ?? []) {
-    if (isStep(update)) latest.set(update.step!.id, update);
-  }
-  return [...latest].map(([id, update]): ActivityItem => {
-    const running = update.step!.status === "running";
-    // A call that has ended leaves no step running.
-    const status =
-      running && event.status !== "running"
-        ? event.status === "error"
-          ? "error"
-          : event.status === "cancelled"
-            ? "cancelled"
-            : "complete"
-        : update.step!.status;
-    return {
-      id: `step-${event.id}-${id}`,
-      kind: "event",
-      title: update.message,
-      status,
-      description: update.detail ?? update.url,
-    };
-  });
-}
-
 /** Adapt a native tool call and its complete event log to the shared activity presenter. */
 export function toolActivityItem(
   event: ToolEvent,
   expandReasoning: Parameters<typeof thoughtActivityItem>[3] = "auto",
 ): ActivityItem {
-  const progress = withoutSteps(event.progress).filter(
+  const progress = (event.progress ?? []).filter(
     (update) => update.type !== "tool_status" || !update.presentation,
   );
-  const steps = stepActivityItems(event);
+  // A nested call is an ordinary call; one still open when its parent ended, ended with it.
+  const calls = (event.children ?? []).map((child) =>
+    toolActivityItem(
+      child.status === "running" ? { ...child, status: event.status } : child,
+      expandReasoning,
+    ),
+  );
   const presentation = toolEventPresentation(event);
   const outputMessage = GenieMessageSchema.safeParse(
     isRecord(event.output) && "message" in event.output ? event.output.message : event.output,
@@ -1269,12 +1183,15 @@ export function toolActivityItem(
   ) {
     issues.add(outputMessage.data.message_id ?? outputMessage.data.id ?? "genie-error");
   }
-  for (const step of steps) {
-    if (step.status === "error" || step.status === "warning") issues.add(step.id);
-  }
-  const current = [...steps].reverse().find((step) => step.status === "running") ?? steps.at(-1);
+  const nestedIssueCount = calls.reduce(
+    (count, call) =>
+      count + (call.issueCount || Number(call.status === "error" || call.status === "warning")),
+    0,
+  );
+  const nestedCallCount = calls.reduce((count, call) => count + 1 + (call.nestedCallCount ?? 0), 0);
+  const current = [...calls].reverse().find((call) => call.status === "running") ?? calls.at(-1);
   if (current && event.status === "running") headline = String(current.title);
-  const issueCount = issues.size;
+  const issueCount = issues.size + nestedIssueCount;
   const question = genie ? askGenieQuestion(event) : undefined;
   return {
     id: `tool-${event.id}`,
@@ -1297,6 +1214,14 @@ export function toolActivityItem(
           : (presentation?.status ?? (event.status === "done" ? "complete" : event.status)),
     description: presentation?.detail ?? (genie ? undefined : askGenieQuestion(event)),
     headline,
+    ...(nestedCallCount
+      ? {
+          nestedCallCount,
+          ...(event.status === "cancelled"
+            ? {}
+            : { meta: `${nestedCallCount} ${nestedCallCount === 1 ? "step" : "steps"}` }),
+        }
+      : {}),
     ...(question
       ? {
           renderDetails: () => (
@@ -1310,7 +1235,7 @@ export function toolActivityItem(
         : {}),
     getChildren: genie
       ? () => [
-          ...steps,
+          ...calls,
           ...genieActivityItems(event, expandReasoning),
           ...("input" in event || event.output !== undefined
             ? [
@@ -1327,9 +1252,9 @@ export function toolActivityItem(
               ]
             : []),
         ]
-      : progress.length || steps.length
+      : progress.length || calls.length
         ? () => [
-            ...steps,
+            ...calls,
             ...(progress.length
               ? [
                   {
@@ -1339,14 +1264,14 @@ export function toolActivityItem(
                     status: "complete" as const,
                     meta: progress.length > 1 ? `${progress.length}` : undefined,
                     getChildren: () => progressEventItems(event),
-                    issueCount,
+                    issueCount: issues.size,
                   },
                 ]
               : []),
           ]
         : undefined,
-    // Steps are the point of a running call, so they show without another click.
-    ...(steps.length && event.status === "running" ? { defaultOpen: true } : {}),
+    // Nested calls are the point of a running call, so they show without another click.
+    ...(calls.length && event.status === "running" ? { defaultOpen: true } : {}),
     issueCount,
   };
 }

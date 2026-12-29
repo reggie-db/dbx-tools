@@ -53,14 +53,12 @@ function scripted(...replies: Array<{ text: string } | { tool: string; input: ob
 /** Stands in for a rendered slide, which must not reach the delegating chat again. */
 const PAYLOAD = "x".repeat(50_000);
 
-const stepsIn = (parts: Array<{ type: string; data?: unknown }>) =>
+const callsIn = (parts: Array<{ type: string; data?: unknown }>) =>
   parts
     .filter((part) => part.type === TOOL_PROGRESS_PART_TYPE)
     .map((part) => ToolProgressPartDataSchema.parse(part.data))
     .flatMap(({ toolCallId, event }) =>
-      event.type === "tool_status" && event.step
-        ? [[toolCallId, event.message, event.step.status]]
-        : [],
+      event.type === "tool_call" ? [[toolCallId, event.toolName, event.status]] : [],
     );
 
 describe("delegated activity", () => {
@@ -74,7 +72,8 @@ describe("delegated activity", () => {
           ...base,
           instructions: "Delegate.",
           agents: ["builder"],
-          model: scripted({ tool: "agent-builder", input: { prompt: "Build." } }),
+          // The calling model's guess at a limit must not cut the child short.
+          model: scripted({ tool: "agent-builder", input: { prompt: "Build.", maxSteps: 3 } }),
         },
         builder: {
           ...base,
@@ -88,7 +87,11 @@ describe("delegated activity", () => {
               execute: async () => ({ image: PAYLOAD }),
             }),
           },
-          model: scripted({ tool: "render", input: {} }),
+          model: scripted(
+            { tool: "render", input: {} },
+            { tool: "render", input: {} },
+            { tool: "render", input: {} },
+          ),
         },
       };
       const built = await buildAgents({
@@ -122,28 +125,32 @@ describe("delegated activity", () => {
       for await (const chunk of stream as unknown as AsyncIterable<(typeof chunks)[number]>) {
         chunks.push(chunk);
       }
-      const expected = [
-        ["agent-builder-1", "Render", "running"],
-        ["agent-builder-1", "Render", "complete"],
-      ];
-      assert.deepEqual(stepsIn(chunks), expected);
+      const expected = Array.from({ length: 3 }, () => [
+        ["agent-builder-1", "render", "running"],
+        ["agent-builder-1", "render", "done"],
+      ]).flat();
+      assert.deepEqual(callsIn(chunks), expected);
+      const result = chunks.find((chunk) => chunk.type === "tool-output-available") as unknown as {
+        output: { text: string };
+      };
+      assert.equal(result.output.text, "Done.");
       assert.equal(
         chunks.some((chunk) => chunk.type.startsWith("data-tool-agent")),
         false,
       );
-      // The child's payload stays in the delegation result; progress adds no copies of it.
+      // A saved turn keeps a bounded copy of each payload.
       const progress = chunks.filter((chunk) => chunk.type === TOOL_PROGRESS_PART_TYPE);
-      assert.ok(JSON.stringify(progress).length < 2_000);
+      assert.ok(JSON.stringify(progress).length < 24_000);
 
       const history = await memory.recall({ threadId: "thread", resourceId: "alice" });
       const saved = convertMessages(JSON.parse(JSON.stringify(history.messages)))
         .to("AIV5.UI")
         .flatMap((message) => message.parts ?? []) as Array<{ type: string; data?: unknown }>;
-      assert.deepEqual(stepsIn(saved), expected);
+      assert.deepEqual(callsIn(saved), expected);
     });
   }
 
-  it("closes the step of a child tool that threw and passes its progress up", async () => {
+  it("ends the call of a child tool that threw", async () => {
     const base = { ambientTools: false, backgroundTurns: false, workspace: () => undefined };
     const built = await buildAgents({
       config: {
@@ -199,13 +206,13 @@ describe("delegated activity", () => {
     for await (const chunk of stream as unknown as AsyncIterable<(typeof chunks)[number]>) {
       chunks.push(chunk);
     }
-    assert.deepEqual(stepsIn(chunks), [
-      ["agent-builder-1", "Publish", "running"],
-      ["agent-builder-1", "Publish", "warning"],
+    assert.deepEqual(callsIn(chunks), [
+      ["agent-builder-1", "publish", "running"],
+      ["agent-builder-1", "publish", "error"],
     ]);
   });
 
-  it("reports steps of a nested delegation on the chat's own call and replays them", async () => {
+  it("keeps a nested delegation's calls under the call that made them and replays them", async () => {
     const base = { ambientTools: false, backgroundTurns: true, workspace: () => undefined };
     const delegate = (agent: string) => ({
       ...base,
@@ -259,11 +266,11 @@ describe("delegated activity", () => {
     }) as unknown as AsyncIterable<(typeof chunks)[number]>) {
       chunks.push(chunk);
     }
-    assert.deepEqual(stepsIn(chunks), [
-      ["agent-builder-1", "Agent Artist", "running"],
-      ["agent-builder-1", "Render", "running"],
-      ["agent-builder-1", "Render", "complete"],
-      ["agent-builder-1", "Agent Artist", "complete"],
+    assert.deepEqual(callsIn(chunks), [
+      ["agent-builder-1", "agent-artist", "running"],
+      ["agent-artist-1", "render", "running"],
+      ["agent-artist-1", "render", "done"],
+      ["agent-builder-1", "agent-artist", "done"],
     ]);
   });
 });

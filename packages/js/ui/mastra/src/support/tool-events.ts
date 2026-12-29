@@ -20,7 +20,7 @@ export function toolEventsFromParts(parts: UIMessage["parts"]): ToolEvent[] {
       ...(done ? { output: part.output } : error ? { output: { error: part.errorText } } : {}),
     };
   });
-  const byId = new Map(events.map((event) => [event.id, event]));
+  const byId = new Map<string, ToolEvent>(events.map((event) => [event.id, event]));
   for (const part of parts) {
     const progress =
       part.type === GENIE_PROGRESS_PART_TYPE
@@ -32,7 +32,19 @@ export function toolEventsFromParts(parts: UIMessage["parts"]): ToolEvent[] {
     if (!progress.success) continue;
     const event = byId.get(progress.data.toolCallId);
     if (!event) continue;
-    event.progress = [...(event.progress ?? []), progress.data.event];
+    const update = progress.data.event;
+    if (update.type !== "tool_call") {
+      event.progress = [...(event.progress ?? []), update];
+      continue;
+    }
+    const { type: _type, ...call } = update;
+    const known = byId.get(call.id);
+    if (known) {
+      Object.assign(known, call);
+    } else {
+      byId.set(call.id, call);
+      event.children = [...(event.children ?? []), call];
+    }
   }
   return events;
 }

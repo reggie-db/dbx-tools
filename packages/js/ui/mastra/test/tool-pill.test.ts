@@ -15,7 +15,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DataGrid } from "../src/react/data-grid.tsx";
 
 import {
-  boundedToolPayload,
   genieActivityItems,
   isEmptyToolObject,
   ToolCallDetails,
@@ -69,39 +68,52 @@ describe("tool activity adapter", () => {
     assert.equal(item.getChildren?.()[0]?.getChildren?.().length, 101);
   });
 
-  it("shows declared steps as rows and names the current one on the closed call", () => {
-    const step = (id: string, status: "running" | "complete" | "warning", message: string) => ({
-      type: "tool_status" as const,
-      status: "step",
-      message,
-      step: { id, status },
-    });
-    const call = {
+  it("renders nested calls exactly like top-level calls", () => {
+    const child = {
+      id: "child",
+      toolName: "execute_typescript",
+      status: "done" as const,
+      input: { code: "return 1" },
+      output: { success: true, result: 1 },
+    };
+    const parent = {
       id: "tool-1",
       toolName: "agent-deck_builder",
-      progress: [
-        step("a", "running", "List Brands"),
-        step("a", "complete", "List Brands"),
-        step("b", "warning", "Execute Typescript"),
-        step("c", "running", "Deck Render"),
-      ],
+      children: [child, { id: "render", toolName: "deck_render", status: "running" as const }],
     };
-    const running = toolActivityItem({ ...call, status: "running" });
+    const running = toolActivityItem({ ...parent, status: "running" });
     assert.equal(running.title, "Agent Deck Builder");
     assert.equal(running.headline, "Deck Render");
     assert.equal(running.defaultOpen, true);
-    assert.equal(running.issueCount, 1);
-    assert.deepEqual(
-      running.getChildren?.().map((row) => [row.title, row.status]),
-      [
-        ["List Brands", "complete"],
-        ["Execute Typescript", "warning"],
-        ["Deck Render", "running"],
+    assert.equal(running.meta, "2 steps");
+    const outer = toolActivityItem({
+      id: "outer",
+      toolName: "agent-main",
+      status: "running",
+      children: [
+        { ...parent, status: "running" },
+        { id: "bad", toolName: "deck_lint", status: "error" },
+        { id: "worse", toolName: "deck_lint", status: "error" },
       ],
+    });
+    assert.equal(outer.nestedCallCount, 5);
+    assert.equal(outer.issueCount, 2);
+    assert.match(
+      renderToStaticMarkup(
+        createElement(Activity, { items: [outer], status: "running", label: "Activity" }),
+      ),
+      /6 steps/,
     );
-    const done = toolActivityItem({ ...call, status: "done" });
-    assert.equal(done.defaultOpen, undefined);
-    assert.equal(done.getChildren?.().at(-1)?.status, "complete");
+    const [nested] = running.getChildren!();
+    const alone = toolActivityItem(child);
+    assert.deepEqual(Object.keys(nested!), Object.keys(alone));
+    assert.equal(nested!.title, alone.title);
+    assert.equal(
+      renderToStaticMarkup(createElement("div", null, nested!.renderDetails?.())),
+      renderToStaticMarkup(createElement("div", null, alone.renderDetails?.())),
+    );
+    const stopped = toolActivityItem({ ...parent, status: "cancelled" });
+    assert.equal(stopped.getChildren?.().at(-1)?.status, "cancelled");
   });
 
   it("keeps failed call status and lazy full payload details", () => {
@@ -131,16 +143,6 @@ describe("bounded tool display", () => {
       120,
     );
     assert.equal(progressEventLabel({ type: "rows", space_id: "x", row_count: 7 }), "Rows");
-  });
-
-  it("bounds nested objects and strings before constructing a record table", () => {
-    const data = {
-      rows: Array.from({ length: 10_000 }, (_, i) => ({ index: i, payload: "x".repeat(20_000) })),
-    };
-    const preview = boundedToolPayload(data);
-    assert.equal(preview.truncated, true);
-    assert.ok(JSON.stringify(preview.value).length < 20_000);
-    assert.deepEqual(data.rows.at(-1), { index: 9_999, payload: "x".repeat(20_000) });
   });
 
   it("does not construct event rows before the event log is opened", () => {

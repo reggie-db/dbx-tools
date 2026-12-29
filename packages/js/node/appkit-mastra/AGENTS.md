@@ -107,10 +107,11 @@ unconfirmed write.
 - Preserve query parameters on mount-relative rewrites, including the replay
   snapshot selector.
 
-Show delegated agents as compact steps under the delegating call. The child
-publishes them through Mastra's native writer, so live, reconnected and saved
-turns agree. Keep Mastra's sub-agent metadata parts off: each one repeats every
-child result, so a long run sends hundreds of megabytes.
+Publish work inside a call, such as a delegated agent's tools or brand stages, as
+`tool_call` progress events with bounded payloads. Later progress for that work
+uses the nested call's own id. Producers add no other event shape for nesting.
+Keep Mastra's sub-agent metadata parts off: each one repeats every child result,
+so a long run sends hundreds of megabytes.
 
 Probe replay through the API, not download controls:
 `bun scripts/chat-trace-probe.ts --app http://127.0.0.1:8585 --agent support --thread <threadId> --replay-run <runId> --output .tmp/turn-replay.json`

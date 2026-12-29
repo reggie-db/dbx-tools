@@ -42,7 +42,10 @@ export async function safeWriteProgress(
   }
   try {
     await writer.custom({
-      type: event.type === "tool_status" ? TOOL_PROGRESS_PART_TYPE : GENIE_PROGRESS_PART_TYPE,
+      type:
+        event.type === "tool_status" || event.type === "tool_call"
+          ? TOOL_PROGRESS_PART_TYPE
+          : GENIE_PROGRESS_PART_TYPE,
       data: { toolCallId, event },
       ...(partId ? { id: partId } : {}),
     });
