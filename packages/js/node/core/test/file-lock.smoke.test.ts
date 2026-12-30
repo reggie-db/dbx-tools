@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 
+import { bunExecutable } from "../src/bin.ts";
 import { withFileLock } from "../src/file-lock.ts";
 
 const TIMED_OUT = { name: "LockTimeoutError" };
+const run = promisify(execFile);
 
 describe("withFileLock", () => {
   let lockDirectory: string;
@@ -35,6 +39,25 @@ describe("withFileLock", () => {
       /callback failed/,
     );
     assert.equal(await withFileLock("solo", () => "again", options), "again");
+  });
+
+  it("accepts every key on Node, where some hashed names start with a hyphen", async () => {
+    // Node runs the published JavaScript, not the TypeScript source.
+    const source = join(lockDirectory, "probe.ts");
+    const bundle = join(lockDirectory, "probe.mjs");
+    writeFileSync(
+      source,
+      `
+        import { withFileLock } from ${JSON.stringify(join(import.meta.dirname, "../src/file-lock.ts"))};
+        for (let i = 0; i < 300; i += 1) {
+          await withFileLock(["probe", i], () => undefined, {
+            lockDirectory: ${JSON.stringify(lockDirectory)},
+          });
+        }
+      `,
+    );
+    await run(bunExecutable(), ["build", source, "--target=node", `--outfile=${bundle}`]);
+    await run("node", [bundle]);
   });
 
   it("serializes callers in one process", async () => {

@@ -255,6 +255,27 @@ describe("lazy command package installation with Bun", () => {
     assert.equal(second.stdout.trim(), "dbx-fake-a@1.0.0,@dbx-fake/c@1.0.0 first cleared");
   });
 
+  it("continues in Bun when the bin started under Node", async () => {
+    const root = fakeCli("bun-runtime", { "dbx-fake-a": "1.0.0" });
+    const main = join(root, "src", "runtime.mjs");
+    // Node runs the published JavaScript, not the TypeScript source.
+    const installer = join(root, "src", "installer.mjs");
+    await run(bunExecutable(), ["build", INSTALLER, "--target=node", `--outfile=${installer}`]);
+    writeFileSync(
+      main,
+      [
+        `const { preparePackages } = await import(${JSON.stringify(installer)});`,
+        `await preparePackages(["dbx-fake-a"], { root: ${JSON.stringify(root)} });`,
+        `console.log(process.versions.bun ? "bun" : "node", process.argv.slice(2).join(","));`,
+      ].join("\n"),
+    );
+    const env = { ...process.env, npm_config_registry: registry, NPM_CONFIG_REGISTRY: registry };
+    for (const attempt of ["installing", "installed"]) {
+      const { stdout } = await run("node", [main, "slides", "--help"], { cwd: root, env });
+      assert.equal(stdout.trim(), "bun slides,--help", attempt);
+    }
+  });
+
   it("resolves packages in every concurrent first invocation", async () => {
     const root = fakeCli("relaunch-concurrent", { "dbx-fake-a": "1.0.0", "@dbx-fake/c": "1.0.0" });
     const main = join(root, "src", "main.ts");

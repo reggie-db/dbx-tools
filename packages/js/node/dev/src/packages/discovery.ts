@@ -515,6 +515,8 @@ export async function discoverPackages(
       // Loqkit otherwise derives the namespace from the working directory, which would let
       // processes sharing this cache take different locks.
       namespace: "@dbx-tools/dev",
+      // Node refuses the Web Lock names loqkit hashes when one starts with "-".
+      scope: { worker: false },
       lockDirectory: join(normalized.options.cacheDirectory, ".locks"),
       timeout: normalized.options.lockTimeoutMs,
       predicate: async ({ state }) => {

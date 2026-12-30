@@ -38,6 +38,10 @@ export async function withFileLock<T>(
   const result = await withLock({}, fn, {
     ...options,
     key,
+    // Loqkit's worker-thread layer names Web Locks with its hashed key. Node refuses a name
+    // that starts with "-", so about one key in sixty would fail there. The file layers
+    // already exclude other threads.
+    scope: { worker: false },
     // Loqkit otherwise derives the namespace from the working directory, so processes
     // started in different directories would take different locks.
     namespace: "@dbx-tools/core",

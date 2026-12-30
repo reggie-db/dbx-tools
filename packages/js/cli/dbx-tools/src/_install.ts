@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { installPackage } from "@antfu/install-pkg";
 import {
   bunExecutable,
+  executableOnPath,
   readJsonFileSync,
   spawn,
   withFileLock,
@@ -229,15 +230,24 @@ export function ensureFeature(
 /**
  * Make `packages` resolvable for the current invocation.
  *
- * When any package was missing, the same command line runs again in a fresh
- * process once they are installed and this process exits with its status, so
- * every module resolves against the installed packages without re-running a
- * failed import.
+ * Bun installs these packages and some use its APIs, so a bin that started
+ * under Node first runs the same command line under Bun. When any package was
+ * missing, the command line runs again in a fresh process once they are
+ * installed, so every module resolves against them without re-running a failed
+ * import. A relaunching process exits with its child's status.
  */
 export async function preparePackages(
   packages: readonly string[],
   options: EnsurePackagesOptions = {},
 ): Promise<void> {
+  if (packages.length === 0) return;
+  if (!process.versions.bun) {
+    if (!executableOnPath("bun")) {
+      throw new Error("This command runs on Bun. Install it from https://bun.sh, then try again.");
+    }
+    // Node's own flags mean nothing to Bun.
+    await relaunch(bunExecutable(), process.argv.slice(1), process.env);
+  }
   // Child processes of this command prepare their own packages independently.
   const relaunchedProcess = process.env[RELAUNCHED_ENVIRONMENT] !== undefined;
   delete process.env[RELAUNCHED_ENVIRONMENT];
@@ -248,17 +258,21 @@ export async function preparePackages(
         "reinstall the dbx CLI to replace its command packages",
     );
   }
-  const relaunched = await spawn(
-    process.execPath,
-    [...process.execArgv, ...process.argv.slice(1)],
-    {
-      env: { ...process.env, [RELAUNCHED_ENVIRONMENT]: "1" },
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
-    },
-  );
-  process.exit(relaunched.exitCode);
+  await relaunch(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+    ...process.env,
+    [RELAUNCHED_ENVIRONMENT]: "1",
+  });
+}
+
+/** Run this command again in a new process and exit with its status. */
+async function relaunch(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<never> {
+  const child = await spawn(command, args, {
+    env,
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  process.exit(child.exitCode);
 }
 
 /** {@link preparePackages} for one `dbx` command's package set. */

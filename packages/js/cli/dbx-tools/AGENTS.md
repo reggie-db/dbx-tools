@@ -36,7 +36,9 @@ Exceptions:
 `src/features/features.ts` lists the packages each command installs on first use,
 and Projen derives this package's optional peers from it. List what the command's
 modules import, plus optional peers of those packages that the command reaches.
-Do not list packages the owner already depends on. Run `bunx projen` after editing it.
+Do not list packages the owner already depends on.
+A command with listed packages always runs under Bun: a bin that starts under Node
+relaunches itself, so command modules and their packages may use Bun APIs. Run `bunx projen` after editing it.
 
 `test/runtime-dependencies.test.ts` enforces these rules. Run `bun run docs:cli`
 after changing a schema or description, and review the generated command reference.

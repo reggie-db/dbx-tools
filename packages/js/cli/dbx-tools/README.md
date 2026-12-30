@@ -18,6 +18,10 @@ packages at the CLI's exact version and third-party packages at the range its
 manifest declares. Later runs reuse them without contacting the registry. A
 newer CLI version reinstalls only the packages whose version no longer matches.
 
+Commands that install packages run under Bun. The `dbx` launcher may start under
+Node, for example after an npm install, and switches to Bun by itself. Bun must
+be on your `PATH`.
+
 Concurrent invocations install once. `dbx update` and `dbx --help` need no
 additional packages. The service-installing commands compile their binaries
 after their packages are installed, so installed services do not install
