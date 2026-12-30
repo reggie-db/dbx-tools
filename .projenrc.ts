@@ -100,7 +100,9 @@ const root = new projectJs.DBXToolsNodeProject({
     "commander@catalog:",
     "marked@catalog:",
     "node-stdlib-browser@^1.3.1",
+    // The demo deploy script grants Lakebase schemas through node-postgres.
     "pg@catalog:",
+    "@types/pg@catalog:",
     "pynect@catalog:",
     "sharp@catalog:",
     "whatwg-url@14.2.0",

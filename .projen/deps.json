@@ -101,6 +101,11 @@
       "type": "build"
     },
     {
+      "name": "@types/pg",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "ai",
       "version": "catalog:",
       "type": "build"
