@@ -218,10 +218,10 @@ export class GeneratorPlugin
 {
   static manifest = defineManifest<"generator">(manifest);
 
-  private readonly resolved: ResolvedGeneratorConfig = resolveGeneratorConfig(this.config);
+  protected readonly resolved: ResolvedGeneratorConfig = resolveGeneratorConfig(this.config);
   private readonly brandHistoryWrites = new Map<string, Promise<BrandHistoryEntry[]>>();
   private brandWorkflow: BrandGenerationWorkflow | undefined;
-  private operations: GeneratorOperations | undefined;
+  protected operations: GeneratorOperations | undefined;
   private workflow: GeneratorWorkflow | undefined;
 
   /** AppKit mount prefix used by browser clients. */
@@ -252,22 +252,7 @@ export class GeneratorPlugin
           autoInheritable: false,
           execute: async (input, signal) => {
             signal?.throwIfAborted();
-            const identity = userKey();
-            const initial = await this.startBrandRun(
-              identity,
-              await this.knownBrand(identity, input),
-            );
-            const report = this.reportBrandProgress(context, initial.id);
-            for await (const event of this.brandRunEvents(identity, initial.id, signal)) {
-              if (event.type === "progress") {
-                await report(event);
-              } else if (event.type === "result") {
-                return event.package;
-              } else {
-                throw new Error(event.message);
-              }
-            }
-            throw new Error("Brand generation was cancelled before completing.");
+            return this.generateSavedBrand(userKey(), input, context, signal);
           },
         }),
         {
@@ -477,7 +462,28 @@ export class GeneratorPlugin
     return executeFromRegistry(this.createToolRegistry(context), name, args, signal);
   }
 
-  private reportBrandProgress(
+  /** Generate one brand, report its stages and save it for the caller. */
+  protected async generateSavedBrand(
+    userKey: string,
+    request: BrandGenerationRequest,
+    context?: AgentToolExecutionContext,
+    signal?: AbortSignal,
+  ): Promise<BrandPackage> {
+    const initial = await this.startBrandRun(userKey, await this.knownBrand(userKey, request));
+    const report = this.reportBrandProgress(context, initial.id);
+    for await (const event of this.brandRunEvents(userKey, initial.id, signal)) {
+      if (event.type === "progress") {
+        await report(event);
+      } else if (event.type === "result") {
+        return event.package;
+      } else {
+        throw new Error(event.message);
+      }
+    }
+    throw new Error("Brand generation was cancelled before completing.");
+  }
+
+  protected reportBrandProgress(
     context?: AgentToolExecutionContext,
     groupId?: string,
   ): BrandProgressReporter {
@@ -978,7 +984,7 @@ export class GeneratorPlugin
     );
   }
 
-  private async readBrandHistory(userKey: string): Promise<BrandHistoryEntry[]> {
+  protected async readBrandHistory(userKey: string): Promise<BrandHistoryEntry[]> {
     // Chat tools once saved under the caller's own cache key, out of the page's reach.
     if (getCurrentActorId()) {
       const callerKey = this.brandHistoryKey(userKey);
@@ -1039,7 +1045,7 @@ export class GeneratorPlugin
   }
 
   /** Resolve the sibling web-search plugin without recreating its policy. */
-  private researchClient(): BrandResearchClient {
+  protected researchClient(): BrandResearchClient {
     const sibling = require(this.context, webSearch, this).exports();
     return {
       search: sibling.search,
@@ -1051,7 +1057,7 @@ export class GeneratorPlugin
   }
 
   /** Initialized operations or a clear lifecycle error. */
-  private requireOperations(): GeneratorOperations {
+  protected requireOperations(): GeneratorOperations {
     if (!this.operations) throw new Error("Generator plugin setup has not completed");
     return this.operations;
   }

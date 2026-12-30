@@ -37,6 +37,7 @@
     "@dbx-tools/appkit-generator": "workspace:*",
     "@dbx-tools/appkit-memory": "workspace:*",
     "@dbx-tools/appkit-model-gateway": "workspace:*",
+    "@dbx-tools/appkit-slides": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-fetch": "workspace:*",
     "@dbx-tools/cli-service": "workspace:*",
@@ -51,6 +52,7 @@
     "@dbx-tools/shared-graphiti": "workspace:*",
     "@dbx-tools/shared-model-gateway": "workspace:*",
     "@dbx-tools/tunnel": "workspace:*",
+    "@mastra/quickjs": "catalog:",
     "@types/bun": "1.4.5",
     "@types/node": "catalog:",
     "@types/semver": "catalog:",
@@ -63,6 +65,7 @@
     "@dbx-tools/appkit-generator": "workspace:*",
     "@dbx-tools/appkit-memory": "workspace:*",
     "@dbx-tools/appkit-model-gateway": "workspace:*",
+    "@dbx-tools/appkit-slides": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-fetch": "workspace:*",
     "@dbx-tools/cli-service": "workspace:*",
@@ -75,7 +78,8 @@
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/shared-graphiti": "workspace:*",
     "@dbx-tools/shared-model-gateway": "workspace:*",
-    "@dbx-tools/tunnel": "workspace:*"
+    "@dbx-tools/tunnel": "workspace:*",
+    "@mastra/quickjs": "catalog:"
   },
   "peerDependenciesMeta": {
     "@clack/prompts": {
@@ -94,6 +98,9 @@
       "optional": true
     },
     "@dbx-tools/appkit-model-gateway": {
+      "optional": true
+    },
+    "@dbx-tools/appkit-slides": {
       "optional": true
     },
     "@dbx-tools/auth": {
@@ -133,6 +140,9 @@
       "optional": true
     },
     "@dbx-tools/tunnel": {
+      "optional": true
+    },
+    "@mastra/quickjs": {
       "optional": true
     }
   },
@@ -221,6 +231,10 @@
         "types": "./lib/index.opencode.d.ts",
         "default": "./lib/index.opencode.js"
       },
+      "./slides": {
+        "types": "./lib/index.slides.d.ts",
+        "default": "./lib/index.slides.js"
+      },
       "./tunnel": {
         "types": "./lib/index.tunnel.d.ts",
         "default": "./lib/index.tunnel.js"
@@ -254,6 +268,7 @@
     "./lakebase-proxy": "./index.lakebase-proxy.ts",
     "./model-gateway": "./index.model-gateway.ts",
     "./opencode": "./index.opencode.ts",
+    "./slides": "./index.slides.ts",
     "./tunnel": "./index.tunnel.ts",
     "./update": "./index.update.ts",
     "./package.json": "./package.json"

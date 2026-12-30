@@ -6,6 +6,7 @@
  * `appkit` provides AppKit environment helpers.
  * `auth` manages Databricks OAuth and access tokens.
  * `brand` researches and exports portable brand packages.
+ * `slides` builds a branded slide deck from a request.
  * `opencode` runs pinned native OpenCode through Bun with Databricks routing.
  * `update` upgrades the globally installed CLI.
  * `tunnel` runs a public portr tunnel with passwordless access gating.
@@ -58,6 +59,10 @@ const FORWARDED_COMMANDS = {
   brand: {
     description: "Research and export a portable brand package",
     load: async () => (await import("../brand/cli.ts")).buildProgram,
+  },
+  slides: {
+    description: "Build a branded slide deck from a request",
+    load: async () => (await import("../slides/cli.ts")).buildProgram,
   },
   tunnel: {
     description: "Run a public portr tunnel with an email-OTP gate",

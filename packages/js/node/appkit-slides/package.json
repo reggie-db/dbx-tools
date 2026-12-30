@@ -22,10 +22,24 @@
     "projen": "projen"
   },
   "devDependencies": {
+    "@dbx-tools/appkit-generator": "workspace:*",
     "@mastra/mcp": "catalog:",
+    "@mastra/quickjs": "catalog:",
     "@types/node": "catalog:",
     "typescript": "^5.9.3",
     "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@dbx-tools/appkit-generator": "workspace:*",
+    "@mastra/quickjs": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "@dbx-tools/appkit-generator": {
+      "optional": true
+    },
+    "@mastra/quickjs": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@databricks/appkit": "catalog:",
@@ -49,6 +63,10 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
+      "./build": {
+        "types": "./lib/index.build.d.ts",
+        "default": "./lib/index.build.js"
+      },
       "./package.json": "./package.json"
     }
   },
@@ -62,6 +80,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./build": "./index.build.ts",
     "./package.json": "./package.json"
   },
   "files": [

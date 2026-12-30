@@ -118,6 +118,17 @@ dbx brand "Retail analytics for store operators" \
   --output branding/acme-retail
 ```
 
+## Build a slide deck
+
+```sh
+dbx slides "A 12 slide plan for Acme's store launch" --profile <name> \
+  --brand ./acme --file plan.md --export pptx --output ./acme-deck
+```
+
+The command builds the deck on this computer and prints where the slide images, contact
+sheet and exports are. `--brand` takes the directory `dbx brand` wrote. Without it the
+builder researches the brand first. A deck takes several minutes.
+
 ## Serve models to local tools
 
 ```sh
@@ -366,6 +377,7 @@ Each command is a thin parser over a package you can import directly:
 | `lakebase-proxy` | [`@dbx-tools/lakebase/proxy`](../../node/lakebase)                              |
 | `model-gateway`  | [`@dbx-tools/appkit-model-gateway/standalone`](../../node/appkit-model-gateway) |
 | `opencode`       | [`@dbx-tools/opencode`](../../node/opencode)                                    |
+| `slides`         | [`@dbx-tools/appkit-slides/build`](../../node/appkit-slides)                    |
 | `tunnel`         | [`@dbx-tools/tunnel/standalone`](../../node/tunnel)                             |
 
 To embed a command's Commander parser instead, import `buildProgram` from the
@@ -394,6 +406,7 @@ dbx [command]
 | `appkit`                               | AppKit helpers: resolve the environment an AppKit app would start with.            |
 | `auth [options]`                       | Authenticate to Databricks with user or machine OAuth                              |
 | `brand [options] <prompt>`             | Research a brand brief and export brand.yaml with web and mobile visual references |
+| `slides [options] <request>`           | Build a branded slide deck from a request                                          |
 | `tunnel [options] [command...]`        | Expose a local HTTP port or command through a public tunnel and passwordless auth  |
 | `lakebase-proxy [options]`             | Run a loopback PostgreSQL proxy for Databricks Lakebase                            |
 | `auth-proxy [options]`                 | Run a local proxy that adds Databricks credentials to upstream requests            |
@@ -714,6 +727,32 @@ dbx brand [options] <prompt>
 | `--no-showcase`               | Disable responsive html brand presentation and website mockups.                                                                         |
 | `-f, --force`                 | Replace files in an existing output directory. (default: false, env: FORCE)                                                             |
 | `--no-force`                  | Disable replace files in an existing output directory.                                                                                  |
+
+### `dbx slides`
+
+Build a branded slide deck from a request
+
+```sh
+dbx slides [options] <request>
+```
+
+#### Arguments
+
+| Argument  | Description                                                   |
+| --------- | ------------------------------------------------------------- |
+| `request` | what the deck should say, for whom, and how long it should be |
+
+#### Options
+
+| Option                     | Description                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `-p, --profile <value>`    | Databricks CLI profile. (env: DATABRICKS_CONFIG_PROFILE)                                                                             |
+| `-b, --brand <value>`      | Brand to use: a brand-package.json from `dbx brand`, its directory, or a saved brand entry. Omit to research the brand. (env: BRAND) |
+| `-f, --file <value>`       | Image, PDF or text file to build from. Repeat for more files. (default: [], env: FILE)                                               |
+| `-o, --output <value>`     | Directory for the deck, its images and exports. Omit for a temporary directory. (env: OUTPUT)                                        |
+| `-m, --model <value>`      | Model that builds the deck. Omit for the deck builder's defaults. (env: MODEL)                                                       |
+| `-e, --export <value>`     | Also export the deck as PowerPoint or PDF. Needs Chrome or Chromium. (default: [], env: EXPORT)                                      |
+| `-s, --slides-url <value>` | Use a slides server that is already running instead of starting one. (env: SLIDES_URL)                                               |
 
 ### `dbx tunnel`
 

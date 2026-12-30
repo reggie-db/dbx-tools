@@ -8,17 +8,10 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createWorkspaceClient } from "@dbx-tools/appkit";
-import {
-  runWebAssetPageFetch,
-  runWebFetch,
-  runWebFontFetch,
-  runWebImageFetch,
-  createWebSearchRuntime,
-  runWebSearch,
-} from "@dbx-tools/appkit-web-search";
 import type { BrandGenerationProgressEvent } from "@dbx-tools/shared-generator";
 
 import { generateBrandPackage } from "../generate.ts";
+import { createLocalResearchClient } from "../local.ts";
 import type { BrandResearch } from "../research.ts";
 import type { BrandExportOptions } from "./brand-export-options.ts";
 import { writeBrandPackage, type WrittenBrandPackage } from "./brand-package-writer.ts";
@@ -40,8 +33,7 @@ export async function exportBrandFromPrompt(
   const workspaceClient = await createWorkspaceClient({
     ...(options.profile ? { profile: options.profile } : {}),
   });
-  const host = await workspaceClient.getHost();
-  const runtime = createWebSearchRuntime({
+  const client = await createLocalResearchClient(workspaceClient, {
     ...(options.model ? { model: options.model } : {}),
   });
   let research: BrandResearch | undefined;
@@ -52,23 +44,7 @@ export async function exportBrandFromPrompt(
       ...(options.website ? { website: options.website } : {}),
     },
     {
-      client: {
-        search: (request, signal, writeProgress) =>
-          runWebSearch(
-            request,
-            runtime,
-            {
-              client: workspaceClient,
-              host,
-            },
-            signal,
-            writeProgress,
-          ),
-        fetch: (request, signal) => runWebFetch(request, runtime, signal),
-        fetchAssetPage: (request, signal) => runWebAssetPageFetch(request, runtime, signal),
-        fetchImage: (request, signal) => runWebImageFetch(request, runtime, signal),
-        fetchFont: (request, signal) => runWebFontFetch(request, runtime, signal),
-      },
+      client,
       workspaceClient,
       ...(options.model ? { model: options.model } : {}),
       maxSources: options.maxSources,

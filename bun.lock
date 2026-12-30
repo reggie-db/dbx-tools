@@ -161,6 +161,7 @@
         "@dbx-tools/appkit-generator": "workspace:*",
         "@dbx-tools/appkit-memory": "workspace:*",
         "@dbx-tools/appkit-model-gateway": "workspace:*",
+        "@dbx-tools/appkit-slides": "workspace:*",
         "@dbx-tools/auth": "workspace:*",
         "@dbx-tools/auth-fetch": "workspace:*",
         "@dbx-tools/cli-service": "workspace:*",
@@ -175,6 +176,7 @@
         "@dbx-tools/shared-graphiti": "workspace:*",
         "@dbx-tools/shared-model-gateway": "workspace:*",
         "@dbx-tools/tunnel": "workspace:*",
+        "@mastra/quickjs": "catalog:",
         "@types/bun": "1.4.5",
         "@types/node": "catalog:",
         "@types/semver": "catalog:",
@@ -187,6 +189,7 @@
         "@dbx-tools/appkit-generator": "workspace:*",
         "@dbx-tools/appkit-memory": "workspace:*",
         "@dbx-tools/appkit-model-gateway": "workspace:*",
+        "@dbx-tools/appkit-slides": "workspace:*",
         "@dbx-tools/auth": "workspace:*",
         "@dbx-tools/auth-fetch": "workspace:*",
         "@dbx-tools/cli-service": "workspace:*",
@@ -200,6 +203,7 @@
         "@dbx-tools/shared-graphiti": "workspace:*",
         "@dbx-tools/shared-model-gateway": "workspace:*",
         "@dbx-tools/tunnel": "workspace:*",
+        "@mastra/quickjs": "catalog:",
       },
       "optionalPeers": [
         "@clack/prompts",
@@ -208,6 +212,7 @@
         "@dbx-tools/appkit-generator",
         "@dbx-tools/appkit-memory",
         "@dbx-tools/appkit-model-gateway",
+        "@dbx-tools/appkit-slides",
         "@dbx-tools/auth",
         "@dbx-tools/auth-fetch",
         "@dbx-tools/cli-service",
@@ -221,6 +226,7 @@
         "@dbx-tools/shared-graphiti",
         "@dbx-tools/shared-model-gateway",
         "@dbx-tools/tunnel",
+        "@mastra/quickjs",
       ],
     },
     "packages/js/cli/service": {
@@ -496,11 +502,21 @@
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@dbx-tools/appkit-generator": "workspace:*",
         "@mastra/mcp": "catalog:",
+        "@mastra/quickjs": "catalog:",
         "@types/node": "catalog:",
         "typescript": "^5.9.3",
         "vitest": "catalog:",
       },
+      "peerDependencies": {
+        "@dbx-tools/appkit-generator": "workspace:*",
+        "@mastra/quickjs": "catalog:",
+      },
+      "optionalPeers": [
+        "@dbx-tools/appkit-generator",
+        "@mastra/quickjs",
+      ],
     },
     "packages/js/node/appkit-tunnel": {
       "name": "@dbx-tools/appkit-tunnel",
@@ -1461,7 +1477,7 @@
     "@databricks/sdk-modelserving": "0.53.0",
     "@databricks/sdk-postgres": "0.52.0",
     "@dbx-tools/dbx-model-catalog": "^0.8.1",
-    "@dbx-tools/slides": "0.1.10",
+    "@dbx-tools/slides": "0.1.11",
     "@fontsource/dm-sans": "5.3.0",
     "@mastra/ai-sdk": "1.12.1",
     "@mastra/client-js": "1.62.0",
@@ -1891,7 +1907,7 @@
 
     "@dbx-tools/shared-slides": ["@dbx-tools/shared-slides@workspace:packages/js/shared/slides"],
 
-    "@dbx-tools/slides": ["@dbx-tools/slides@0.1.10", "", { "dependencies": { "@antfu/install-pkg": "^2.1.0", "commander": "14.0.3", "fireargs": "^0.6.2", "loqkit": "1.0.0", "tar": "7.5.22", "zod": "4.6.1" }, "bin": { "dbx-slides-server": "./dist/bin.js" } }, "sha512-10Bd4oKRyvWwIZnDOe2ylvpHVs5W5srHmG41XWSqoNFEmLueIDf+r+fQTfqmO7m6LkTuMjOQ6khaA9PMyARUMg=="],
+    "@dbx-tools/slides": ["@dbx-tools/slides@0.1.11", "", { "dependencies": { "@antfu/install-pkg": "^2.1.0", "commander": "14.0.3", "fireargs": "^0.6.2", "loqkit": "1.0.0", "tar": "7.5.22", "zod": "4.6.1" }, "bin": { "dbx-slides-server": "./dist/bin.js" } }, "sha512-JmvgseJterOY0xzBAFZ/waJCFI72XABMZcmbYFVdjqKEq2B+AFb7BPSgoWXqGz1M7q5l4HgRTZ/4x7ZFvDYfrA=="],
 
     "@dbx-tools/tunnel": ["@dbx-tools/tunnel@workspace:packages/js/node/tunnel"],
 

@@ -22,6 +22,7 @@ export const FEATURE_PACKAGES = {
   appkit: ["@databricks/appkit", "@dbx-tools/appkit"],
   auth: ["@dbx-tools/auth"],
   brand: ["@dbx-tools/appkit-generator"],
+  slides: ["@dbx-tools/appkit-generator", "@dbx-tools/appkit-slides", "@mastra/quickjs"],
   tunnel: ["@dbx-tools/email", "@dbx-tools/tunnel"],
   "lakebase-proxy": [
     "@dbx-tools/auth",

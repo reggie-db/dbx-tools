@@ -26,6 +26,11 @@
       "type": "build"
     },
     {
+      "name": "@dbx-tools/appkit-slides",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/appkit",
       "version": "workspace:*",
       "type": "build"
@@ -101,6 +106,11 @@
       "type": "build"
     },
     {
+      "name": "@mastra/quickjs",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
       "name": "@types/bun",
       "version": "1.4.5",
       "type": "build"
@@ -142,6 +152,11 @@
     },
     {
       "name": "@dbx-tools/appkit-model-gateway",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/appkit-slides",
       "version": "workspace:*",
       "type": "peer"
     },
@@ -213,6 +228,11 @@
     {
       "name": "@dbx-tools/tunnel",
       "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@mastra/quickjs",
+      "version": "catalog:",
       "type": "peer"
     },
     {

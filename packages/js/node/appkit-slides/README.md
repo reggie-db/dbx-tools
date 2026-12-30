@@ -134,6 +134,20 @@ has no empty placeholder. A second model then looks at every slide, up to twice,
 sends back problems such as unreadable text or badly cropped images. If the review
 cannot run, the valid deck is delivered without it and a warning is logged.
 
+### Build a deck from the command line
+
+`dbx slides` builds one deck on this computer and writes its slide images, contact sheet
+and document. It installs what it needs the first time you run it.
+
+```sh
+dbx slides "A 12 slide plan for Acme's store launch" --profile <name> \
+  --brand ./acme/brand-package.json --file plan.md --export pptx --output ./acme-deck
+```
+
+`--brand` takes what `dbx brand` wrote. Without it the builder researches the brand and
+saves it beside the deck for next time. `@dbx-tools/appkit-slides/build` exposes the same
+`buildDeck(request, options)` to scripts.
+
 Add `@mastra/quickjs` to the app's own dependencies. It runs the Code Mode programs
 and is an optional peer, so a deployed app does not install it otherwise. Without it
 the builder starts but calls every tool one at a time.

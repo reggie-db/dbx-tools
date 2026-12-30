@@ -170,6 +170,7 @@
             "./test/root.test.ts",
             "./test/runtime-commands.test.ts",
             "./test/runtime-dependencies.test.ts",
+            "./test/slides.test.ts",
             "./test/tunnel-cli.test.ts",
             "./test/update-cli.test.ts"
           ]

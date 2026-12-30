@@ -1,7 +1,17 @@
 {
   "dependencies": [
     {
+      "name": "@dbx-tools/appkit-generator",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@mastra/mcp",
+      "version": "catalog:",
+      "type": "build"
+    },
+    {
+      "name": "@mastra/quickjs",
       "version": "catalog:",
       "type": "build"
     },
@@ -19,6 +29,16 @@
       "name": "vitest",
       "version": "catalog:",
       "type": "build"
+    },
+    {
+      "name": "@dbx-tools/appkit-generator",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@mastra/quickjs",
+      "version": "catalog:",
+      "type": "peer"
     },
     {
       "name": "@databricks/appkit",
