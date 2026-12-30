@@ -93,6 +93,7 @@ export function rankEndpoints(
             "endpoint.family",
             "endpoint.modelServiceName",
             "endpoint.serviceNames",
+            "endpoint.catalog.aliases",
           ],
           threshold,
           ignoreLocation: true,
@@ -222,8 +223,12 @@ function isDeprecated(endpoint: ServingEndpointSummary): boolean {
   return endpoint.catalog?.status === "deprecated" || endpoint.catalog?.status === "retired";
 }
 
+/**
+ * A `system.ai.*` duplicate of a model that also has a serving endpoint. A Unity
+ * Gateway-only model is not one: its service is the only way to reach it.
+ */
 function isSystemModel(endpoint: ServingEndpointSummary): boolean {
-  return endpoint.name.toLowerCase().startsWith("system.ai.");
+  return endpoint.name.toLowerCase().startsWith("system.ai.") && endpoint.unityGatewayOnly !== true;
 }
 
 function modelVariantRank(name: string): number {
@@ -244,5 +249,8 @@ function searchableValues(endpoint: ServingEndpointSummary): string[] {
     endpoint.family,
     endpoint.modelServiceName,
     ...Object.values(endpoint.serviceNames ?? {}),
+    // Catalog-documented names, such as the legacy endpoint name of a model whose
+    // record is keyed by its Unity Gateway service.
+    ...(endpoint.catalog?.aliases ?? []),
   ].filter((value): value is string => Boolean(value));
 }

@@ -448,6 +448,9 @@ export class DatabricksModelRegistry implements ModelRegistry {
         endpoint.modelServiceName,
         modelServiceName,
         ...Object.values(endpoint.serviceNames ?? {}),
+        // Catalog-documented names, such as databricks-claude-opus-5-6 for a model
+        // whose record is keyed by its Unity Gateway service.
+        ...(published?.aliases ?? []),
       ].filter((value): value is string => Boolean(value?.trim())),
     );
     const override = this.overrides.find(

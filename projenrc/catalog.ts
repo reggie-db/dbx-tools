@@ -8,7 +8,7 @@ const LFP_COMMON_VERSION = "1.2.1";
 /** Shared dependency versions exposed through the workspace catalog. */
 export const CATALOG: Catalog = {
   "@chanx-js/client": "201.0.0",
-  "@dbx-tools/dbx-model-catalog": "^0.8.1",
+  "@dbx-tools/dbx-model-catalog": "^0.9.0",
   "@dbx-tools/slides": "0.1.14",
   "@fontsource/dm-sans": "5.3.0",
   "@databricks/sdk-modelserving": "0.53.0",

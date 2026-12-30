@@ -1,6 +1,7 @@
 import { spyOn } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { CloudProvider } from "@dbx-tools/shared-core";
 import { createModelCatalogClient } from "@dbx-tools/dbx-model-catalog";
 
 import {
@@ -213,6 +214,94 @@ describe("gateway-only model summaries", () => {
       new Set(["system.ai.gpt-test"]),
     );
     assert.equal(summaries.filter(({ unityGatewayOnly }) => unityGatewayOnly).length, 0);
+  });
+
+  it("marks an endpoint gateway-only when the catalog requires Unity Gateway on its cloud", async () => {
+    const effective = await effectiveWithPublicModels([]);
+    const withEndpoint = (required: boolean) => {
+      const record = effective.catalog.models["databricks-gpt-test"]!;
+      return {
+        ...effective,
+        catalog: {
+          ...effective.catalog,
+          models: {
+            ...effective.catalog.models,
+            "databricks-gpt-test": {
+              ...record,
+              availability: {
+                ...record.availability,
+                aws: {
+                  ...record.availability?.aws,
+                  unity_gateway: { required, model: "system.ai.gpt-test", apis: ["responses"] },
+                },
+              },
+            },
+          },
+        },
+        endpoints: {
+          "databricks-gpt-test": {
+            ...Object.values(effective.endpoints)[0],
+            name: "databricks-gpt-test",
+            identities: [{ kind: "foundation_model", value: "system.ai.databricks-gpt-test" }],
+          },
+        },
+      } as unknown as typeof effective;
+    };
+    const summary = (required: boolean, cloud?: CloudProvider) =>
+      servingEndpointSummaries(withEndpoint(required), undefined, undefined, cloud).find(
+        ({ name }) => name === "databricks-gpt-test",
+      );
+
+    const required = summary(true, CloudProvider.Aws);
+    assert.equal(required?.unityGatewayOnly, true);
+    assert.equal(required?.modelServiceName, "system.ai.gpt-test");
+    for (const result of [
+      summary(false, CloudProvider.Aws),
+      summary(true, CloudProvider.Azure),
+      summary(true),
+    ]) {
+      assert.equal(result?.unityGatewayOnly, undefined);
+      assert.equal(result?.modelServiceName, "system.ai.gpt-test");
+    }
+  });
+
+  it("keeps a listed model service only when no serving endpoint reaches it", async () => {
+    const effective = await effectiveWithPublicModels([
+      "system.ai.gpt-test",
+      "system.ai.only-service",
+    ]);
+    const base = Object.values(effective.endpoints)[0];
+    const listed = {
+      ...effective,
+      endpoints: {
+        "databricks-gpt-test": {
+          ...base,
+          name: "databricks-gpt-test",
+          kind: "serving_endpoint",
+          identities: [{ kind: "model_service", value: "system.ai.gpt-test" }],
+        },
+        "system.ai.gpt-test": {
+          ...base,
+          name: "system.ai.gpt-test",
+          kind: "model_service",
+          identities: [{ kind: "model_service", value: "system.ai.gpt-test" }],
+        },
+        "system.ai.only-service": {
+          ...base,
+          name: "system.ai.only-service",
+          kind: "model_service",
+          identities: [{ kind: "model_service", value: "system.ai.only-service" }],
+        },
+      },
+    } as unknown as typeof effective;
+    const summaries = servingEndpointSummaries(listed);
+    assert.deepEqual(
+      summaries.map(({ name, unityGatewayOnly }) => ({ name, unityGatewayOnly })),
+      [
+        { name: "databricks-gpt-test", unityGatewayOnly: undefined },
+        { name: "system.ai.only-service", unityGatewayOnly: true },
+      ],
+    );
   });
 
   it("names an endpoint's service as Unity Gateway lists it", async () => {

@@ -78,6 +78,7 @@ describe("image-generation model selection", () => {
     const effective = effectiveCatalog([publicLive, endpointLive, editable, azureOnly, inactive], {
       "workspace-live-image": {
         name: "workspace-live-image",
+        kind: "serving_endpoint",
         state: "READY",
         source: "foundation",
         capabilities: {},

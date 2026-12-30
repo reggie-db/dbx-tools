@@ -358,3 +358,40 @@ describe("selectModel", () => {
     );
   });
 });
+
+describe("Unity Gateway-only models", () => {
+  const gatewayOnly: ServingEndpointSummary = {
+    name: "system.ai.claude-opus-5-6",
+    task: CHAT_TASK,
+    modelSource: "foundation",
+    supportsTools: true,
+    modelServiceName: "system.ai.claude-opus-5-6",
+    unityGatewayOnly: true,
+    catalog: fixtureCatalogRecord("system.ai.claude-opus-5-6", {
+      aliases: ["databricks-claude-opus-5-6", "anthropic/claude-opus-5-6"],
+    }),
+  };
+  const systemDuplicate: ServingEndpointSummary = {
+    name: "system.ai.gpt-6-luna",
+    task: CHAT_TASK,
+    modelSource: "foundation",
+    supportsTools: true,
+    modelServiceName: "system.ai.gpt-6-luna",
+  };
+
+  it("resolves a gateway-only model by its documented legacy endpoint name", () => {
+    assert.deepEqual(
+      resolveModel([gatewayOnly, systemDuplicate], { explicit: "databricks-claude-opus-5-6" }),
+      { modelId: "system.ai.claude-opus-5-6", source: "fuzzy-match" },
+    );
+  });
+
+  it("still leaves out system.ai duplicates of models with an endpoint", () => {
+    assert.deepEqual(
+      lookupModels([gatewayOnly, systemDuplicate], { search: "gpt-6-luna" }).map(
+        ({ endpoint }) => endpoint.name,
+      ),
+      [],
+    );
+  });
+});

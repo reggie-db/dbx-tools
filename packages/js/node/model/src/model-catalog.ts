@@ -23,7 +23,13 @@ import {
   type SelectionFeed,
   type WorkspaceClientLike as CatalogWorkspaceClient,
 } from "@dbx-tools/dbx-model-catalog";
-import { isRecord, log, toError } from "@dbx-tools/shared-core";
+import {
+  isRecord,
+  log,
+  parseDatabricksAddress,
+  toError,
+  type CloudProvider,
+} from "@dbx-tools/shared-core";
 import {
   ReasoningEffortSchema,
   type ResolvedModel,
@@ -126,7 +132,12 @@ export async function loadServingEndpointSummaries(
         accessibleCatalogIds(effective, services),
       )
     : await catalog.selection();
-  const summaries = servingEndpointSummaries(effective, serviceSelection, services);
+  const summaries = servingEndpointSummaries(
+    effective,
+    serviceSelection,
+    services,
+    await workspaceCloud(effective, workspaceClient),
+  );
   return options.measureEmbeddingDimensions && workspaceClient
     ? enrichEmbeddingDimensions(workspaceClient, summaries)
     : summaries;
@@ -149,6 +160,38 @@ function accessibleCatalogIds(
     if (id && !accessible.has(id)) accessible.set(id, id);
   }
   return accessible;
+}
+
+/**
+ * Cloud of the workspace an effective catalog describes, from its host identity
+ * or the client's host. Undefined when neither names a Databricks workspace.
+ */
+async function workspaceCloud(
+  effective: EffectiveModelCatalog,
+  client: WorkspaceClientLike | undefined,
+): Promise<CloudProvider | undefined> {
+  const cloudOf = (host: unknown): CloudProvider | undefined => {
+    if (typeof host !== "string" && !(host instanceof URL)) return undefined;
+    const text = String(host);
+    return parseDatabricksAddress(/^https?:\/\//i.test(text) ? text : `https://${text}`)?.cloud;
+  };
+  const identity = effective.workspace.workspace;
+  const fromIdentity = identity?.startsWith("host:") ? cloudOf(identity.slice(5)) : undefined;
+  if (fromIdentity || !client) return fromIdentity;
+  try {
+    const value = client as {
+      readonly getHost?: () => unknown;
+      readonly host?: unknown;
+      readonly config?: { readonly host?: unknown };
+    };
+    return cloudOf(
+      typeof value.getHost === "function"
+        ? await value.getHost()
+        : (value.host ?? value.config?.host),
+    );
+  } catch {
+    return undefined;
+  }
 }
 
 /** Authenticated transport for Unity Gateway requests, when the client exposes one. */
@@ -176,6 +219,7 @@ export function servingEndpointSummaries(
   effective: EffectiveModelCatalog,
   selection?: SelectionFeed,
   services?: ReadonlySet<string>,
+  cloud?: CloudProvider,
 ): ServingEndpointSummary[] {
   const summaries = Object.values(effective.endpoints).flatMap((endpoint) => {
     const model = effective.catalog.models[endpoint.name];
@@ -197,6 +241,15 @@ export function servingEndpointSummaries(
           ({ kind }) => kind === "foundation_model" || kind === "served_entity",
         )?.value,
     );
+    // The catalog documents models whose listed endpoint rejects queries on this cloud.
+    const gateway = cloud ? catalog.availability[cloud]?.unity_gateway : undefined;
+    // A model service, unlike a serving endpoint, is reachable only through Unity Gateway.
+    const gatewayService =
+      endpoint.kind === "model_service"
+        ? (serviceName ?? modelServiceName(endpoint.name) ?? endpoint.name)
+        : gateway?.required
+          ? (modelServiceName(gateway.model) ?? gateway.model)
+          : undefined;
     const reasoning = catalog.capabilities.reasoning;
     const reasoningEfforts =
       reasoning?.supported === true
@@ -231,7 +284,11 @@ export function servingEndpointSummaries(
         {},
         ...[endpoint.name, ...identities, ...catalog.aliases].map(modelServiceNames),
       ),
-      ...(serviceName ? { modelServiceName: serviceName } : {}),
+      ...(gatewayService
+        ? { modelServiceName: gatewayService, unityGatewayOnly: true }
+        : serviceName
+          ? { modelServiceName: serviceName }
+          : {}),
       ...(reasoningEfforts.length ? { reasoningEfforts } : {}),
       ...(defaultReasoningEffort.success
         ? { defaultReasoningEffort: defaultReasoningEffort.data }
@@ -240,9 +297,21 @@ export function servingEndpointSummaries(
     };
     return [summary];
   });
+  // The overlay also lists the model service behind each serving endpoint; keep a
+  // service only when no serving endpoint already reaches that model.
+  const endpointServices = new Set(
+    Object.values(effective.endpoints)
+      .filter((endpoint) => endpoint.kind !== "model_service")
+      .flatMap((endpoint) => summaries.find(({ name }) => name === endpoint.name)?.modelServiceName ?? []),
+  );
+  const reachable = summaries.filter(
+    (summary) =>
+      effective.endpoints[summary.name]?.kind !== "model_service" ||
+      !endpointServices.has(summary.modelServiceName ?? summary.name),
+  );
   return services
-    ? [...summaries, ...gatewayOnlySummaries(effective, selection, services, summaries)]
-    : summaries;
+    ? [...reachable, ...gatewayOnlySummaries(effective, selection, services, reachable)]
+    : reachable;
 }
 
 function gatewayOnlySummaries(
