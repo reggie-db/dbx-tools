@@ -38,6 +38,23 @@ describe("chat prompt typography", () => {
     assert.doesNotMatch(html, /model-selector/);
   });
 
+  it("hides the workspace badge in a narrow composer only when the model menu names it", () => {
+    const badge = (models?: { name: string }[]) =>
+      renderToStaticMarkup(
+        createElement(ChatView, {
+          messages: [],
+          status: "ready",
+          sendMessage: () => undefined,
+          workspaceLabel: "RACETRAC-DEV",
+          onModelChange: () => undefined,
+          models,
+        }),
+      ).match(/<[^>]*data-slot="workspace-indicator"[^>]*>/)?.[0] ?? "";
+
+    assert.match(badge([{ name: "test-model" }]), /@max-sm:hidden/);
+    assert.doesNotMatch(badge(), /@max-sm:hidden/);
+  });
+
   it("omits the development workspace when no workspace or profile is available", () => {
     const html = renderToStaticMarkup(
       createElement(ChatView, {

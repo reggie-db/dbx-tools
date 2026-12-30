@@ -512,15 +512,18 @@ export const ChatComposer = ({
             </div>
             <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5">
               {composerActions}
-              {/* One row: in a narrow composer the workspace moves under the model. */}
-              <div className="flex min-w-0 items-center gap-1.5 @max-sm:flex-col-reverse @max-sm:items-end @max-sm:gap-0">
+              <div className="flex min-w-0 items-center gap-1.5">
                 {workspaceLabel ? (
                   <Badge
                     variant="outline"
                     data-slot="workspace-indicator"
                     title={workspaceLabel}
                     aria-label={`Development workspace: ${workspaceLabel}`}
-                    className="max-w-36 shrink truncate rounded-full bg-muted/40 px-2 py-0.5 text-[10px] font-normal text-muted-foreground @max-sm:max-w-full @max-sm:border-0 @max-sm:bg-transparent @max-sm:py-0 @max-sm:leading-tight"
+                    className={cn(
+                      "max-w-36 shrink truncate rounded-full bg-muted/40 px-2 py-0.5 text-[10px] font-normal text-muted-foreground",
+                      // The model menu names the workspace too, so a narrow composer drops this.
+                      onModelChange && modelChangeable && "@max-sm:hidden",
+                    )}
                   >
                     {workspaceLabel}
                   </Badge>
@@ -537,6 +540,7 @@ export const ChatComposer = ({
                       onReasoningEffortChange={onReasoningEffortChange}
                       onModelChange={onModelChange}
                       actions={modelSelectorActions}
+                      workspaceLabel={workspaceLabel}
                     />
                   ) : (
                     <span className="flex max-w-[180px] items-center gap-1.5 truncate px-2 text-xs text-muted-foreground">

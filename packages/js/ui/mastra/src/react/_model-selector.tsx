@@ -29,6 +29,7 @@ interface ModelSelectorProps {
   onReasoningEffortChange: ChatViewProps["onReasoningEffortChange"];
   onModelChange: NonNullable<ChatViewProps["onModelChange"]>;
   actions?: ReactNode;
+  workspaceLabel?: ChatViewProps["workspaceLabel"];
 }
 
 /** Convert a normalized family token into a compact menu label. */
@@ -179,6 +180,7 @@ export const ModelSelector = ({
   onReasoningEffortChange,
   onModelChange,
   actions,
+  workspaceLabel,
 }: ModelSelectorProps) => {
   const [open, setOpen] = useState(false);
   const [activeFamily, setActiveFamily] = useState<string>();
@@ -250,6 +252,15 @@ export const ModelSelector = ({
         />
         {!activeFamily ? (
           <>
+            {workspaceLabel && (
+              <>
+                <DropdownMenuSeparator />
+                <div className="px-2 py-1.5 text-xs">
+                  <div className="font-medium text-foreground">Workspace</div>
+                  <div className="break-words text-muted-foreground">{workspaceLabel}</div>
+                </div>
+              </>
+            )}
             {(actions || (reasoningEfforts.length > 0 && onReasoningEffortChange)) && (
               <DropdownMenuSeparator />
             )}
