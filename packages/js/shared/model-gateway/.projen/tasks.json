@@ -141,6 +141,7 @@
             "--no-orphans",
             "--isolate",
             "--timeout=0",
+            "./test/ai-decide-messages.test.ts",
             "./test/client.test.ts",
             "./test/contracts.test.ts",
             "./test/options.test.ts",
