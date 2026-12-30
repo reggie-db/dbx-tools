@@ -2,7 +2,7 @@
  * Topic fan-out over PostgreSQL `LISTEN`/`NOTIFY`, for telling every running
  * instance of an app that something happened.
  *
- * The sibling `advisory-lock` module is about making sure only ONE connection
+ * The package's `advisory-lock` module is about making sure only ONE connection
  * does a thing; this one is the opposite - EVERY listening session gets every
  * notification. That makes it the right primitive for live UI updates
  * (an SSE stream per browser tab, a cache invalidation, a presence ping) and the
@@ -38,15 +38,15 @@ import {
 } from "@dbx-tools/shared-core";
 import type { Notification, PoolClient } from "pg";
 
-import type { PgPoolLike, PgQueryable } from "./advisory-lock.ts";
+import type { PgPoolLike, PgQueryable } from "../advisory-lock.ts";
 import {
   TopicMessageSchema,
   type TopicMessage,
   type TopicMetadata,
   type TopicHistoryPage,
   type TopicPersistenceScope,
-} from "./contracts.ts";
-import { channelName } from "./identity.ts";
+} from "../contracts.ts";
+import { channelName } from "../identity.ts";
 import {
   cleanupExpired,
   decodePointer,
@@ -57,8 +57,8 @@ import {
   resolvePersistenceOptions,
   type ResolvedTopicBusPersistenceOptions,
   type TopicBusPersistenceOptions,
-} from "./persistence.ts";
-import { quotePostgresIdentifier } from "./session.ts";
+} from "../persistence.ts";
+import { quotePostgresIdentifier } from "../session.ts";
 
 /**
  * `@dbx-tools/shared-core` owns the JSON-round-trip rule; this alias just keeps the

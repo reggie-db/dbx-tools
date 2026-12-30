@@ -146,6 +146,7 @@
             "./test/contracts.test.ts",
             "./test/persistence.test.ts",
             "./test/pool.test.ts",
+            "./test/root-import-graph.test.ts",
             "./test/session.test.ts",
             "./test/topic-bus.test.ts"
           ]

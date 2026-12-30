@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs";
 
-const topicBusSource = readFileSync(new URL("../../src/topic-bus.ts", import.meta.url), "utf8");
+const topicBusSource = readFileSync(new URL("../../src/topic-bus/bus.ts", import.meta.url), "utf8");
 
 export const topicBusConstants = {
-  defaultChannel: stringConstant(topicBusSource, "DEFAULT_CHANNEL", "topic-bus.ts"),
-  maxNotifyBytes: numberConstant(topicBusSource, "MAX_NOTIFY_BYTES", "topic-bus.ts"),
+  defaultChannel: stringConstant(topicBusSource, "DEFAULT_CHANNEL", "topic-bus/bus.ts"),
+  maxNotifyBytes: numberConstant(topicBusSource, "MAX_NOTIFY_BYTES", "topic-bus/bus.ts"),
   minReconnectDelay:
-    numberConstant(topicBusSource, "MIN_RECONNECT_DELAY_MS", "topic-bus.ts") / 1_000,
+    numberConstant(topicBusSource, "MIN_RECONNECT_DELAY_MS", "topic-bus/bus.ts") / 1_000,
   maxReconnectDelay:
-    numberConstant(topicBusSource, "MAX_RECONNECT_DELAY_MS", "topic-bus.ts") / 1_000,
+    numberConstant(topicBusSource, "MAX_RECONNECT_DELAY_MS", "topic-bus/bus.ts") / 1_000,
 };
 
 function stringConstant(source: string, name: string, file: string): string {

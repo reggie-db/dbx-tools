@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { Notification, QueryResult } from "pg";
 
 import { channelName } from "../src/identity.ts";
-import { PostgresTopicBus } from "../src/topic-bus.ts";
+import { PostgresTopicBus } from "../src/topic-bus/bus.ts";
 import { topicBusConstants } from "./support/topic-bus-source.ts";
 
 class FakeClient extends EventEmitter {

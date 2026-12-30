@@ -51,6 +51,10 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
+      "./topic-bus": {
+        "types": "./lib/index.topic-bus.d.ts",
+        "default": "./lib/index.topic-bus.js"
+      },
       "./package.json": "./package.json"
     }
   },
@@ -64,6 +68,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./topic-bus": "./index.topic-bus.ts",
     "./package.json": "./package.json"
   },
   "files": [

@@ -151,8 +151,11 @@ still fails.
 
 ## Topic bus
 
+The topic bus has its own entrypoint, `@dbx-tools/postgres/topic-bus`. The
+package root stays free of the optional `@databricks/appkit` peer.
+
 ```ts
-import { PostgresTopicBus } from "@dbx-tools/postgres";
+import { PostgresTopicBus } from "@dbx-tools/postgres/topic-bus";
 
 const bus = new PostgresTopicBus(pool, {
   metadata: async () => ({ publicIp: await resolvePublicIp() }),
@@ -386,9 +389,12 @@ message delivery on top of it.
 | `advisoryLock` | Stable lock IDs plus session- and transaction-scoped lock helpers.      |
 | `identity`     | Cross-runtime advisory-lock and channel identity policy.                |
 | `contracts`    | Notification, pointer, and replay schemas with inferred data types.     |
-| `topicBus`     | Topic publishing, subscriptions, and connection lifecycle.              |
 | `persistence`  | Stored-message tables, grants, TTL cleanup, history, and pointer reads. |
 
 Conflict-free exports are also flattened onto the package root, so
-`import { withAdvisoryLock, PostgresTopicBus } from "@dbx-tools/postgres"` works
-without the namespace.
+`import { withAdvisoryLock } from "@dbx-tools/postgres"` works without the
+namespace.
+
+The `@dbx-tools/postgres/topic-bus` entrypoint exports the `bus` module
+namespace (topic publishing, subscriptions, and connection lifecycle) and its
+flat `PostgresTopicBus` class and option types.

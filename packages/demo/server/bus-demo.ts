@@ -25,7 +25,8 @@ import {
 } from "@databricks/appkit";
 import { bootTrace, openEventStream, require } from "@dbx-tools/appkit";
 import { getPublicIp } from "@dbx-tools/databricks";
-import { PostgresTopicBus, type TopicMessage, type TopicMetadata } from "@dbx-tools/postgres";
+import type { TopicMessage, TopicMetadata } from "@dbx-tools/postgres";
+import { PostgresTopicBus } from "@dbx-tools/postgres/topic-bus";
 import { log, toError, isRecord, isSerializableValue } from "@dbx-tools/shared-core";
 import { z } from "zod";
 

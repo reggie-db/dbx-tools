@@ -18,7 +18,7 @@ import {
   resolvePersistenceOptions,
   ttlMilliseconds,
 } from "../src/persistence.ts";
-import { PostgresTopicBus } from "../src/topic-bus.ts";
+import { PostgresTopicBus } from "../src/topic-bus/bus.ts";
 
 type Rows = Record<string, unknown>[];
 
