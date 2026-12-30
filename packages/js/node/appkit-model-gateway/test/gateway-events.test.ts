@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import {
@@ -7,6 +8,7 @@ import {
   MODEL_EVENT_VERSION,
   ModelEventSchema,
   ModelRequestTerminalSchema,
+  sessionIdSha256,
   type ClientProtocol,
   type ModelEvent,
 } from "@dbx-tools/shared-model";
@@ -900,6 +902,235 @@ describe("ModelGateway gateway-wide events", () => {
       observed.unsubscribe();
       await gateway.close();
     });
+  });
+});
+
+describe("ModelGateway session references and change events", () => {
+  const SESSION = "events-session-7f3a";
+
+  it("hashes the client session into every request event and moves name the switch", async () => {
+    const gateway = gatewayFor(
+      { fallbackChain: ["gpt-strategy:model-1,model-2"], smartRouter: "false" },
+      registry(chatTarget("model-1"), chatTarget("model-2")),
+    );
+    let attempts = 0;
+    stubForward(gateway, () => {
+      attempts += 1;
+      return attempts === 1
+        ? new Response(JSON.stringify({ message: "limited" }), { status: 429, headers: NO_WAIT })
+        : Response.json({ choices: [] });
+    });
+    const observed = observeRequest(gateway);
+
+    const response = await gateway.inference(
+      "openai-chat",
+      { model: "gpt-strategy", messages: [{ role: "user", content: PROMPT }] },
+      new Headers({ session_id: ` ${SESSION} ` }),
+      SIGNAL,
+    );
+    await response.text();
+    await observed.usage;
+
+    const idSha256 = await sessionIdSha256(SESSION);
+    assert.equal(idSha256, createHash("sha256").update(SESSION).digest("hex"));
+    const scoped = observed.events.filter((event) => "requestId" in event);
+    assert.ok(scoped.some((event) => event.type === "rate-limit.activated"));
+    assert.ok(scoped.some((event) => event.type === "route.moved"));
+    for (const event of scoped) {
+      assert.deepEqual(
+        "session" in event && event.session,
+        { idSha256, client: "codex" },
+        event.type,
+      );
+    }
+    for (const event of observed.events.filter((event) => !("requestId" in event))) {
+      assert.equal("session" in event, false, event.type);
+    }
+    assert.doesNotMatch(JSON.stringify(observed.events), new RegExp(SESSION));
+    const started = observed.events.filter((event) => event.type === "attempt.started");
+    assert.deepEqual(
+      started.map((event) => event.previous),
+      [undefined, { model: "model-1", profileIndex: 0 }],
+    );
+    assertStrategyEvents(observed.events);
+    observed.unsubscribe();
+    await gateway.close();
+  });
+
+  it("omits the session for a prompt-hash session and hashes a subagent id", async () => {
+    const target = chatTarget("databricks-gpt-session");
+    const gateway = gatewayFor({ smartRouter: "false" }, registry(target));
+    stubForward(gateway, () => Response.json({ choices: [] }));
+    const body = { model: target.id, messages: [{ role: "user", content: PROMPT }] };
+
+    const anonymous = observeRequest(gateway);
+    await (await gateway.inference("openai-chat", body, new Headers(), SIGNAL)).text();
+    await anonymous.usage;
+    anonymous.unsubscribe();
+    assert.ok(anonymous.events.length > 0);
+    assert.equal(
+      anonymous.events.some((event) => "session" in event),
+      false,
+    );
+
+    const agent = observeRequest(gateway);
+    const headers = new Headers({
+      "x-claude-code-session-id": SESSION,
+      "x-claude-code-agent-id": "subagent-2",
+    });
+    await (await gateway.inference("openai-chat", body, headers, SIGNAL)).text();
+    await agent.usage;
+    agent.unsubscribe();
+    const expected = {
+      idSha256: await sessionIdSha256(SESSION),
+      client: "claude-code",
+      agentIdSha256: await sessionIdSha256("subagent-2"),
+    };
+    for (const event of agent.events.filter((event) => "requestId" in event)) {
+      assert.deepEqual("session" in event && event.session, expected, event.type);
+    }
+    assert.doesNotMatch(JSON.stringify(agent.events), /subagent-2/);
+    await gateway.close();
+  });
+
+  it("names a profile switch on the attempt that makes it", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0]) =>
+        new URL(String(input)).host.startsWith("primary")
+          ? Response.json({ message: "limited", retry_after: 1 }, { status: 429 })
+          : Response.json({ ok: true }, { status: 200 }),
+      { preconnect: originalFetch.preconnect },
+    );
+    try {
+      const target = chatTarget("databricks-gpt-profiles");
+      const gateway = new ModelGateway(
+        {
+          events: true,
+          profiles: [
+            profile("PRIMARY", "https://primary.example"),
+            profile("SECONDARY", "https://secondary.example"),
+          ],
+          smartRouter: "false",
+        },
+        registry(target),
+      );
+      const observed = observeRequest(gateway);
+      await gateway.inference(
+        "openai-chat",
+        { model: target.id, messages: [{ role: "user", content: "hello" }] },
+        new Headers({ "x-dbx-tools-session-id": SESSION }),
+        SIGNAL,
+      );
+      const events = await observed.completed;
+      assert.deepEqual(
+        events
+          .filter((event) => event.type === "attempt.started")
+          .map(({ profileIndex, previous }) => ({ profileIndex, previous })),
+        [
+          { profileIndex: 0, previous: undefined },
+          { profileIndex: 1, previous: { model: target.id, profileIndex: 0 } },
+        ],
+      );
+      const limited = events.find((event) => event.type === "rate-limit.activated");
+      assert.equal(limited?.session?.client, "dbx-tools");
+      observed.unsubscribe();
+      await gateway.close();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("reports the previous Smart Router selection only when the session's model changes", async () => {
+    const targets = ["alpha", "beta"].map((name) => ({
+      ...chatTarget(`databricks-${name}`),
+      modelServiceName: `system.ai.${name}`,
+    }));
+    const picks = ["system.ai.alpha", "system.ai.beta", "system.ai.beta"];
+    let call = 0;
+    const smartRouter = new SmartRouterService({}, async (): Promise<SmartRouterHttpResponse> => ({
+      status: 200,
+      headers: new Headers(),
+      body: { route_selection: [{ route_option: { model: picks[call++] } }] },
+    }));
+    const gateway = gatewayFor(
+      { smartRouterService: smartRouter, smartRouterStore: memoryStore },
+      registry(...targets),
+    );
+    stubForward(gateway, () => Response.json({ choices: [] }));
+    const selections: Array<Extract<ModelEvent, { type: "route.selected" }>> = [];
+    for (const [index] of picks.entries()) {
+      const observed = observeRequest(gateway);
+      const response = await gateway.inference(
+        "openai-chat",
+        { model: "smart-router", messages: [{ role: "user", content: `turn ${index}` }] },
+        new Headers({ "x-dbx-tools-session-id": SESSION }),
+        SIGNAL,
+      );
+      await response.text();
+      await observed.usage;
+      observed.unsubscribe();
+      selections.push(
+        ...observed.events.filter(
+          (event): event is Extract<ModelEvent, { type: "route.selected" }> =>
+            event.type === "route.selected",
+        ),
+      );
+    }
+
+    assert.deepEqual(
+      selections.map(({ actualModel, previous }) => ({ actualModel, previous })),
+      [
+        { actualModel: "databricks-alpha", previous: undefined },
+        { actualModel: "databricks-beta", previous: { model: "databricks-alpha" } },
+        { actualModel: "databricks-beta", previous: undefined },
+      ],
+    );
+    smartRouter.dispose();
+    await gateway.close();
+  });
+
+  it("emits every AI Decide selection, without previous on affinity reuse", async () => {
+    const target = chatTarget("databricks-ai-decide-session");
+    const aiDecide = aiDecideService();
+    const gateway = gatewayFor(
+      { aiDecideService: aiDecide, smartRouter: "false" },
+      registry(target),
+    );
+    stubForward(gateway, () => Response.json({ choices: [] }));
+    const selections: Array<Extract<ModelEvent, { type: "route.selected" }>> = [];
+    for (let turn = 0; turn < 2; turn += 1) {
+      const observed = observeRequest(gateway);
+      const response = await gateway.inference(
+        "openai-chat",
+        { model: "ai-decide-auto", messages: [{ role: "user", content: PROMPT }] },
+        new Headers({ "x-dbx-tools-session-id": SESSION }),
+        SIGNAL,
+      );
+      await response.text();
+      await observed.usage;
+      observed.unsubscribe();
+      selections.push(
+        ...observed.events.filter(
+          (event): event is Extract<ModelEvent, { type: "route.selected" }> =>
+            event.type === "route.selected",
+        ),
+      );
+    }
+
+    assert.deepEqual(
+      selections.map(({ source, actualModel, previous }) => ({ source, actualModel, previous })),
+      [
+        { source: "router", actualModel: target.id, previous: undefined },
+        { source: "affinity", actualModel: target.id, previous: undefined },
+      ],
+    );
+    assert.equal(
+      selections.every((event) => event.session?.idSha256 && event.decisionId),
+      true,
+    );
+    aiDecide.dispose();
+    await gateway.close();
   });
 });
 

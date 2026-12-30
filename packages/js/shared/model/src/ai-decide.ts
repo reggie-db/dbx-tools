@@ -253,6 +253,11 @@ export const AiDecideObservationSchema = AiDecideSelectionDetailsSchema.extend({
     .uuid()
     .optional()
     .describe("Identifier of the routing decision record that produced this selection."),
+  decidedAt: z
+    .string()
+    .datetime()
+    .optional()
+    .describe("When this decision record was made, including affinity reuse and fail-open."),
   source: AiDecideSourceSchema.optional(),
   rawSelection: AiDecideSelectionDetailsSchema.extend({
     choice: z.string().trim().min(1).describe("Original criterion label returned by AI Decide."),

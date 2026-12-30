@@ -442,7 +442,12 @@ export class AiDecideRouterService {
       this.healthyProfiles.set(identity, index);
       this.probeCache.set(PROBE_KEY, input.clients[index]!, true);
       const decisionId = randomUUID();
-      const observation: AiDecideObservation = { ...selection.observation, decisionId, source };
+      const observation: AiDecideObservation = {
+        ...selection.observation,
+        decisionId,
+        decidedAt: new Date(this.now()).toISOString(),
+        source,
+      };
       const chain = [selection, ...(selection.alternatives ?? [])].map(
         ({ endpoint, route, reasoningEffort }) => ({
           endpoint,
@@ -475,6 +480,7 @@ export class AiDecideRouterService {
         selectedModel: candidate.endpoint.name,
         route: candidate.route.id,
         decisionId: randomUUID(),
+        decidedAt: new Date(this.now()).toISOString(),
         source: "fallback",
         preparationMs: 0,
         routerMs: Math.max(0, this.now() - startedAt),
@@ -605,6 +611,7 @@ export class AiDecideRouterService {
       ...affinity.observation,
       tier: input.tier,
       decisionId: randomUUID(),
+      decidedAt: new Date(this.now()).toISOString(),
       source: "affinity",
       ...(origin?.presented ? { presented: origin.presented } : {}),
     };

@@ -13,7 +13,7 @@ import { CacheManager, type WorkspaceClient } from "@databricks/appkit";
 import { closeCache, createCache, getOrSet } from "@dbx-tools/cache";
 import { decodeGatewayRequest } from "@dbx-tools/model-protocol";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
-import type { ClientProtocol } from "@dbx-tools/shared-model";
+import type { ClientProtocol, ModelEventSessionClient } from "@dbx-tools/shared-model";
 import type { ModelMessage } from "ai";
 import { z } from "zod";
 
@@ -225,6 +225,51 @@ export const RoutingSessionSchema = z
 
 export type RoutingSession = z.infer<typeof RoutingSessionSchema>;
 
+/** A client-supplied session id, where it came from, and the subagent id when present. */
+export interface ClientSessionIdentity {
+  /** Trimmed client session id. */
+  readonly key: string;
+  readonly client: ModelEventSessionClient;
+  /** Trimmed subagent id. */
+  readonly agent?: string;
+}
+
+/**
+ * Read the client-supplied session id of one request without decoding messages.
+ * Headers win over body fields, in the order listed. Returns undefined when the
+ * client supplied none, so the session is not addressable.
+ */
+export function clientSessionIdentity(
+  protocol: ClientProtocol,
+  body: Readonly<Record<string, unknown>>,
+  headers: Headers,
+): ClientSessionIdentity | undefined {
+  const agent = (headers.get("x-claude-code-agent-id") ?? headers.get("thread-id"))?.trim();
+  const sources: ReadonlyArray<readonly [ModelEventSessionClient, string | null | undefined]> = [
+    ["dbx-tools", headers.get("x-dbx-tools-session-id")],
+    ["claude-code", headers.get("x-claude-code-session-id")],
+    ["codex", headers.get("session-id")],
+    ["codex", headers.get("session_id")],
+    ["codex", codexTurnSessionId(headers.get("x-codex-turn-metadata"))],
+    ["mastra", headers.get("x-mastra-thread-id")],
+    [
+      "body",
+      protocol === "openai-responses"
+        ? stringValue(body.prompt_cache_key)
+        : protocol === "anthropic-messages"
+          ? stringValue(isRecord(body.metadata) ? body.metadata.user_id : undefined)
+          : undefined,
+    ],
+  ];
+  // The first present header wins even when it is blank, as before; only then the body.
+  const header = sources.slice(0, -1).find(([, value]) => value != null);
+  const [client, raw] =
+    header && header[1]!.trim() ? header : (sources.at(-1) as (typeof sources)[number]);
+  const key = raw?.trim();
+  if (!key) return undefined;
+  return { key, client, ...(agent ? { agent } : {}) };
+}
+
 /**
  * Derive the routing session of one request. Client ids win over body fields, and
  * a hash of the system prompt and first user message is the last resort.
@@ -238,21 +283,8 @@ export async function routingSession(
   const context = await normalizeModelContext(messages);
   const turn = sha256(context.logicalTurn);
   const agent = headers.get("x-claude-code-agent-id") ?? headers.get("thread-id") ?? undefined;
-  const headerId =
-    headers.get("x-dbx-tools-session-id") ??
-    headers.get("x-claude-code-session-id") ??
-    headers.get("session-id") ??
-    headers.get("session_id") ??
-    codexTurnSessionId(headers.get("x-codex-turn-metadata")) ??
-    headers.get("x-mastra-thread-id");
-  const bodyId =
-    protocol === "openai-responses"
-      ? stringValue(body.prompt_cache_key)
-      : protocol === "anthropic-messages"
-        ? stringValue(isRecord(body.metadata) ? body.metadata.user_id : undefined)
-        : undefined;
-  const id = headerId?.trim() || bodyId?.trim();
-  if (id) return { key: id, addressable: true, ...(agent ? { agent } : {}), turn };
+  const identity = clientSessionIdentity(protocol, body, headers);
+  if (identity) return { key: identity.key, addressable: true, ...(agent ? { agent } : {}), turn };
   return {
     key: `hash:${sha256(JSON.stringify(promptFingerprint(messages)))}`,
     addressable: false,

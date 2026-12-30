@@ -5,6 +5,7 @@ import type express from "express";
 import { ModelGateway } from "../src/gateway.ts";
 import { modelGatewayHttpRoutes } from "../src/routes.ts";
 import {
+  gatewayBearerMiddleware,
   registerModelGatewayRoutes,
   startModelGateway,
 } from "../src/standalone/standalone-server.ts";
@@ -50,6 +51,48 @@ describe("standalone model gateway", () => {
       } finally {
         await gateway.close();
       }
+    }
+  });
+
+  it("returns 401 for unauthenticated event, session, and decision requests", async () => {
+    const gateway = new ModelGateway({ events: true });
+    try {
+      const registered = standaloneRoutes(gateway);
+      const guard = registered.indexOf("use");
+      for (const path of [
+        "/v1/events",
+        "/v1/ai-decide/sessions/:sessionId",
+        "/v1/ai-decide/decisions/:decisionId",
+      ]) {
+        assert.ok(registered.indexOf(`get ${path}`) > guard, `${path} is behind the bearer check`);
+      }
+    } finally {
+      await gateway.close();
+    }
+    const middleware = gatewayBearerMiddleware({ allowLoopback: false, bearerToken: "secret" });
+    for (const authorization of [undefined, "Bearer wrong"]) {
+      let status = 0;
+      let passed = false;
+      const response = {
+        status(code: number) {
+          status = code;
+          return response;
+        },
+        setHeader: () => response,
+        json: () => response,
+      };
+      middleware(
+        {
+          socket: { remoteAddress: "10.0.0.5" },
+          header: (name: string) => (name === "authorization" ? authorization : undefined),
+        } as unknown as express.Request,
+        response as unknown as express.Response,
+        () => {
+          passed = true;
+        },
+      );
+      assert.equal(passed, false);
+      assert.equal(status, 401);
     }
   });
 });

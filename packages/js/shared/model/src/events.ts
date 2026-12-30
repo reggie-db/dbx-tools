@@ -4,10 +4,51 @@
  * @module
  */
 
+import { sha256Hex } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
+import { ReasoningEffortSchema } from "./contracts.ts";
+
 /** Current operational event wire contract. */
-export const MODEL_EVENT_VERSION = 6;
+export const MODEL_EVENT_VERSION = 7;
+
+const Sha256HexSchema = z
+  .string()
+  .regex(/^[0-9a-f]{64}$/)
+  .describe("Lowercase hex SHA-256 digest.");
+
+/** Where the gateway read a request's routing session id. */
+export const ModelEventSessionClientSchema = z
+  .enum(["dbx-tools", "claude-code", "codex", "mastra", "body"])
+  .describe(
+    "Session id source: dbx-tools (x-dbx-tools-session-id), claude-code (x-claude-code-session-id), codex (session_id, session-id, or x-codex-turn-metadata), mastra (x-mastra-thread-id), or body (prompt_cache_key or metadata.user_id).",
+  );
+export type ModelEventSessionClient = z.infer<typeof ModelEventSessionClientSchema>;
+
+export const ModelEventSessionSchema = z
+  .object({
+    idSha256: Sha256HexSchema.describe(
+      "SHA-256 of the client's session id after trimming; compute it with sessionIdSha256().",
+    ),
+    client: ModelEventSessionClientSchema,
+    agentIdSha256: Sha256HexSchema.optional().describe(
+      "SHA-256 of the subagent id (x-claude-code-agent-id or thread-id) after trimming, when present.",
+    ),
+  })
+  .strict()
+  .describe(
+    "Client session that produced a request event. Present only for a client-supplied session id, never a prompt hash; raw ids are never published.",
+  );
+export type ModelEventSession = z.infer<typeof ModelEventSessionSchema>;
+
+/**
+ * The `session.idSha256` value events carry for a session id: lowercase hex
+ * SHA-256 of the UTF-8 id after trimming. Use it for agent ids
+ * (`session.agentIdSha256`) too. Requires Web Crypto.
+ */
+export function sessionIdSha256(sessionId: string): Promise<string> {
+  return sha256Hex(sessionId.trim());
+}
 
 /** Normalized provider-reported token counts; omitted counts are unknown, not zero. */
 export const ModelTokenUsageSchema = z
@@ -180,6 +221,7 @@ const EventBaseSchema = z
 
 const RequestEventBaseSchema = EventBaseSchema.extend({
   requestId: z.string().uuid().describe("Process-local logical request identifier."),
+  session: ModelEventSessionSchema.optional(),
 });
 
 const RequestSelectionSchema = z
@@ -239,6 +281,23 @@ export const ModelEventSchema = z.discriminatedUnion("type", [
       .int()
       .positive()
       .describe("Ordered upstream attempt number for the request."),
+    reasoningEffort: ReasoningEffortSchema.optional().describe(
+      "Reasoning effort a router chose for this candidate.",
+    ),
+    previous: z
+      .object({
+        model: z.string().min(1).describe("Privacy-safe model of the previous attempt."),
+        profileIndex: z
+          .number()
+          .int()
+          .nonnegative()
+          .describe("Zero-based profile position of the previous attempt."),
+      })
+      .strict()
+      .optional()
+      .describe(
+        "Previous attempt of this request, present only when its model or profile differs: a failover or profile switch.",
+      ),
   }).strict(),
   AttemptIdentitySchema.merge(ModelFailureSchema)
     .extend({
@@ -361,6 +420,21 @@ export const ModelEventSchema = z.discriminatedUnion("type", [
         .int()
         .nonnegative()
         .describe("Eligible candidates the strategy chose from."),
+      reasoningEffort: ReasoningEffortSchema.optional().describe(
+        "Reasoning effort chosen with the model.",
+      ),
+      previous: z
+        .object({
+          model: z.string().min(1).describe("Privacy-safe model the session selected before."),
+          reasoningEffort: ReasoningEffortSchema.optional().describe(
+            "Reasoning effort the session selected before.",
+          ),
+        })
+        .strict()
+        .optional()
+        .describe(
+          "The session's previous selection for the same strategy and tier, present only when the model or effort changed.",
+        ),
       confidence: z.number().min(0).max(1).optional().describe("Router-reported confidence."),
       decisionId: z
         .string()

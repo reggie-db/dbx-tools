@@ -8,10 +8,15 @@ import { AiDecideObservationSchema, type AiDecideObservation } from "@dbx-tools/
 import type { z } from "zod";
 
 import {
+  AI_DECIDE_RECORD_VIEW_QUERY,
+  AiDecideDecisionSummarySchema,
   AiDecideSessionResponseSchema,
+  AiDecideSessionSummarySchema,
   AiDecideUpgradeInputSchema,
   AiDecideUpgradeSchema,
+  type AiDecideDecisionSummary,
   type AiDecideSessionResponse,
+  type AiDecideSessionSummary,
   type AiDecideUpgrade,
   type AiDecideUpgradeInput,
 } from "./ai-decide.ts";
@@ -54,8 +59,15 @@ export interface ModelGatewayClient {
   listModels(options?: ListModelsOptions): Promise<ModelListResponse>;
   /** Read one AI Decide decision record, including what AI Decide was shown. */
   aiDecideDecision(decisionId: string, signal?: AbortSignal): Promise<AiDecideObservation>;
+  /** One decision reduced to its display-safe summary; prompt text never leaves the gateway. */
+  aiDecideDecisionSummary(
+    decisionId: string,
+    signal?: AbortSignal,
+  ): Promise<AiDecideDecisionSummary>;
   /** Read sticky routing, the upgrade floor and recent decisions for one session. */
   aiDecideSession(sessionId: string, signal?: AbortSignal): Promise<AiDecideSessionResponse>;
+  /** A session's routing state with every decision reduced to its display-safe summary. */
+  aiDecideSessionSummary(sessionId: string, signal?: AbortSignal): Promise<AiDecideSessionSummary>;
   /** Ask for a stronger model on the session's next routed request. */
   requestAiDecideUpgrade(
     sessionId: string,
@@ -119,10 +131,26 @@ export function createModelGatewayClient(
         ...(signal ? { signal } : {}),
       });
     },
+    aiDecideDecisionSummary(decisionId, signal) {
+      return request(
+        AiDecideDecisionSummarySchema,
+        aiDecideDecisionPath(decisionId),
+        { ...(signal ? { signal } : {}) },
+        new URLSearchParams({ [AI_DECIDE_RECORD_VIEW_QUERY]: "summary" }),
+      );
+    },
     aiDecideSession(sessionId, signal) {
       return request(AiDecideSessionResponseSchema, aiDecideSessionPath(sessionId), {
         ...(signal ? { signal } : {}),
       });
+    },
+    aiDecideSessionSummary(sessionId, signal) {
+      return request(
+        AiDecideSessionSummarySchema,
+        aiDecideSessionPath(sessionId),
+        { ...(signal ? { signal } : {}) },
+        new URLSearchParams({ [AI_DECIDE_RECORD_VIEW_QUERY]: "summary" }),
+      );
     },
     requestAiDecideUpgrade(sessionId, input, signal) {
       return request(AiDecideUpgradeSchema, aiDecideUpgradePath(sessionId), {

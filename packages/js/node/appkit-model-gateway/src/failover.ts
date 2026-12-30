@@ -100,7 +100,7 @@ export type FailoverSettings = Pick<
 /** Per-request hooks the gateway uses for events and activity. */
 export interface FailoverObserver {
   /** Attempt, wait and rate-limit hooks for one candidate's profile attempts. */
-  readonly attempts?: (target: ModelTarget) => ProfileAvailableOptions | undefined;
+  readonly attempts?: (candidate: RouteCandidate) => ProfileAvailableOptions | undefined;
   /** Usage observation for one translated attempt. */
   readonly translation?: (route: GatewayRoute) => ModelTranslationObservation | undefined;
   readonly selected?: (target: ModelTarget) => void;
@@ -444,7 +444,7 @@ export class FailoverExecutor {
       });
       if (retryAfterMs > 0) return { cooling: true, retryAfterMs };
     }
-    const observation = request.observer?.attempts?.(target);
+    const observation = request.observer?.attempts?.(candidate);
     let profile: ModelGatewayProfile | undefined;
     const send = async (selected: ModelGatewayProfile): Promise<Response> => {
       profile = selected;

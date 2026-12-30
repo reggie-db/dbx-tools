@@ -162,3 +162,70 @@ export const AiDecideSessionResponseSchema = z
   .describe("AI Decide state for one routing session, scoped to the calling principal.");
 
 export type AiDecideSessionResponse = z.infer<typeof AiDecideSessionResponseSchema>;
+
+/** Representation of an AI Decide decision or session record route. */
+export const AiDecideRecordViewSchema = z
+  .enum(["full", "summary"])
+  .default("full")
+  .describe(
+    "full: the complete record, including the presented context; summary: AiDecideDecisionSummarySchema fields only, without prompt-derived text.",
+  );
+
+export type AiDecideRecordView = z.output<typeof AiDecideRecordViewSchema>;
+
+/** Query parameter that selects {@link AiDecideRecordViewSchema}. */
+export const AI_DECIDE_RECORD_VIEW_QUERY = "view";
+
+export const AiDecideDecisionSummarySchema = AiDecideObservationSchema.pick({
+  decisionId: true,
+  decidedAt: true,
+  tier: true,
+  source: true,
+  selectedModel: true,
+  reasoningEffort: true,
+  confidence: true,
+  probabilities: true,
+  uncertaintyReason: true,
+  decisionService: true,
+  decisionModel: true,
+  usage: true,
+  preparationMs: true,
+  routerMs: true,
+}).describe(
+  "AI Decide decision fields safe to display: no presented context, explanation, or alternatives, which contain or paraphrase the prompt. Import this instead of copying the field list.",
+);
+
+export type AiDecideDecisionSummary = z.infer<typeof AiDecideDecisionSummarySchema>;
+
+export const AiDecideSessionSummarySchema = AiDecideSessionResponseSchema.extend({
+  affinities: z
+    .array(AiDecideAffinitySchema.extend({ observation: AiDecideDecisionSummarySchema }))
+    .describe("Sticky routing per requested tier, with summarized decisions."),
+  decisions: z
+    .array(AiDecideDecisionSummarySchema)
+    .describe("Retained decision summaries for this session, newest first."),
+}).describe("Session routing state with every decision reduced to its display-safe summary.");
+
+export type AiDecideSessionSummary = z.infer<typeof AiDecideSessionSummarySchema>;
+
+/** Reduce one decision record to its display-safe summary fields. */
+export function aiDecideDecisionSummary(
+  observation: Partial<AiDecideObservation> & Pick<AiDecideObservation, "tier" | "selectedModel">,
+): AiDecideDecisionSummary {
+  const fields = AiDecideDecisionSummarySchema.shape;
+  return AiDecideDecisionSummarySchema.parse(
+    Object.fromEntries(Object.entries(observation).filter(([key]) => Object.hasOwn(fields, key))),
+  );
+}
+
+/** Reduce a session response so that no decision in it carries prompt-derived fields. */
+export function aiDecideSessionSummary(session: AiDecideSessionResponse): AiDecideSessionSummary {
+  return AiDecideSessionSummarySchema.parse({
+    ...session,
+    affinities: session.affinities.map((affinity) => ({
+      ...affinity,
+      observation: aiDecideDecisionSummary(affinity.observation),
+    })),
+    decisions: session.decisions.map(aiDecideDecisionSummary),
+  });
+}

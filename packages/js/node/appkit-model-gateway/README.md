@@ -227,6 +227,18 @@ principal and contains:
   time. Token estimates inside `presented` describe the routed conversation,
   not AI Decide billing or usage.
 - `presented`, the exact context sent to AI Decide.
+- `decidedAt`, when the record was made.
+
+Add `?view=summary` to either record route to receive only the display-safe
+fields in `AiDecideDecisionSummarySchema` from `@dbx-tools/shared-model-gateway`:
+`decisionId`, `decidedAt`, `tier`, `source`, `selectedModel`, `reasoningEffort`,
+`confidence`, `probabilities`, `uncertaintyReason`, `decisionService`,
+`decisionModel`, `usage`, `preparationMs`, and `routerMs`. A summary never
+contains `presented`, `explanation`, or `alternatives`, which contain or
+paraphrase the prompt; on the session route this applies to affinities too. The
+default view, `view=full`, is the complete record, and any other value returns
+HTTP 400. Both routes require the gateway's normal authentication. The shared
+client exposes `aiDecideDecisionSummary()` and `aiDecideSessionSummary()`.
 
 Records are held in process memory and are not shared between replicas. They
 expire after `aiDecideDecisionTtlMs` (24 hours by default), and each session keeps
@@ -552,7 +564,8 @@ The lifecycle covers every inference route: concrete Chat, Responses, Anthropic
 Messages, and embeddings requests; Smart Router and AI Decide selection; and
 fallback chains.
 
-The wire contract is `MODEL_EVENT_VERSION` 6. Parse events with the browser-safe
+The wire contract is `MODEL_EVENT_VERSION` 7. Schemas are strict, so a reader
+built for version 6 rejects version 7 events. Parse events with the browser-safe
 schema from the shared model package:
 
 ```ts
@@ -571,6 +584,51 @@ Event types:
 | Attempts       | `attempt.started`, `attempt.completed`                                                         | One pair per upstream dispatch. Compatibility retries and fallback retries keep one logical request and distinct attempt numbers.                         |
 | Rate limits    | `rate-limit.activated`, `rate-limit.recovered`, `cooldown.wait.started`, `cooldown.wait.ended` | `recovered` is emitted only after a later non-429 probe succeeds. Expiry of a cooldown emits nothing. Wait events appear only when the gateway waits.     |
 | Stream control | `snapshot`, `gap`                                                                              | A full subscriber queue is replaced by one `gap` event, and that subscriber is then removed.                                                              |
+
+### Match events to a chat
+
+Every event that carries a `requestId` also carries `session` when the client
+supplied a session id. A prompt-hash session has no `session`, and `snapshot` and
+`gap` never do.
+
+- `session.idSha256` is the lowercase hex SHA-256 of the UTF-8 session id after
+  trimming. Compute the same value from the id you already know with
+  `sessionIdSha256(id)` from `@dbx-tools/shared-model` (it needs Web Crypto).
+- `session.client` names where the id came from: `dbx-tools`
+  (`x-dbx-tools-session-id`), `claude-code` (`x-claude-code-session-id`),
+  `codex` (`session_id`, `session-id`, or `x-codex-turn-metadata`), `mastra`
+  (`x-mastra-thread-id`), or `body` (`prompt_cache_key` or `metadata.user_id`).
+- `session.agentIdSha256` hashes the subagent id (`x-claude-code-agent-id` or
+  `thread-id`) the same way, when present.
+
+Raw session ids, prompts, and profile names are never published. The stream is
+authenticated, but consumers persist and log payloads, so the hash is defense in
+depth.
+
+```ts
+import { ModelEventSchema, sessionIdSha256 } from "@dbx-tools/shared-model";
+
+const mine = await sessionIdSha256(codexSessionId);
+const event = ModelEventSchema.parse(JSON.parse(data));
+if ("session" in event && event.session?.idSha256 === mine) show(event);
+```
+
+Changes describe themselves, so a consumer needs no state of its own:
+
+- `route.selected` is emitted for every routed request, including affinity
+  reuse. It carries `reasoningEffort` and, when the session's last selection for
+  the same strategy and tier had a different model or effort, `previous`
+  (`model`, `reasoningEffort`). A replan, upgrade, fail-open fallback, or new
+  decision replacing an affinity therefore names what it replaced. The gateway
+  remembers the last selection in memory for `aiDecideSessionTtlMs`.
+- `attempt.started` carries the candidate's `reasoningEffort` and, when the model
+  or profile differs from the request's previous attempt, `previous` (`model`,
+  `profileIndex`). A rate-limit failover or profile switch is explicit.
+- `route.moved` names `fromModel`, `toModel`, and `reason`.
+
+Unchanged events are not suppressed. Deduplicate by `decisionId` or `requestId`.
+
+### Requested and attempted models
 
 Request events separate the requested identity from the attempted one. A request
 for `gpt-sol` can produce an attempt with `requestedModel: "gpt-sol"` and

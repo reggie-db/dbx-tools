@@ -15,9 +15,14 @@ import {
   type ModelRequestTerminal,
 } from "@dbx-tools/shared-model";
 import {
+  AI_DECIDE_RECORD_VIEW_QUERY,
+  aiDecideDecisionSummary,
+  AiDecideRecordViewSchema,
+  aiDecideSessionSummary,
   AiDecideUpgradeInputSchema,
   aiDecideReportedHeaders,
   MODEL_GATEWAY_ROUTES,
+  type AiDecideRecordView,
 } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
@@ -113,34 +118,51 @@ export function sendEvents(gateway: ModelGateway, response: express.Response): v
   signal.addEventListener("abort", unsubscribe, { once: true });
 }
 
-/** Send one retained AI Decide decision record, or 404 when it is unknown or expired. */
+/** Read `?view=`; an unknown value is a 400 rather than a silent full record. */
+function recordView(request: express.Request): AiDecideRecordView {
+  const parsed = AiDecideRecordViewSchema.safeParse(request.query[AI_DECIDE_RECORD_VIEW_QUERY]);
+  if (!parsed.success) {
+    throw new ModelGatewayError(400, `${AI_DECIDE_RECORD_VIEW_QUERY} must be full or summary`);
+  }
+  return parsed.data;
+}
+
+/**
+ * Send one retained AI Decide decision record, or 404 when it is unknown or expired.
+ * `?view=summary` returns only the display-safe summary fields.
+ */
 export async function sendAiDecideDecision(
   gateway: ModelGateway,
   request: express.Request,
   response: express.Response,
 ): Promise<void> {
   try {
+    const view = recordView(request);
     const decision = await gateway.aiDecideDecision(String(request.params.decisionId));
     if (!decision) return sendNotFound(response, "AI Decide decision was not found");
     for (const [name, value] of Object.entries(aiDecideReportedHeaders(decision))) {
       response.setHeader(name, value);
     }
-    response.json(decision);
+    response.json(view === "summary" ? aiDecideDecisionSummary(decision) : decision);
   } catch (error) {
     sendError("openai-responses", response, error);
   }
 }
 
-/** Send the AI Decide routing state of one session, or 404 when nothing is retained. */
+/**
+ * Send the AI Decide routing state of one session, or 404 when nothing is retained.
+ * `?view=summary` reduces every decision, including affinities, to its summary.
+ */
 export async function sendAiDecideSession(
   gateway: ModelGateway,
   request: express.Request,
   response: express.Response,
 ): Promise<void> {
   try {
+    const view = recordView(request);
     const session = await gateway.aiDecideSession(String(request.params.sessionId));
     if (!session) return sendNotFound(response, "AI Decide session was not found");
-    response.json(session);
+    response.json(view === "summary" ? aiDecideSessionSummary(session) : session);
   } catch (error) {
     sendError("openai-responses", response, error);
   }

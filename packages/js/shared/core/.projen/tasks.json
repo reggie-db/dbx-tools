@@ -157,6 +157,7 @@
             "./test/async-utils.test.ts",
             "./test/brand-utils.test.ts",
             "./test/databricks-address.test.ts",
+            "./test/digest.test.ts",
             "./test/environment-utils.test.ts",
             "./test/execution.test.ts",
             "./test/hash.test.ts",

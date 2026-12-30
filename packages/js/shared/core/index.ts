@@ -8,6 +8,7 @@ export * as asyncUtils from "./src/async-utils.ts";
 export * as bindings from "./src/bindings.ts";
 export * as brandUtils from "./src/brand-utils.ts";
 export * as databricksAddress from "./src/databricks-address.ts";
+export * as digest from "./src/digest.ts";
 export * as environmentUtils from "./src/environment-utils.ts";
 export * as errorUtils from "./src/error-utils.ts";
 export * as execution from "./src/execution.ts";
@@ -31,6 +32,7 @@ export { BrandFontFormatSchema, BrandRemoteWebFontSchema, BrandEmbeddedWebFontSc
 export type { BrandContext, BrandContextInput, BrandAssetSet, BrandFontFace, BrandAppearanceColors, BrandChartRole, BrandChartColors, BrandFontLoad, BrandAssetSelection } from "./src/brand-utils.ts";
 export { DatabricksAddressKindSchema, DatabricksTierSchema, WorkspaceObjectKindSchema, WorkspaceObjectSchema, DatabricksAddressSchema, databricksDomain, parseDatabricksAddress, isDatabricksAppAddress, workspaceObjectUrl } from "./src/databricks-address.ts";
 export type { DatabricksAddressKind, DatabricksTier, WorkspaceObjectKind, WorkspaceObject, DatabricksAddress, WorkspaceAddress, AppAddress, WorkspaceObjectUrlOptions } from "./src/databricks-address.ts";
+export { sha256Hex } from "./src/digest.ts";
 export { isDatabricksAppEnv } from "./src/environment-utils.ts";
 export { isNetworkError, toError, errorMessage, errorNodes, errorContext } from "./src/error-utils.ts";
 export type { ErrorContext } from "./src/error-utils.ts";

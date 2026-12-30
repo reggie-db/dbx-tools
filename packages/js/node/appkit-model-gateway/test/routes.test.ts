@@ -6,7 +6,9 @@ import type { WorkspaceClient } from "@databricks/appkit";
 import type { AiDecideInvoker } from "@dbx-tools/model";
 import { ModelRequestTerminalSchema, type ModelRequestTerminal } from "@dbx-tools/shared-model";
 import {
+  AiDecideDecisionSummarySchema,
   AiDecideSessionResponseSchema,
+  AiDecideSessionSummarySchema,
   AiDecideUpgradeInputSchema,
   type ModelTarget,
 } from "@dbx-tools/shared-model-gateway";
@@ -24,6 +26,14 @@ import {
   sendInference,
   sendModels,
 } from "../src/routes.ts";
+
+/** Fail if prompt-derived decision fields appear anywhere in a serialized response. */
+function assertNoPromptFields(value: unknown): void {
+  const serialized = JSON.stringify(value);
+  for (const field of ["presented", "explanation", "alternatives"]) {
+    assert.doesNotMatch(serialized, new RegExp(`"${field}"`), `${field} appears in a summary`);
+  }
+}
 
 describe("model gateway Express lifecycle", () => {
   it("measures terminal latency at response finish rather than headers or the first chunk", async () => {
@@ -418,6 +428,32 @@ describe("model gateway Express lifecycle", () => {
       assert.equal(found.headerValue("x-dbx-tools-ai-decide-output-tokens"), "5");
       assert.equal(found.headerValue("x-dbx-tools-ai-decide-total-tokens"), "5");
 
+      assert.ok(decision.presented, "the default view is the full record");
+      assert.match(decision.decidedAt, /^\d{4}-\d{2}-\d{2}T/);
+
+      const summary = new MockResponse();
+      const summaryBody = bodyOf(summary);
+      await sendAiDecideDecision(
+        gateway,
+        new MockRequest({ view: "summary" }, { decisionId }) as unknown as express.Request,
+        summary as unknown as express.Response,
+      );
+      assert.equal(summary.statusCode, 200);
+      const summarized = JSON.parse(await summaryBody);
+      assert.deepEqual(summarized, AiDecideDecisionSummarySchema.parse(summarized));
+      assertNoPromptFields(summarized);
+      assert.equal(summarized.decisionId, decisionId);
+      assert.equal(summarized.decidedAt, decision.decidedAt);
+      assert.deepEqual(summarized.usage, decision.usage);
+
+      const invalid = new MockResponse();
+      await sendAiDecideDecision(
+        gateway,
+        new MockRequest({ view: "compact" }, { decisionId }) as unknown as express.Request,
+        invalid as unknown as express.Response,
+      );
+      assert.equal(invalid.statusCode, 400);
+
       const missing = new MockResponse();
       await sendAiDecideDecision(
         gateway,
@@ -453,6 +489,22 @@ describe("model gateway Express lifecycle", () => {
       const session = AiDecideSessionResponseSchema.parse(JSON.parse(await foundBody));
       assert.equal(session.session, "route-session");
       assert.equal(session.decisions.length, 1);
+      assert.ok(session.decisions[0]!.presented);
+
+      const summary = new MockResponse();
+      const summaryBody = bodyOf(summary);
+      await sendAiDecideSession(
+        gateway,
+        new MockRequest(
+          { view: "summary" },
+          { sessionId: "route-session" },
+        ) as unknown as express.Request,
+        summary as unknown as express.Response,
+      );
+      assert.equal(summary.statusCode, 200);
+      const summarized = AiDecideSessionSummarySchema.parse(JSON.parse(await summaryBody));
+      assert.equal(summarized.decisions.length, 1);
+      assertNoPromptFields(summarized);
 
       const missing = new MockResponse();
       await sendAiDecideSession(

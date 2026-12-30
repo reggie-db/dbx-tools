@@ -19,12 +19,16 @@ import {
   type AiDecideCandidate,
 } from "@dbx-tools/model";
 import { gatewayDecode } from "@dbx-tools/model-protocol";
+import { closeCache, createCache } from "@dbx-tools/cache";
 import { log } from "@dbx-tools/shared-core";
 import {
   AI_DECIDE_AUTO_TIER,
+  sessionIdSha256,
   type AiDecideObservation,
   type AiDecideTier,
   type ModelEvent,
+  type ModelEventSession,
+  type ReasoningEffort,
   type ModelSource,
   type ServingEndpointSummary,
   type ClientProtocol,
@@ -91,7 +95,7 @@ import {
   type ModelRegistry,
   type ModelRegistryOptions,
 } from "./registry.ts";
-import { routingSession, type RoutingSession } from "./route-affinity.ts";
+import { clientSessionIdentity, routingSession, type RoutingSession } from "./route-affinity.ts";
 import { requestedFeatures, resolveRoute, UnsupportedGatewayFeatureError } from "./router.ts";
 import {
   SmartModelRouter,
@@ -125,8 +129,21 @@ type RequestStartedEvent = Extract<ModelEvent, { type: "request.started" }>;
 type RequestCompletedEvent = Extract<ModelEvent, { type: "request.completed" }>;
 type RouteSelectedEvent = Extract<ModelEvent, { type: "route.selected" }>;
 
+/** A selection remembered so the next one can say what it replaced. */
+type SelectionMemory = NonNullable<RouteSelectedEvent["previous"]>;
+
+/** Envelope fields every request-scoped event carries. */
+function requestScope(request: GatewayEventRequest): {
+  readonly requestId: string;
+  readonly session?: ModelEventSession;
+} {
+  return { requestId: request.requestId, ...(request.session ? { session: request.session } : {}) };
+}
+
 interface GatewayEventRequest {
   readonly requestId: string;
+  /** Hashed client session, when the request supplied an addressable one. */
+  readonly session?: ModelEventSession;
   readonly startedAt: number;
   readonly selectionSource: RequestStartedEvent["selectionSource"];
   readonly requestedModelTier?: string;
@@ -136,6 +153,10 @@ interface GatewayEventRequest {
   started: boolean;
   attempt: number;
   routerAttempt: number;
+  /** Model and profile of the latest attempt, for the next attempt's `previous`. */
+  lastAttempt?: { readonly model: string; readonly profileIndex: number };
+  /** Latest selection in this request, for a replan's `previous`. */
+  lastSelection?: SelectionMemory;
   translation?: ModelTranslationObservation;
   bodyFailure?: ModelFailure;
 }
@@ -196,6 +217,11 @@ export class ModelGateway {
   private readonly chains: readonly FallbackChain[];
   private readonly eventFeed: ModelEvents;
   private readonly counterObservation?: ProfileAvailableOptions;
+  /**
+   * Latest published selection per session, strategy, tier and subagent, so a
+   * `route.selected` event can name the selection it replaces. Memory only.
+   */
+  private readonly selections: ReturnType<typeof createCache>;
   private closing?: Promise<void>;
 
   constructor(options: ModelGatewayOptions = {}, registry?: ModelRegistry) {
@@ -213,6 +239,13 @@ export class ModelGateway {
     this.profiles = options.profiles ?? [];
     this.chains = FallbackChainsSchema.parse(settings.fallbackChain ?? []);
     this.eventFeed = new ModelEvents(settings.events);
+    this.selections = createCache({
+      ttl: settings.aiDecideSessionTtlMs,
+      ...(settings.aiDecideSessionMaxEntries !== undefined
+        ? { maxEntries: settings.aiDecideSessionMaxEntries }
+        : {}),
+      useClone: false,
+    });
     if (this.eventFeed.enabled) {
       this.counterObservation = {
         onAttempt: ({ status }) => this.eventFeed.recordAttempt(status),
@@ -273,6 +306,7 @@ export class ModelGateway {
       }),
       Promise.resolve().then(() => (this.ownsRegistry ? this.registry.close?.() : undefined)),
       Promise.resolve().then(() => this.eventFeed.close()),
+      closeCache(this.selections),
     ]).then(() => undefined);
     return this.closing;
   }
@@ -360,7 +394,7 @@ export class ModelGateway {
   ): Promise<Response> {
     this.eventFeed.recordRequest();
     const eventRequest = this.eventFeed.hasSubscribers
-      ? this.createEventRequest(body, headers)
+      ? await this.createEventRequest(protocol, body, headers)
       : undefined;
     if (eventRequest && observeTerminal) this.observeTerminal(eventRequest, observeTerminal);
     try {
@@ -559,11 +593,14 @@ export class ModelGateway {
       fallbackTarget: () => this.fallbackTarget(request.features),
       ...this.routerObserverOption(request.eventRequest),
     });
-    this.publishSelected(request.eventRequest, {
+    await this.publishSelected(request.eventRequest, {
       strategy: "smart-router",
       target: resolved.target,
       source: resolved.observation.source,
       candidates: 1,
+      ...(resolved.observation.reasoningEffort
+        ? { reasoningEffort: resolved.observation.reasoningEffort }
+        : {}),
     });
     return {
       strategy: "smart-router",
@@ -650,10 +687,11 @@ export class ModelGateway {
       if (ranked.length === 0) {
         throw new AiDecideError(409, "AI Decide selected no model available to the gateway");
       }
-      this.publishSelected(request.eventRequest, {
+      await this.publishSelected(request.eventRequest, {
         strategy: "ai-decide",
         tier,
         target: ranked[0]!.target,
+        ...(ranked[0]!.reasoningEffort ? { reasoningEffort: ranked[0]!.reasoningEffort } : {}),
         source: decision.observation.source ?? "router",
         candidates: candidates.length,
         ...(decision.observation.confidence !== undefined
@@ -756,7 +794,12 @@ export class ModelGateway {
     strategy: RouteStrategy,
   ): FailoverObserver {
     return {
-      attempts: (target) => this.attemptObservation(eventRequest, safeModelLabel(target)),
+      attempts: (candidate) =>
+        this.attemptObservation(
+          eventRequest,
+          safeModelLabel(candidate.target),
+          candidate.reasoningEffort,
+        ),
       translation: (route) => this.prepareUsage(eventRequest, route),
       selected: (target) => {
         if (!eventRequest) return;
@@ -770,7 +813,7 @@ export class ModelGateway {
         if (!eventRequest) return;
         this.eventFeed.publish({
           type: "route.moved",
-          requestId: eventRequest.requestId,
+          ...requestScope(eventRequest),
           strategy,
           ...(eventRequest.requestedModel ? { requestedModel: eventRequest.requestedModel } : {}),
           from,
@@ -798,7 +841,7 @@ export class ModelGateway {
         started: (attempt) => {
           this.eventFeed.publish({
             type: "router.started",
-            requestId: eventRequest.requestId,
+            ...requestScope(eventRequest),
             ...attempt,
             attempt: ++eventRequest.routerAttempt,
           });
@@ -806,7 +849,7 @@ export class ModelGateway {
         completed: (attempt) => {
           this.eventFeed.publish({
             type: "router.completed",
-            requestId: eventRequest.requestId,
+            ...requestScope(eventRequest),
             ...attempt,
             attempt: eventRequest.routerAttempt || attempt.attempt,
           });
@@ -815,7 +858,7 @@ export class ModelGateway {
     };
   }
 
-  private publishSelected(
+  private async publishSelected(
     eventRequest: GatewayEventRequest | undefined,
     selected: {
       readonly strategy: RouteStrategy;
@@ -823,15 +866,38 @@ export class ModelGateway {
       readonly source: RouteSelectedEvent["source"] | SmartRouterObservation["source"];
       readonly candidates: number;
       readonly tier?: AiDecideTier;
+      readonly reasoningEffort?: ReasoningEffort;
       readonly confidence?: number;
       readonly decisionId?: string;
     },
-  ): void {
+  ): Promise<void> {
     if (!eventRequest) return;
     this.startEventRequest(eventRequest);
+    const current: SelectionMemory = {
+      model: safeModelLabel(selected.target),
+      ...(selected.reasoningEffort ? { reasoningEffort: selected.reasoningEffort } : {}),
+    };
+    // A replan in this request wins; otherwise the session's last selection.
+    const key = eventRequest.session
+      ? [
+          selected.strategy,
+          selected.tier ?? "",
+          eventRequest.session.idSha256,
+          eventRequest.session.agentIdSha256 ?? "",
+        ].join("\u0000")
+      : undefined;
+    const prior =
+      eventRequest.lastSelection ??
+      (key ? await this.selections.get<SelectionMemory>(key) : undefined);
+    const previous =
+      prior && (prior.model !== current.model || prior.reasoningEffort !== current.reasoningEffort)
+        ? prior
+        : undefined;
+    eventRequest.lastSelection = current;
+    if (key) await this.selections.set(key, current);
     this.eventFeed.publish({
       type: "route.selected",
-      requestId: eventRequest.requestId,
+      ...requestScope(eventRequest),
       selectionSource: eventRequest.selectionSource,
       ...(eventRequest.requestedModel ? { requestedModel: eventRequest.requestedModel } : {}),
       ...(eventRequest.requestedModelTier
@@ -839,9 +905,11 @@ export class ModelGateway {
         : {}),
       strategy: selected.strategy,
       ...(selected.tier ? { tier: selected.tier } : {}),
-      actualModel: safeModelLabel(selected.target),
+      actualModel: current.model,
       source: selected.source === "pin" ? "cache" : selected.source,
       candidates: selected.candidates,
+      ...(current.reasoningEffort ? { reasoningEffort: current.reasoningEffort } : {}),
+      ...(previous ? { previous } : {}),
       ...(selected.confidence !== undefined ? { confidence: selected.confidence } : {}),
       ...(selected.decisionId ? { decisionId: selected.decisionId } : {}),
     });
@@ -861,7 +929,7 @@ export class ModelGateway {
       }
       this.eventFeed.publish({
         type: "request.terminal",
-        requestId: eventRequest.requestId,
+        ...requestScope(eventRequest),
         selectionSource: eventRequest.selectionSource,
         ...(eventRequest.requestedModel ? { requestedModel: eventRequest.requestedModel } : {}),
         ...(eventRequest.requestedModelTier
@@ -876,16 +944,24 @@ export class ModelGateway {
     });
   }
 
-  private createEventRequest(
+  private async createEventRequest(
+    protocol: ClientProtocol,
     body: Readonly<Record<string, unknown>>,
     headers: Headers,
-  ): GatewayEventRequest {
+  ): Promise<GatewayEventRequest> {
+    const identity = clientSessionIdentity(protocol, body, headers);
+    const session: ModelEventSession | undefined = identity && {
+      idSha256: await sessionIdSha256(identity.key),
+      client: identity.client,
+      ...(identity.agent ? { agentIdSha256: await sessionIdSha256(identity.agent) } : {}),
+    };
     const explicitRequestedModel =
       typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined;
     const headerModelTier = headers.get(MODEL_TIER_HEADER)?.trim() || undefined;
     const rawRequestedModel = explicitRequestedModel ?? this.settings.model;
     return {
       requestId: crypto.randomUUID(),
+      ...(session ? { session } : {}),
       startedAt: performance.now(),
       selectionSource: explicitRequestedModel
         ? "explicit"
@@ -925,7 +1001,7 @@ export class ModelGateway {
   ): Response {
     if (!request) return response;
     const identity = () => ({
-      requestId: request.requestId,
+      ...requestScope(request),
       selectionSource: request.selectionSource,
       ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
       ...(request.requestedModelTier ? { requestedModelTier: request.requestedModelTier } : {}),
@@ -960,7 +1036,7 @@ export class ModelGateway {
     request.started = true;
     this.eventFeed.publish({
       type: "request.started",
-      requestId: request.requestId,
+      ...requestScope(request),
       selectionSource: request.selectionSource,
       ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
       ...(request.requestedModelTier ? { requestedModelTier: request.requestedModelTier } : {}),
@@ -979,7 +1055,7 @@ export class ModelGateway {
     }
     this.eventFeed.publish({
       type: "request.completed",
-      requestId: request.requestId,
+      ...requestScope(request),
       selectionSource: request.selectionSource,
       ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
       ...(request.requestedModelTier ? { requestedModelTier: request.requestedModelTier } : {}),
@@ -993,23 +1069,30 @@ export class ModelGateway {
   private attemptObservation(
     request: GatewayEventRequest | undefined,
     model: string,
+    reasoningEffort?: ReasoningEffort,
   ): ProfileAvailableOptions | undefined {
     if (!this.eventFeed.enabled) return undefined;
     if (!request) return this.counterObservation;
     let currentAttempt = 0;
     const identity = () => ({
-      requestId: request.requestId,
+      ...requestScope(request),
       ...(request.requestedModel ? { requestedModel: request.requestedModel } : {}),
       actualModel: model,
     });
     return {
       onAttemptStarted: ({ profileIndex }) => {
         currentAttempt = ++request.attempt;
+        const prior = request.lastAttempt;
+        request.lastAttempt = { model, profileIndex };
         this.eventFeed.publish({
           type: "attempt.started",
           ...identity(),
           profileIndex,
           attempt: currentAttempt,
+          ...(reasoningEffort ? { reasoningEffort } : {}),
+          ...(prior && (prior.model !== model || prior.profileIndex !== profileIndex)
+            ? { previous: prior }
+            : {}),
         });
       },
       onAttempt: ({ profileIndex, status, durationMs, errorCategory }) => {
