@@ -15,7 +15,7 @@ import {
   runWebSearch,
   type WebSearchPluginConfig,
 } from "@dbx-tools/appkit-web-search";
-import type { AgentToolExecutionContext } from "@dbx-tools/appkit";
+import type { AgentToolExecutionContext, createWorkspaceClient } from "@dbx-tools/appkit";
 import {
   BrandHistoryEntrySchema,
   BrandPackageSchema,
@@ -23,7 +23,6 @@ import {
   type BrandHistoryEntry,
   type BrandPackage,
 } from "@dbx-tools/shared-generator";
-import type { createWorkspaceClient } from "@dbx-tools/appkit";
 
 import { updateBrandHistory } from "./brand-history.ts";
 import { BRAND_HISTORY_LIMIT } from "./defaults.ts";
