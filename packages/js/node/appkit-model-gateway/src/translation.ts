@@ -45,12 +45,13 @@ export async function translateGatewayRequest(
     stream: body.stream === true,
     toolCount: Object.keys(decoded.tools).length,
   });
-  const model = await translationModel(
+  const { model, protocol } = await translationModel(
     route,
     options.client,
     options.fetch,
     options.promptCacheKey,
   );
+  const providerOptions = translationReasoning(route, protocol, decoded.reasoningEffort);
   const result = streamText({
     model,
     messages: [...messages],
@@ -59,9 +60,7 @@ export async function translateGatewayRequest(
     ...(decoded.maxOutputTokens !== undefined ? { maxOutputTokens: decoded.maxOutputTokens } : {}),
     ...(decoded.temperature !== undefined ? { temperature: decoded.temperature } : {}),
     ...(decoded.topP !== undefined ? { topP: decoded.topP } : {}),
-    ...(decoded.reasoningEffort !== undefined && route.target.capabilities.responses
-      ? { providerOptions: { openai: { reasoningEffort: decoded.reasoningEffort } } }
-      : {}),
+    ...(providerOptions ? { providerOptions } : {}),
     maxRetries: 0,
     abortSignal: signal,
     onError: ({ error }) => {
@@ -212,7 +211,7 @@ async function translationModel(
   client: WorkspaceClient = getExecutionContext().client,
   fetcher?: DatabricksLanguageModelOptions["fetch"],
   promptCacheKey?: string,
-): Promise<LanguageModel> {
+): Promise<{ readonly model: LanguageModel; readonly protocol: DatabricksLanguageModelProtocol }> {
   const host = await client.getHost();
   const headers = await invoke.authHeaders(client);
   // A client that sets no output limit gets the documented one, not an endpoint default.
@@ -228,24 +227,57 @@ async function translationModel(
       model: route.target.id,
       protocol: `unity-gateway-${gateway.protocol}`,
     });
-    return createDatabricksLanguageModel({
-      modelId: gateway.service,
+    return {
+      model: createDatabricksLanguageModel({
+        modelId: gateway.service,
+        protocol: gateway.protocol,
+        unityGateway: true,
+        host,
+        headers,
+        ...shared,
+      }),
       protocol: gateway.protocol,
-      unityGateway: true,
-      host,
-      headers,
-      ...shared,
-    });
+    };
   }
   const protocol = translationProtocol(route);
   logger.debug("selected translation provider", { model: route.target.id, protocol });
-  return createDatabricksLanguageModel({
-    modelId: route.target.id,
+  return {
+    model: createDatabricksLanguageModel({
+      modelId: route.target.id,
+      protocol,
+      host,
+      headers,
+      ...shared,
+    }),
     protocol,
-    host,
-    headers,
-    ...shared,
-  });
+  };
+}
+
+type StreamProviderOptions = NonNullable<Parameters<typeof streamText>[0]["providerOptions"]>;
+
+const ANTHROPIC_EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
+
+/**
+ * Reasoning in the upstream provider's own options. Responses take the effort
+ * as is. Anthropic Messages take adaptive thinking plus the effort when the
+ * model documents adaptive control; other Claude controls need a token budget
+ * the client did not send, so they get none.
+ */
+function translationReasoning(
+  route: GatewayRoute,
+  protocol: DatabricksLanguageModelProtocol,
+  effort: string | undefined,
+): StreamProviderOptions | undefined {
+  if (effort === undefined) return undefined;
+  if (protocol === "responses") return { openai: { reasoningEffort: effort } };
+  if (protocol !== "anthropic" || effort === "none") return undefined;
+  if (policy.reasoningControl(route.target.endpoint) !== "adaptive") return undefined;
+  return {
+    anthropic: {
+      thinking: { type: "adaptive" },
+      ...(ANTHROPIC_EFFORTS.has(effort) ? { effort } : {}),
+    },
+  };
 }
 
 function translationProtocol(route: GatewayRoute): DatabricksLanguageModelProtocol {

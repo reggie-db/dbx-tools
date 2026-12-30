@@ -325,7 +325,7 @@ describe("gateway-only model summaries", () => {
     );
   });
 
-  it("names a legacy-identity endpoint's service after the model service its record matches", async () => {
+  it("names a legacy-identity endpoint's service after the catalog's linked model service", async () => {
     const effective = await effectiveWithPublicModels(["system.ai.gpt-test"]);
     const base = Object.values(effective.endpoints)[0];
     const listed = {
@@ -337,6 +337,7 @@ describe("gateway-only model summaries", () => {
           kind: "serving_endpoint",
           identities: [{ kind: "model_service", value: "system.ai.gpt_test_v1" }],
           match: { id: "system.ai.gpt-test" },
+          model_service: { name: "system.ai.gpt-test", api_types: ["mlflow/v1/responses"] },
         },
         "system.ai.gpt-test": {
           ...base,

@@ -440,6 +440,9 @@ export class DatabricksModelRegistry implements ModelRegistry {
       webSearch: catalogCapabilities?.web_search === true,
       imageInput: published?.modalities.input.includes("image") === true,
       applyPatch: catalogCapabilities?.apply_patch === true,
+      ...(catalogCapabilities?.forced_tool_choice == null
+        ? {}
+        : { forcedToolChoice: catalogCapabilities.forced_tool_choice }),
     };
     const aliases = new Set(
       [

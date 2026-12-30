@@ -49,6 +49,12 @@ export const ModelCapabilitiesSchema = z
     webSearch: z.boolean().describe("True when the model can use web search."),
     imageInput: z.boolean().describe("True when the model accepts image input."),
     applyPatch: z.boolean().describe("True when the model accepts the apply-patch tool."),
+    forcedToolChoice: z
+      .boolean()
+      .optional()
+      .describe(
+        "False when the model documents that it rejects a forced tool choice; absent when unknown.",
+      ),
   })
   .describe("Capabilities used to determine whether a request can remain on a direct path.");
 
@@ -101,6 +107,10 @@ export const RequestedFeaturesSchema = z
     webSearch: z.boolean().describe("True when the request includes web search."),
     imageInput: z.boolean().describe("True when the request includes image input."),
     applyPatch: z.boolean().describe("True when the request includes an apply-patch tool."),
+    forcedToolChoice: z
+      .boolean()
+      .optional()
+      .describe("True when the request requires a tool call or names the tool to call."),
   })
   .describe("Request features that constrain direct protocol routes.");
 

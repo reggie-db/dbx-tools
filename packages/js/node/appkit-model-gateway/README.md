@@ -87,6 +87,15 @@ rejects forced tool choice, structured output and web search, and drops custom
 tools and reasoning items. The upstream request uses the canonical
 `system.ai.*` name.
 
+Documented model limits from the catalog apply on every route. A request that
+forces a tool call (`tool_choice` `required`, `any`, or a named tool) fails
+with a 400 on a model whose record sets `forced_tool_choice: false`, such as
+Claude Opus 5.6; Smart Router and chains skip that model instead. On a model
+documented as adaptive-thinking only, Anthropic `thinking.type: "enabled"`
+becomes `adaptive` (the effort stays in `output_config.effort`), and a
+translated request's reasoning effort reaches Claude as adaptive thinking with
+that effort.
+
 Configure the client with
 [http://127.0.0.1:4000/v1](http://127.0.0.1:4000/v1). For an embedded AppKit
 route, use the app origin plus `/api/model-gateway/v1`.

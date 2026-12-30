@@ -1304,6 +1304,61 @@ describe("ModelGateway prompt caching and output limits", () => {
     assert.equal(sent[0]!.body.max_tokens, 128_000);
     assert.deepEqual(sent[0]!.body.cache_control, { type: "ephemeral" });
   });
+
+  /** Gateway-only Claude whose catalog record documents adaptive thinking only. */
+  function adaptiveClaude(): ModelTarget {
+    const claude = gatewayOnlyTarget("databricks-claude-opus-5-6", "system.ai.claude-opus-5-6");
+    return {
+      ...claude,
+      endpoint: {
+        ...claude.endpoint!,
+        family: "claude",
+        unityGatewayApis: ["anthropic/v1/messages", "mlflow/v1/responses"],
+        catalog: fixtureCatalogRecord("databricks-claude-opus-5-6", {
+          limits: { context: 1_000_000, output: 128_000 },
+          capabilities: {
+            ...claude.endpoint!.catalog!.capabilities,
+            forced_tool_choice: false,
+            reasoning: {
+              supported: true,
+              mode: "adaptive",
+              effort: ["low", "medium", "high", "xhigh", "max"],
+            },
+          },
+        }),
+      },
+    };
+  }
+
+  it("sends a translated Claude its documented adaptive thinking and effort", async () => {
+    const sent = await upstreamBodies(
+      "openai-responses",
+      { model: "databricks-claude-opus-5-6", input: "hi", reasoning: { effort: "high" } },
+      new Headers({ session_id: "codex-session" }),
+      adaptiveClaude(),
+    );
+    assert.equal(sent[0]!.path, "/ai-gateway/anthropic/v1/messages");
+    assert.deepEqual(sent[0]!.body.thinking, { type: "adaptive" });
+    assert.deepEqual(sent[0]!.body.output_config, { effort: "high" });
+  });
+
+  it("rewrites budgeted thinking to adaptive on a direct gateway Claude and keeps caching", async () => {
+    const sent = await upstreamBodies(
+      "anthropic-messages",
+      {
+        model: "databricks-claude-opus-5-6",
+        max_tokens: 1024,
+        thinking: { type: "enabled", budget_tokens: 512 },
+        messages: [{ role: "user", content: "hi" }],
+      },
+      new Headers({ "x-claude-code-session-id": "claude-session" }),
+      adaptiveClaude(),
+    );
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.path, "/ai-gateway/anthropic/v1/messages");
+    assert.deepEqual(sent[0]!.body.thinking, { type: "adaptive" });
+    assert.deepEqual(sent[0]!.body.cache_control, { type: "ephemeral" });
+  });
 });
 
 /** Every published event parses against the wire schema and none carries prompt text. */

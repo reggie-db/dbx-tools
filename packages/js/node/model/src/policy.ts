@@ -350,3 +350,37 @@ function parseModelName(name: string): ParsedModelName | undefined {
     model: [...remainder.slice(0, versionStart), ...remainder.slice(cursor)],
   };
 }
+
+/** Documented way a model takes reasoning control in a request. */
+export type ReasoningControl = "adaptive" | "budget" | "effort";
+
+/**
+ * How `endpoint`'s model documents reasoning control, from its catalog record:
+ * `adaptive` (Anthropic `thinking.type: "adaptive"` plus an effort), `budget`
+ * (`thinking.type: "enabled"` with `budget_tokens`) or `effort` (an effort level
+ * only). Undefined when the record does not say.
+ */
+export function reasoningControl(
+  endpoint: Pick<ServingEndpointSummary, "catalog"> | undefined,
+): ReasoningControl | undefined {
+  const reasoning = endpoint?.catalog?.capabilities.reasoning;
+  return reasoning?.supported === true ? (reasoning.mode ?? undefined) : undefined;
+}
+
+/**
+ * Rewrite Anthropic Messages `thinking` into the control `endpoint` documents.
+ * An adaptive-only model rejects `{ type: "enabled", budget_tokens }`; the
+ * request still asks for thinking, so it becomes `{ type: "adaptive" }` and the
+ * effort, if any, stays in `output_config.effort`.
+ */
+export function adaptAnthropicThinking(
+  endpoint: Pick<ServingEndpointSummary, "catalog"> | undefined,
+  body: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const thinking = body.thinking;
+  if (typeof thinking !== "object" || thinking === null || Array.isArray(thinking)) return body;
+  if ((thinking as { type?: unknown }).type !== "enabled") return body;
+  if (reasoningControl(endpoint) !== "adaptive") return body;
+  const { budget_tokens: _budget, ...rest } = thinking as Record<string, unknown>;
+  return { ...body, thinking: { ...rest, type: "adaptive" } };
+}

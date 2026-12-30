@@ -9,6 +9,8 @@ import {
   ModelFamily,
   unityGatewayRoute,
 } from "../src/policy.ts";
+import * as policy from "../src/policy.ts";
+import { fixtureCatalogRecord } from "./fixtures/model-catalog/record.ts";
 
 describe("native web-search version inheritance", () => {
   const documented = ["gpt-5", "gpt-5-4", "gemini-3-1-pro"];
@@ -121,5 +123,44 @@ describe("Unity Gateway routes", () => {
       unityGatewayRoute({ ...gatewayOnly, unityGatewayApis: ["typesafe/v1/systemone"] }),
       undefined,
     );
+  });
+});
+
+describe("Claude reasoning control", () => {
+  const adaptive = {
+    catalog: fixtureCatalogRecord("databricks-claude-opus-5-6", {
+      capabilities: {
+        ...fixtureCatalogRecord("x").capabilities,
+        reasoning: { supported: true, mode: "adaptive", effort: ["low", "high"] },
+      },
+    }),
+  };
+  const budget = {
+    catalog: fixtureCatalogRecord("databricks-claude-sonnet-4-5", {
+      capabilities: {
+        ...fixtureCatalogRecord("x").capabilities,
+        reasoning: { supported: true, mode: "budget" },
+      },
+    }),
+  };
+
+  it("reads the documented control from the catalog record", () => {
+    assert.equal(policy.reasoningControl(adaptive), "adaptive");
+    assert.equal(policy.reasoningControl(budget), "budget");
+    assert.equal(policy.reasoningControl({}), undefined);
+  });
+
+  it("rewrites budgeted thinking only for adaptive models", () => {
+    const body = {
+      thinking: { type: "enabled", budget_tokens: 2048 },
+      output_config: { effort: "high" },
+    };
+    assert.deepEqual(policy.adaptAnthropicThinking(adaptive, body), {
+      thinking: { type: "adaptive" },
+      output_config: { effort: "high" },
+    });
+    assert.equal(policy.adaptAnthropicThinking(budget, body), body);
+    const already = { thinking: { type: "adaptive" } };
+    assert.equal(policy.adaptAnthropicThinking(adaptive, already), already);
   });
 });

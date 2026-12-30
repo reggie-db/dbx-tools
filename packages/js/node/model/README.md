@@ -40,6 +40,11 @@ embedding models) among those types, then Unified Responses, then Chat
 Completions. A caller can pass its own protocol order instead; `route()` keeps
 the requested protocol when the service supports it.
 
+`policy.reasoningControl(summary)` reports how the model documents reasoning
+control (`adaptive`, `budget` or `effort`), and
+`policy.adaptAnthropicThinking(summary, body)` rewrites an Anthropic
+`thinking.type: "enabled"` body to `adaptive` for an adaptive-only model.
+
 Browser-safe request/result schemas and endpoint capability types live in
 [@dbx-tools/shared-model](../../shared/model).
 

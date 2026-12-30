@@ -222,16 +222,6 @@ export function servingEndpointSummaries(
   services?: ReadonlySet<string>,
   cloud?: CloudProvider,
 ): ServingEndpointSummary[] {
-  // Unity Gateway's name for each matched record. A serving endpoint's own
-  // model-service identity can be a legacy name (`system.ai.llama_v3_3_70b_instruct`)
-  // that Unity Gateway does not list.
-  const listedServices = new Map(
-    Object.values(effective.endpoints).flatMap((endpoint) =>
-      endpoint.kind === "model_service" && endpoint.match?.id
-        ? [[endpoint.match.id, endpoint.name] as const]
-        : [],
-    ),
-  );
   const summaries = Object.values(effective.endpoints).flatMap((endpoint) => {
     const model = effective.catalog.models[endpoint.name];
     if (!model) return [];
@@ -245,9 +235,11 @@ export function servingEndpointSummaries(
     const identities = endpoint.identities.map(({ value }) => value);
     // Foundation identities such as `system.ai.databricks-gpt-6-luna` name the
     // Unity Gateway service `system.ai.gpt-6-luna`; Smart Router and Unified
-    // Responses accept only the normalized service name.
+    // Responses accept only the normalized service name. The catalog links a
+    // serving endpoint to its listed service, whose name wins over a legacy
+    // identity such as `system.ai.llama_v3_3_70b_instruct`.
     const serviceName = modelServiceName(
-      (endpoint.match?.id ? listedServices.get(endpoint.match.id) : undefined) ??
+      endpoint.model_service?.name ??
         endpoint.identities.find(({ kind }) => kind === "model_service")?.value ??
         endpoint.identities.find(
           ({ kind }) => kind === "foundation_model" || kind === "served_entity",

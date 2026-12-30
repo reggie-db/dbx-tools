@@ -15,6 +15,7 @@
 import {
   classifyRouteFailure,
   modelTemperatureSupportFor,
+  policy,
   retryAfterHeaderMs,
   type ModelTranslationObservation,
   type RouteFailure,
@@ -432,7 +433,12 @@ export class FailoverExecutor {
       candidate.reasoningEffort,
       request.protocol,
     );
-    const temperatureBody = adaptInferenceTemperature(target.endpoint ?? target.id, base);
+    const temperatureBody = adaptInferenceTemperature(
+      target.endpoint ?? target.id,
+      request.protocol === "anthropic-messages"
+        ? policy.adaptAnthropicThinking(target.endpoint, base)
+        : base,
+    );
     const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
     const profiles = this.settings.failoverProfiles
       ? request.profiles

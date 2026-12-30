@@ -324,6 +324,58 @@ describe("model gateway routing", () => {
     );
   });
 
+  it("rejects a forced tool choice on a model that documents it cannot honor one", () => {
+    const target = fixtureTarget({ anthropic: true, forcedToolChoice: false });
+    const forced = { ...NO_FEATURES, tools: true, forcedToolChoice: true };
+    assert.throws(
+      () => resolveRoute({ clientProtocol: "anthropic-messages", features: forced, target }),
+      (error: unknown) =>
+        error instanceof UnsupportedGatewayFeatureError &&
+        error.features.includes("forced tool_choice"),
+    );
+    assert.equal(
+      resolveRoute({
+        clientProtocol: "anthropic-messages",
+        features: { ...NO_FEATURES, tools: true },
+        target,
+      }).upstreamProtocol,
+      "databricks-anthropic",
+    );
+    assert.doesNotThrow(() =>
+      resolveRoute({
+        clientProtocol: "anthropic-messages",
+        features: forced,
+        target: fixtureTarget({ anthropic: true }),
+      }),
+    );
+  });
+
+  it("detects forced tool choices in every client protocol", () => {
+    const tools = [{ name: "lookup", input_schema: { type: "object" } }];
+    for (const tool_choice of [
+      "required",
+      { type: "any" },
+      { type: "tool", name: "lookup" },
+      { type: "function", function: { name: "lookup" } },
+      { type: "allowed_tools", mode: "required", tools: [] },
+    ]) {
+      assert.equal(
+        requestedFeatures({ tools, tool_choice }).forcedToolChoice,
+        true,
+        JSON.stringify(tool_choice),
+      );
+    }
+    for (const tool_choice of [
+      "auto",
+      "none",
+      { type: "auto" },
+      { type: "allowed_tools", mode: "auto" },
+    ]) {
+      assert.equal(requestedFeatures({ tools, tool_choice }).forcedToolChoice, undefined);
+    }
+    assert.equal(requestedFeatures({ tool_choice: "required" }).forcedToolChoice, undefined);
+  });
+
   it("detects tools, structured output, and stateful options", () => {
     assert.deepEqual(
       requestedFeatures({
