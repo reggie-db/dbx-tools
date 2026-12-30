@@ -12,6 +12,8 @@ export function configureRepository(root: projectJs.DBXToolsNodeProject): void {
     ".codex/",
     ".docs-build/",
     ".astro/",
+    // Local state the dbx-tools plugins write under an application directory.
+    ".dbx-tools/",
     ".home/",
     ".kanna/",
     "test-results/",

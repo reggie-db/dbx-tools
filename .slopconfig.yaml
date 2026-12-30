@@ -75,6 +75,7 @@ ignore:
   - "**/.codex/**"
   - "**/.docs-build/**"
   - "**/.astro/**"
+  - "**/.dbx-tools/**"
   - "**/.home/**"
   - "**/.kanna/**"
   - "**/test-results/**"

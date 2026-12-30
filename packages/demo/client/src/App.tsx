@@ -17,6 +17,7 @@ import {
   ChatSettingsMenu,
   useChatPreferences,
 } from "./chat-preferences.tsx";
+import { PROXY_MOUNT } from "./proxy-mount.ts";
 import { ThemedBrandIcon, ThemeMenu } from "./theme.tsx";
 
 const Brand = lazy(() => import("@/pages/Brand"));
@@ -655,7 +656,7 @@ const App = () => {
     // page title + favicon whenever the picker changes the context.
     <div ref={frameRef} className="demo-shell dbx-viewport-frame">
       <BrandProvider context={brandContext} applyToDocument>
-        <BrowserRouter>
+        <BrowserRouter basename={PROXY_MOUNT}>
           <ChatPreferencesProvider>
             <AppShell routes={routes} />
           </ChatPreferencesProvider>

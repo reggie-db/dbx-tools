@@ -3,10 +3,12 @@ import { ErrorBoundary } from "@dbx-tools/ui/react";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { ThemeProvider } from "./theme.tsx";
+import { PROXY_MOUNT } from "./proxy-mount.ts";
 import "./index.css";
 
 const App = lazy(() => import("./App.tsx"));
-const externallyGatedLocalDemo = ["127.0.0.1", "localhost"].includes(window.location.hostname);
+const externallyGatedLocalDemo =
+  ["127.0.0.1", "localhost"].includes(window.location.hostname) || PROXY_MOUNT !== undefined;
 const application = (
   <Suspense
     fallback={
@@ -21,6 +23,7 @@ const application = (
 
 // The standalone tunnel gates public traffic; the local dev origin is ungated.
 // Other hosts retain the in-app gate for deployed and in-process tunnel traffic.
+// A path proxy also serves the dev server, which registers no gate.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>

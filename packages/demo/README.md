@@ -54,6 +54,11 @@ package changes to restart the process:
 bun run demo
 ```
 
+To serve the development client under a path proxy that strips its mount, set
+`VITE_BASE_URL` to the public path, such as `/proxy/demo/`. The client then
+resolves assets and routes under that path, skips the email sign-in and turns
+off hot reload, so refresh the page after a client change.
+
 The watcher monitors the application and its workspace dependencies. Press
 `r` to restart immediately. Use `bun run demo -- --watch-pause` when client
 changes should remain live while backend changes are held for an explicit
