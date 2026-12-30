@@ -147,7 +147,7 @@ describe("native Mastra MCP service discovery", () => {
       [MASTRA_APPLICATION_USER_KEY, "bob"],
       [MASTRA_THREAD_ID_KEY, "another-thread"],
       [MASTRA_MCP_APPROVAL_RUN_KEY, "another-run"],
-    ]) {
+    ] as const) {
       const other = new RequestContext(alice.entries());
       other.set(key, value);
       expect(await needsApproval(args, other)).toBe(true);

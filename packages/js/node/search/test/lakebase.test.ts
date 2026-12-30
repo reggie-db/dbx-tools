@@ -178,12 +178,12 @@ describe("lakebase search backend", () => {
     assert.equal(result.query, "password");
     assert.equal(result.count, 1);
     const [hit] = result.hits;
-    assert.equal(hit.id, "1");
-    assert.equal(typeof hit.score, "number");
+    assert.equal(hit!.id, "1");
+    assert.equal(typeof hit!.score, "number");
     // `fields` carries the document minus the internal columns.
-    assert.equal(hit.fields.title, "Reset password");
-    assert.equal(hit.fields.url, "/reset");
-    assert.equal(hit.fields.search_vector, undefined);
+    assert.equal(hit!.fields.title, "Reset password");
+    assert.equal(hit!.fields.url, "/reset");
+    assert.equal(hit!.fields.search_vector, undefined);
   });
 
   it("compiles AppKit scalar and array filters with bound parameters", async () => {
@@ -224,7 +224,7 @@ describe("lakebase search backend", () => {
     await be.addDocuments("support", [{ id: "1", text: "one" }]);
     await be.addDocuments("support", [{ id: "1", text: "one updated" }]);
     assert.equal(fake.rows.length, 1);
-    assert.equal(fake.rows[0].search_text.includes("one updated"), true);
+    assert.equal(fake.rows[0]!.search_text.includes("one updated"), true);
   });
 
   it("destroys an aborted query client exactly once", async () => {

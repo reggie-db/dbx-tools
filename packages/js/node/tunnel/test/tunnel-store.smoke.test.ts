@@ -82,16 +82,18 @@ describe("tunnel route storage", () => {
         .map((file) =>
           configSchema.parse(Bun.YAML.parse(readFileSync(join(configDirectory, file), "utf8"))),
         )
-        .sort((left, right) => left.tunnels[0].subdomain.localeCompare(right.tunnels[0].subdomain));
+        .sort((left, right) =>
+          left.tunnels[0]!.subdomain.localeCompare(right.tunnels[0]!.subdomain),
+        );
       assert.equal(configs.length, 2);
       assert.ok(configs.every((config) => config.server_url === "override.example.com"));
       assert.ok(configs.every((config) => config.ssh_url === "ssh.example.com:443"));
       assert.deepEqual(
-        configs.map((config) => config.tunnels[0].subdomain),
+        configs.map((config) => config.tunnels[0]!.subdomain),
         ["alpha", "beta"],
       );
-      const alpha = configs[0].tunnels[0] as { port: number };
-      const beta = configs[1].tunnels[0] as { port: number };
+      const alpha = configs[0]!.tunnels[0] as { port: number };
+      const beta = configs[1]!.tunnels[0] as { port: number };
       assert.ok(alpha && beta);
       const alphaUrl = `http://127.0.0.1:${alpha.port}`;
       const betaUrl = `http://127.0.0.1:${beta.port}`;

@@ -79,6 +79,7 @@
     "test:unit:vitest:3": "projen test:unit:vitest:3",
     "test:unit:vitest:4": "projen test:unit:vitest:4",
     "test:unit:vitest:7": "projen test:unit:vitest:7",
+    "typecheck:tests": "projen typecheck:tests",
     "ui:bundle-sizes": "projen ui:bundle-sizes",
     "version:check": "projen version:check",
     "workspace:graph": "projen workspace:graph",

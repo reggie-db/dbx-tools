@@ -461,7 +461,7 @@ describe("ModelGateway model discovery", () => {
       );
       assert.equal(await response.text(), "ok");
       assert.deepEqual(calls, ["model-1:PRIMARY"]);
-      if (name.startsWith("openai/") || name.startsWith("custom/")) {
+      if (name!.startsWith("openai/") || name!.startsWith("custom/")) {
         await assert.rejects(
           gateway.inference(
             "openai-chat",

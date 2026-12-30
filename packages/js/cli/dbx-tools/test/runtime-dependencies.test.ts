@@ -176,6 +176,7 @@ const COMMAND_ENTRIES: Readonly<Record<FeatureName, readonly string[]>> = {
   "model-gateway": ["src/model-gateway/cli.ts"],
   genie: ["src/genie-code/cli.ts", "bin/dbx-genie.ts"],
   graphiti: ["src/graphiti/cli.ts"],
+  slides: ["src/slides/cli.ts"],
 };
 
 /** Packages whose only CLI use moved to a capability owner; owners install them now. */

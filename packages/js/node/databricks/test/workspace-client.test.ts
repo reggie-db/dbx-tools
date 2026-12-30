@@ -64,10 +64,14 @@ describe("workspace display name", () => {
         headers: async () => ({ authorization: "Bearer account-token" }),
         logout: async () => undefined,
       },
-      fetch: async (input, init) => {
-        request = new Request(input, init);
-        return Response.json({ workspace_name: "RaceTrac Development", extra: true });
-      },
+      fetch: Object.assign(
+        async (input: string | URL | Request, init?: RequestInit) => {
+          request =
+            input instanceof Request ? new Request(input, init) : new Request(String(input), init);
+          return Response.json({ workspace_name: "RaceTrac Development", extra: true });
+        },
+        { preconnect: fetch.preconnect },
+      ),
     });
 
     assert.equal(name, "RaceTrac Development");
@@ -95,7 +99,9 @@ describe("workspace display name", () => {
     assert.equal(
       await tryGetWorkspaceName({
         auth: { ...auth, accountId: "account-id", workspaceId: "123" },
-        fetch: async () => new Response(null, { status: 403 }),
+        fetch: Object.assign(async () => new Response(null, { status: 403 }), {
+          preconnect: fetch.preconnect,
+        }),
       }),
       undefined,
     );

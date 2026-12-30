@@ -167,7 +167,7 @@ describe("standard MCP skills", () => {
     expect(test.methods).not.toContain("resources/read");
     const listing = await test.call("mcp_list_skills", {});
     expect(listing.complete).toBe(true);
-    const [skill] = listing.servers.documents;
+    const skill = listing.servers.documents![0]!;
     expect(skill.frontmatter.name).toBe("authoring");
     expect(JSON.stringify(listing)).not.toContain("Instructions for");
     expect(skill.frontmatter).not.toHaveProperty("license");
@@ -204,7 +204,7 @@ describe("standard MCP skills", () => {
   it("preserves native verification failures and rejects unlisted resources", async () => {
     const test = await fixture();
     const listing = await test.call("mcp_list_skills", {});
-    const uri = listing.servers.documents[0].uri;
+    const uri = listing.servers.documents![0]!.uri;
     test.transport.corrupt = true;
     await expect(
       test.call("mcp_read_skill", { serverName: "documents", uri, ref: "references/guide.md" }),
@@ -263,7 +263,7 @@ describe("standard MCP skills", () => {
     const listing = await test.call("mcp_list_skills", {}, "dynamic");
     const result = await test.call(
       "mcp_read_skill",
-      { serverName: "documents", uri: listing.servers.documents[0].uri },
+      { serverName: "documents", uri: listing.servers.documents![0]!.uri },
       "dynamic",
     );
     expect(result.file.verified).toBe(false);
@@ -273,9 +273,9 @@ describe("standard MCP skills", () => {
   it("qualifies identical skill names by provider and preserves successful partial listings", async () => {
     const test = await fixture(true);
     const all = await test.call("mcp_list_skills", {});
-    expect(all.servers.documents[0].frontmatter.name).toBe("authoring");
-    expect(all.servers.other[0].frontmatter.name).toBe("authoring");
-    expect(all.servers.other[0].frontmatter.description).toContain("bob");
+    expect(all.servers.documents![0]!.frontmatter.name).toBe("authoring");
+    expect(all.servers.other![0]!.frontmatter.name).toBe("authoring");
+    expect(all.servers.other![0]!.frontmatter.description).toContain("bob");
     test.failing.add("bob");
     const partial = await test.call("mcp_list_skills", {});
     expect(partial.servers.documents).toHaveLength(1);

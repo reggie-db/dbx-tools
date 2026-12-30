@@ -102,7 +102,7 @@ export type { SlopConfigOptions } from "./src/slop-config.ts";
 export { AGNOSTIC_COMPILER_OPTIONS, PACKAGE_TAG_MIXINS } from "./src/tags.ts";
 export type { PackageTag } from "./src/tags.ts";
 export { indentBlock } from "./src/templates.ts";
-export { tsBuildInfoFile, DBXToolsRootTsconfig } from "./src/tsconfig.ts";
+export { tsBuildInfoFile, hasTypeScriptSources, memberTestTsconfig, DBXToolsRootTsconfig } from "./src/tsconfig.ts";
 export type { DBXToolsRootTsconfigOptions } from "./src/tsconfig.ts";
 export { configureVsCode } from "./src/vscode.ts";
 export { materializeWorkspaceManifest, withMaterializedWorkspaceManifests, withStagedWorkspaceManifests } from "./src/workspace-manifest.ts";

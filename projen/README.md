@@ -797,6 +797,7 @@ or separate interpretation of the report is required.
 | `bun run build`                                 | synth, compile, and deterministic validation lanes                 |
 | `bun run compile`                               | one incremental workspace `tsc --build`                            |
 | `bun run test`                                  | run deterministic non-compile validation lanes                     |
+| `bun run typecheck:tests`                       | type-check every package's `test/` against its package             |
 | `bun run test:unit`                             | run Bun and Vitest unit groups with serial quarantine              |
 | `bun run test:integration`                      | run deterministic integration tests                                |
 | `bun run test:smoke`                            | run live process, clock, listener, and service checks              |

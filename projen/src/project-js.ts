@@ -69,6 +69,8 @@ import { DBXToolsRelease, type ReleaseDocsOptions } from "./release.ts";
 import { AGNOSTIC_COMPILER_OPTIONS, PACKAGE_TAG_MIXINS, type PackageTag } from "./tags.ts";
 import {
   DBXToolsRootTsconfig,
+  hasTypeScriptSources,
+  memberTestTsconfig,
   tsBuildInfoFile,
   type DBXToolsRootTsconfigOptions,
 } from "./tsconfig.ts";
@@ -934,6 +936,21 @@ export class DBXToolsTypeScriptProject
       "compilerOptions.tsBuildInfoFile",
       options.tsconfig?.compilerOptions?.tsBuildInfoFile ?? tsBuildInfoFile(this),
     );
+    const testTsconfig = this.tsconfigDev;
+    if (testTsconfig && testTsconfig !== this.tsconfig) {
+      // The root compile builds this config next to the package config it extends,
+      // so it needs its own incremental state.
+      testTsconfig.file.addOverride(
+        "compilerOptions.tsBuildInfoFile",
+        options.tsconfigDev?.compilerOptions?.tsBuildInfoFile ??
+          tsBuildInfoFile(this, "test", dirname(testTsconfig.fileName)),
+      );
+      // Tests share fixtures across packages, and this config never emits, so
+      // `rootDir` would only reject those imports (TS6059).
+      if (options.tsconfigDev?.compilerOptions?.rootDir === undefined) {
+        testTsconfig.file.addOverride("compilerOptions.rootDir", null);
+      }
+    }
     this.pnpmWorkspace = pnpmWorkspace;
     pnpmWorkspace?.attachWorkspaceFile(this);
     this.scope = scope;
@@ -1159,6 +1176,7 @@ class WorkspaceValidationTasks extends Component {
     }
     const root = resolve(project.outdir);
     const typescriptConfigs = ["tsconfig.json"];
+    const testTypescriptConfigs: string[] = [];
     const lifecycleProjects: Array<{ readonly directory: string; readonly project: Project }> = [];
     const vitestGroups: Array<{ readonly directory: string; readonly files: readonly string[] }> =
       [];
@@ -1171,6 +1189,15 @@ class WorkspaceValidationTasks extends Component {
       ) {
         typescriptConfigs.push(`${directory}/tsconfig.json`);
       }
+      if (subproject instanceof DBXToolsTypeScriptProject) {
+        const testTsconfig = subproject.tsconfigDev;
+        if (
+          testTsconfig !== subproject.tsconfig &&
+          hasTypeScriptSources(resolve(subproject.outdir, dirname(testTsconfig.fileName)))
+        ) {
+          testTypescriptConfigs.push(`${directory}/${testTsconfig.fileName}`);
+        }
+      }
       lifecycleProjects.push({ directory, project: subproject });
       if (subproject instanceof DBXToolsTypeScriptProject && subproject.vitestFiles.length > 0) {
         vitestGroups.push({ directory, files: subproject.vitestFiles });
@@ -1180,9 +1207,23 @@ class WorkspaceValidationTasks extends Component {
       if (existsSync(resolve(root, directory, "tsconfig.json"))) {
         typescriptConfigs.push(`${directory}/tsconfig.json`);
       }
+      if (memberTestTsconfig(resolve(root, directory))) {
+        testTypescriptConfigs.push(`${directory}/test/tsconfig.json`);
+      }
     }
     project.compileTask.reset();
     project.compileTask.execArgs([...WORKSPACE_COMPILER, ...typescriptConfigs]);
+    // Tests are type-checked as a validation lane, not in `compile`: a release build
+    // compiles from scratch and only needs the packaged projects.
+    if (testTypescriptConfigs.length > 0) {
+      const typecheckTests =
+        project.tasks.tryFind("typecheck:tests") ??
+        project.addTask("typecheck:tests", {
+          description: "Type-check package tests against their packages",
+        });
+      typecheckTests.reset();
+      typecheckTests.execArgs([...WORKSPACE_COMPILER, ...testTypescriptConfigs]);
+    }
     for (const lifecycle of lifecycleProjects) {
       if (taskHasLifecycle(lifecycle.project.preCompileTask)) {
         project.preCompileTask.execArgs(["bun", "run", "pre-compile"], {
@@ -1269,6 +1310,7 @@ class WorkspaceValidationTasks extends Component {
     if (pythonTests) this.testAll.spawn(pythonTests);
     const lanes = [
       "lint",
+      "typecheck:tests",
       "format:check",
       "python-node-runtime:check",
       "python-node-bindings:check",

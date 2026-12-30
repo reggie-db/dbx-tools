@@ -146,7 +146,7 @@ describe("scoped Mastra API gate", () => {
       ["DELETE", "/memory/threads/thread-1"],
       ["POST", "/memory/messages/delete"],
       ["POST", "/route/workflows/generatorDemoAssets/stream"],
-    ]) {
+    ] as const) {
       assert.equal(isMastraRequestAllowed(method, path, options), true, `${method} ${path}`);
     }
   });
@@ -161,7 +161,7 @@ describe("scoped Mastra API gate", () => {
       ["POST", "/chat/support/tool-approval"],
       ["GET", "/memory/status"],
       ["DELETE", "/agents/support"],
-    ]) {
+    ] as const) {
       assert.equal(isMastraRequestAllowed(method, path, options), false, `${method} ${path}`);
     }
   });
@@ -186,7 +186,7 @@ describe("scoped Mastra API gate", () => {
       ["GET", "/mcp/presentation/mcp"],
       ["POST", "/mcp/presentation/tools/tool/execute"],
       ["GET", "/mcp/v0/servers"],
-    ]) {
+    ] as const) {
       assert.equal(isMastraRequestAllowed(method, path, withNative), false, `${method} ${path}`);
     }
   });
@@ -218,7 +218,7 @@ describe("stale resume recovery", () => {
       },
     };
     let forwarded: unknown;
-    handlers[0](
+    handlers[0]!(
       new Error("This workflow run was not suspended"),
       { path: "/chat/support" } as express.Request,
       res as unknown as express.Response,

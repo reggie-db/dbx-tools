@@ -77,6 +77,11 @@ const project = new typescript.TypeScriptProject({
     },
     include: ["index.ts", "src/**/*.ts", "tasks/**/*.ts", "oxlint/**/*.js"],
   },
+  // The repository root compile type-checks the tests next to the package, so
+  // they keep separate incremental state.
+  tsconfigDev: {
+    compilerOptions: { tsBuildInfoFile: "../../.tmp/tsbuildinfo/projen-test.tsbuildinfo" },
+  },
   deps: [
     "@clack/prompts@^1.7.0",
     // `workspace:*` now that `projen/` is a MEMBER of the single bun workspace:

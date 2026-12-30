@@ -2211,7 +2211,7 @@ describe("agent workspace selection", () => {
     const tools = await agent?.listTools();
     const instructions = await agent?.getInstructions();
     // Only the internal tool that lets a run wait for a fresh user credential.
-    assert.deepEqual(Object.keys(tools), [CREDENTIAL_PAUSE_TOOL_ID]);
+    assert.deepEqual(Object.keys(tools ?? {}), [CREDENTIAL_PAUSE_TOOL_ID]);
     assert.equal(await agent?.getWorkspace(), undefined);
     assert.ok(typeof instructions === "string");
     assert.doesNotMatch(instructions, /Code Mode|ambient_tool|render_data|summarize/);
