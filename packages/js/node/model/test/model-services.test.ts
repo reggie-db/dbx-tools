@@ -214,4 +214,37 @@ describe("gateway-only model summaries", () => {
     );
     assert.equal(summaries.filter(({ unityGatewayOnly }) => unityGatewayOnly).length, 0);
   });
+
+  it("names an endpoint's service as Unity Gateway lists it", async () => {
+    const effective = await effectiveWithPublicModels(["system.ai.gpt-test"]);
+    const withFoundationIdentity = {
+      ...effective,
+      endpoints: {
+        "databricks-gpt-test": {
+          ...Object.values(effective.endpoints)[0],
+          name: "databricks-gpt-test",
+          identities: [{ kind: "foundation_model", value: "system.ai.databricks-gpt-test" }],
+        },
+      },
+    } as unknown as typeof effective;
+    const summaries = servingEndpointSummaries(
+      withFoundationIdentity,
+      undefined,
+      new Set(["system.ai.gpt-test"]),
+    );
+    assert.deepEqual(
+      summaries.map(({ name, modelServiceName, unityGatewayOnly }) => ({
+        name,
+        modelServiceName,
+        unityGatewayOnly,
+      })),
+      [
+        {
+          name: "databricks-gpt-test",
+          modelServiceName: "system.ai.gpt-test",
+          unityGatewayOnly: undefined,
+        },
+      ],
+    );
+  });
 });

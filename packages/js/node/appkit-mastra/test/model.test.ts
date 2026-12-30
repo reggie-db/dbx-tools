@@ -314,10 +314,14 @@ describe("Mastra serving API selection", () => {
           "https://example.cloud.databricks.com/ai-gateway/routing/v1/routes:select",
         );
         routeCalls += 1;
+        // Unity Gateway names the service without the endpoint's `databricks-` prefix.
+        const body = (await request.json()) as { route_options: Array<{ model: string }> };
+        assert.deepEqual(
+          body.route_options.map(({ model }) => model),
+          ["system.ai.gpt-6-1-sol"],
+        );
         return Response.json({
-          route_selection: [
-            { route_option: { model: "system.ai.databricks-gpt-6-1-sol", harness: "codex" } },
-          ],
+          route_selection: [{ route_option: { model: "system.ai.gpt-6-1-sol", harness: "codex" } }],
         });
       },
     );
@@ -337,9 +341,60 @@ describe("Mastra serving API selection", () => {
       const route = requestContext.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute;
       assert.equal(route.model, "databricks-gpt-6-1-sol");
       assert.equal(route.selection, "smart-router");
-      assert.equal(route.smartRouter?.routeModel, "system.ai.databricks-gpt-6-1-sol");
+      assert.equal(route.smartRouter?.routeModel, "system.ai.gpt-6-1-sol");
     } finally {
       globalThis.fetch = previousFetch;
+    }
+  });
+
+  it("invokes a Unity Gateway-only model through Unified Responses", async () => {
+    const host = new URL(`https://${crypto.randomUUID()}.cloud.databricks.com`);
+    const client = {
+      getHost: () => Promise.resolve(host),
+      authenticate: (headers: Headers) => {
+        headers.set("authorization", "Bearer test");
+        return Promise.resolve();
+      },
+      servingEndpoints: {
+        async *list() {},
+      },
+    } as unknown as WorkspaceClient;
+    const invocations: Array<{ url: string; model: unknown }> = [];
+    mock.method(
+      globalThis,
+      "fetch",
+      async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
+        const request =
+          input instanceof Request ? new Request(input, init) : new Request(String(input), init);
+        const path = new URL(request.url).pathname;
+        if (path === "/ai-gateway/mlflow/v1/models") {
+          return Response.json({ object: "list", data: [{ id: "system.ai.gpt-test" }] });
+        }
+        const body = (await request.json()) as { model?: unknown };
+        invocations.push({ url: request.url, model: body.model });
+        return Response.json({ error: { message: "stop after the request" } }, { status: 400 });
+      },
+    );
+
+    try {
+      await closeModelCatalogs();
+      const requestContext = new RequestContext();
+      const model = await buildModel({}, requestContext, {
+        modelId: "databricks-gpt-test",
+        workspaceClient: client,
+      });
+      await assert.rejects(
+        model.doGenerate({ prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }] }),
+      );
+
+      assert.deepEqual(invocations, [
+        { url: `${host.origin}/ai-gateway/mlflow/v1/responses`, model: "system.ai.gpt-test" },
+      ]);
+      const route = requestContext.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute;
+      assert.equal(route.model, "databricks-gpt-test");
+    } finally {
+      mock.restoreAll();
+      await closeModelCatalogs();
     }
   });
 

@@ -41,7 +41,12 @@ import {
   type LoadServingEndpointSummariesOptions,
   type WorkspaceClientLike,
 } from "./model-catalog.ts";
-import { modelServingApi, prefersSystemModelService, systemModelService } from "./policy.ts";
+import {
+  modelServingApi,
+  prefersSystemModelService,
+  systemModelService,
+  unityGatewayOnlyService,
+} from "./policy.ts";
 import { lookupModels, resolveModel } from "./selection.ts";
 
 /** Default lifetime for one live endpoint catalogue. */
@@ -236,7 +241,7 @@ class DefaultModelClient implements ModelClient {
         service,
         this.preferSystemModels,
       );
-    const gatewayOnly = endpoint?.unityGatewayOnly && endpoint.modelServiceName;
+    const gatewayOnly = unityGatewayOnlyService(endpoint);
     const url = gatewayOnly
       ? unifiedResponsesUrl(host)
       : system

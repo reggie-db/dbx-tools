@@ -109,6 +109,16 @@ export function modelServiceName(value: string | undefined): string | undefined 
   return normalized;
 }
 
+/**
+ * Return the Unity Gateway model service an endpoint must be invoked through, when
+ * the model has no invocable serving endpoint. Call it with Unified Responses.
+ */
+export function unityGatewayOnlyService(
+  endpoint: Pick<ServingEndpointSummary, "unityGatewayOnly" | "modelServiceName"> | undefined,
+): string | undefined {
+  return endpoint?.unityGatewayOnly ? endpoint.modelServiceName : undefined;
+}
+
 /** Return the `system.ai.*` AI Gateway Codex service behind an endpoint, when one exists. */
 export function systemModelService(
   endpoint: Pick<ServingEndpointSummary, "name" | "modelServiceName">,

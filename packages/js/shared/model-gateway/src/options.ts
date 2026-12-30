@@ -244,10 +244,10 @@ const ModelGatewayRuntimeOptionsShape = {
     .default(5 * SECOND_MS)
     .describe("Time a Smart Router retry must leave before the deadline, or it is skipped."),
   smartRouterMaxRouteOptions: positiveIntSchema
-    .max(512)
-    .default(128)
+    .max(50)
+    .default(50)
     .describe(
-      "Most route options offered to Smart Router; Claude families keep their newest model first.",
+      "Most route options offered to Smart Router, which accepts at most 50 model services; Claude families keep their newest model first.",
     ),
   smartRouterInstructionMaxChars: positiveIntSchema
     .min(256)

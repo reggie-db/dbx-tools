@@ -63,6 +63,7 @@ import {
   modelCatalogPolicyRecordFor,
   policy,
   selection,
+  unifiedResponsesUrl,
 } from "@dbx-tools/model";
 import {
   createDatabricksImageModel,
@@ -780,17 +781,21 @@ export async function buildModel(
   const continued = context.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute | undefined;
   if (overrides.continueModelId && continued?.model === modelId) route = continued;
   else if (requested) route = { ...route, requestedModel: requested };
-  const catalog = (await loadEndpoints()).find((endpoint) => endpoint.name === modelId)?.catalog;
-  if (catalog) route = { ...route, catalog };
+  const endpoint = (await loadEndpoints()).find((candidate) => candidate.name === modelId);
+  if (endpoint?.catalog) route = { ...route, catalog: endpoint.catalog };
   context.set(MASTRA_AI_DECIDE_REASONING_EFFORT_KEY, route.aiDecide?.reasoningEffort);
   context.set(MASTRA_RESOLVED_MODEL_KEY, modelId);
   context.set(MASTRA_MODEL_ROUTE_KEY, route);
   recordActiveTraceModel(modelId);
 
+  // A Unity Gateway-only model has no invocable serving endpoint; its serving
+  // endpoint, when listed, rejects inference. Call its model service instead.
+  const gatewayService = policy.unityGatewayOnlyService(endpoint);
   return createDatabricksLanguageModel({
-    modelId,
-    protocol: servingApi(modelId),
+    modelId: gatewayService ?? modelId,
+    protocol: gatewayService ? "responses" : servingApi(modelId),
     host,
+    ...(gatewayService ? { responsesUrl: unifiedResponsesUrl(host) } : {}),
     headers: Object.fromEntries(headers.entries()),
     providerName: config.providerId ?? "openai",
     fetch: modelFetch(client, host),

@@ -188,11 +188,15 @@ export function servingEndpointSummaries(
       ...(selected?.evidence ? { evidence: structuredClone(selected.evidence) } : {}),
     };
     const identities = endpoint.identities.map(({ value }) => value);
-    const modelServiceName =
+    // Foundation identities such as `system.ai.databricks-gpt-6-luna` name the
+    // Unity Gateway service `system.ai.gpt-6-luna`; Smart Router and Unified
+    // Responses accept only the normalized service name.
+    const serviceName = modelServiceName(
       endpoint.identities.find(({ kind }) => kind === "model_service")?.value ??
-      endpoint.identities.find(
-        ({ kind }) => kind === "foundation_model" || kind === "served_entity",
-      )?.value;
+        endpoint.identities.find(
+          ({ kind }) => kind === "foundation_model" || kind === "served_entity",
+        )?.value,
+    );
     const reasoning = catalog.capabilities.reasoning;
     const reasoningEfforts =
       reasoning?.supported === true
@@ -227,7 +231,7 @@ export function servingEndpointSummaries(
         {},
         ...[endpoint.name, ...identities, ...catalog.aliases].map(modelServiceNames),
       ),
-      ...(modelServiceName ? { modelServiceName } : {}),
+      ...(serviceName ? { modelServiceName: serviceName } : {}),
       ...(reasoningEfforts.length ? { reasoningEfforts } : {}),
       ...(defaultReasoningEffort.success
         ? { defaultReasoningEffort: defaultReasoningEffort.data }

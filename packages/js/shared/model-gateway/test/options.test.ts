@@ -15,7 +15,7 @@ const RUNTIME_DEFAULTS = {
   smartRouterRetries: 2,
   smartRouterRetryAfterMaxMs: 60_000,
   smartRouterMinAttemptMs: 5_000,
-  smartRouterMaxRouteOptions: 128,
+  smartRouterMaxRouteOptions: 50,
   smartRouterInstructionMaxChars: 8_192,
   smartRouterContextTokenBudget: 4_096,
   smartRouterAcceptEffort: false,
