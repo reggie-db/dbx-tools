@@ -271,6 +271,23 @@ export function clientSessionIdentity(
 }
 
 /**
+ * Per-conversation prompt-cache key for one request: the client's own
+ * `prompt_cache_key`, then a thread id (`thread-id`, `x-mastra-thread-id`), then
+ * the client session id. Undefined when the request names no conversation.
+ */
+export function promptCacheKey(
+  protocol: ClientProtocol,
+  body: Readonly<Record<string, unknown>>,
+  headers: Headers,
+): string | undefined {
+  return (
+    stringValue(body.prompt_cache_key)?.trim() ||
+    (headers.get("thread-id") ?? headers.get("x-mastra-thread-id"))?.trim() ||
+    clientSessionIdentity(protocol, body, headers)?.key
+  );
+}
+
+/**
  * Derive the routing session of one request. Client ids win over body fields, and
  * a hash of the system prompt and first user message is the last resort.
  */

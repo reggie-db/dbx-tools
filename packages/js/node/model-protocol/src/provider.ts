@@ -9,8 +9,15 @@ import { createOpenResponses } from "@ai-sdk/open-responses";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { invoke } from "@dbx-tools/model";
 import { parseRecord, trimToNull } from "@dbx-tools/shared-core";
-import { type ImageModel, type LanguageModelMiddleware, wrapLanguageModel } from "ai";
+import {
+  defaultSettingsMiddleware,
+  type ImageModel,
+  type LanguageModelMiddleware,
+  wrapLanguageModel,
+} from "ai";
 import { z } from "zod";
+
+import { promptCacheFetch } from "./prompt-cache.ts";
 import {
   repairAnthropicResponseStream,
   rewriteServingRequest,
@@ -46,10 +53,25 @@ export interface DatabricksLanguageModelOptions {
   fetch?: (
     ...arguments_: Parameters<NonNullable<Parameters<typeof createOpenResponses>[0]["fetch"]>>
   ) => ReturnType<NonNullable<Parameters<typeof createOpenResponses>[0]["fetch"]>>;
+  /**
+   * Output limit for calls that set none, normally the model's documented
+   * catalog limit. Without it an endpoint applies its own default; Unity Gateway
+   * Unified Responses truncates Claude at 8,192 tokens.
+   */
+  maxOutputTokens?: number;
+  /**
+   * Stable per-conversation key, such as a session or thread id, sent as each
+   * endpoint's prompt-cache signal (see `withPromptCache`). Anthropic requests
+   * cache without it.
+   */
+  promptCacheKey?: string;
 }
 
 /** Inputs required to construct one request-scoped Databricks image model. */
-export type DatabricksImageModelOptions = Omit<DatabricksLanguageModelOptions, "protocol">;
+export type DatabricksImageModelOptions = Omit<
+  DatabricksLanguageModelOptions,
+  "protocol" | "maxOutputTokens" | "promptCacheKey"
+>;
 
 const GeminiInlineDataSchema = z
   .object({
@@ -278,6 +300,8 @@ export function createDatabricksLanguageModel(
   options: DatabricksLanguageModelOptions,
 ): DatabricksLanguageModel {
   const headers = { ...options.headers };
+  // Innermost, so the cache signal lands on the final body after translation.
+  const fetcher = promptCacheFetch(options.fetch ?? globalThis.fetch, options.promptCacheKey);
   let model: DatabricksLanguageModel;
   switch (options.protocol) {
     case "responses":
@@ -285,7 +309,7 @@ export function createDatabricksLanguageModel(
         name: options.providerName ?? "openai",
         url: options.responsesUrl ?? invoke.responsesUrl(options.host),
         headers,
-        fetch: createDatabricksResponsesFetch(options.fetch),
+        fetch: createDatabricksResponsesFetch(fetcher),
       })(options.modelId);
       break;
     case "anthropic":
@@ -294,7 +318,7 @@ export function createDatabricksLanguageModel(
         baseURL: invoke.anthropicBaseUrl(options.host),
         authToken: bearerToken(headers),
         headers,
-        fetch: createDatabricksAnthropicFetch(options.fetch),
+        fetch: createDatabricksAnthropicFetch(fetcher),
       })(options.modelId);
       break;
     case "chat":
@@ -307,7 +331,7 @@ export function createDatabricksLanguageModel(
         // Models with a native protocol (for example Claude) should use it;
         // their Chat compatibility endpoints may not support tool images.
         supportsMultiPartToolContent: true,
-        fetch: createDatabricksServingFetch(options.fetch, options.host, options.modelId),
+        fetch: createDatabricksServingFetch(fetcher, options.host, options.modelId),
       }).chatModel(options.modelId);
       break;
     default: {
@@ -315,7 +339,15 @@ export function createDatabricksLanguageModel(
       throw new Error(`Unsupported Databricks model protocol: ${protocol}`);
     }
   }
-  return wrapLanguageModel({ model, middleware: emptyToolInputMiddleware });
+  return wrapLanguageModel({
+    model,
+    middleware: [
+      emptyToolInputMiddleware,
+      ...(options.maxOutputTokens !== undefined
+        ? [defaultSettingsMiddleware({ settings: { maxOutputTokens: options.maxOutputTokens } })]
+        : []),
+    ],
+  });
 }
 
 const emptyToolInputMiddleware: LanguageModelMiddleware = {

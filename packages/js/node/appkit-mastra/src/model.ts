@@ -791,6 +791,10 @@ export async function buildModel(
   // A Unity Gateway-only model has no invocable serving endpoint; its serving
   // endpoint, when listed, rejects inference. Call its model service instead.
   const gatewayService = policy.unityGatewayOnlyService(endpoint);
+  // The documented limit replaces an endpoint default (8,192 on Unity Gateway for Claude);
+  // the thread id keeps each conversation's prompt prefix cached between steps.
+  const maxOutputTokens = endpoint?.catalog?.limits?.output;
+  const threadId = context.get(MASTRA_THREAD_ID_KEY);
   return createDatabricksLanguageModel({
     modelId: gatewayService ?? modelId,
     protocol: gatewayService ? "responses" : servingApi(modelId),
@@ -799,6 +803,8 @@ export async function buildModel(
     headers: Object.fromEntries(headers.entries()),
     providerName: config.providerId ?? "openai",
     fetch: modelFetch(client, host),
+    ...(typeof maxOutputTokens === "number" && maxOutputTokens > 0 ? { maxOutputTokens } : {}),
+    ...(typeof threadId === "string" && threadId ? { promptCacheKey: threadId } : {}),
   });
 }
 

@@ -506,6 +506,29 @@ Reasoning effort is adapted to the selected concrete model on every attempt. An
 explicit `xhigh` request becomes `high` when that is the nearest supported effort
 at or below the request. Every attempt starts from the original request.
 
+### Prompt caching and output limits
+
+Each conversation's prompt prefix is cached on every endpoint that supports it.
+The gateway takes one key per request: the client's `prompt_cache_key`, then a
+thread id (`thread-id`, `x-mastra-thread-id`), then the session id. It applies
+the matching signal to the final upstream body, after any translation:
+
+| Endpoint                                                               | Signal added when the client sent none                           |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Responses (serving, Codex AI Gateway, Unity Gateway Unified Responses) | `prompt_cache_key`                                               |
+| Chat Completions, GPT models                                           | `prompt_cache_key`                                               |
+| Anthropic Messages                                                     | request-level `cache_control`, unless the client set breakpoints |
+
+GPT caches without a key; Claude on Unified Responses caches only with one, and
+Anthropic Messages only with `cache_control`. Claude's Chat Completions and
+Anthropic Messages endpoints reject `prompt_cache_key`, so it is never sent there.
+
+A request that sets no output limit gets the model's documented catalog limit on
+Unified Responses and translated routes. Unity Gateway otherwise stops Claude at
+8,192 output tokens. A length-limited translated Responses stream ends with
+`response.incomplete` and `incomplete_details.reason: "max_output_tokens"`, so the
+client sees truncated output instead of a completed turn.
+
 ## Manage request size
 
 The model catalogue publishes only the context, input, and output token limits

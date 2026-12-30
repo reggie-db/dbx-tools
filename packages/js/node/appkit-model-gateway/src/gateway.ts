@@ -95,7 +95,12 @@ import {
   type ModelRegistry,
   type ModelRegistryOptions,
 } from "./registry.ts";
-import { clientSessionIdentity, routingSession, type RoutingSession } from "./route-affinity.ts";
+import {
+  clientSessionIdentity,
+  promptCacheKey,
+  routingSession,
+  type RoutingSession,
+} from "./route-affinity.ts";
 import { requestedFeatures, resolveRoute, UnsupportedGatewayFeatureError } from "./router.ts";
 import {
   SmartModelRouter,
@@ -131,6 +136,11 @@ type RouteSelectedEvent = Extract<ModelEvent, { type: "route.selected" }>;
 
 /** A selection remembered so the next one can say what it replaced. */
 type SelectionMemory = NonNullable<RouteSelectedEvent["previous"]>;
+
+/** The prompt-cache key field of a failover request, when the request names a conversation. */
+function optionalPromptCacheKey(key: string | undefined): { readonly promptCacheKey?: string } {
+  return key ? { promptCacheKey: key } : {};
+}
 
 /** Envelope fields every request-scoped event carries. */
 function requestScope(request: GatewayEventRequest): {
@@ -463,6 +473,7 @@ export class ModelGateway {
         profiles,
         ...(selection.kind === "model" ? { requestedModel: selection.model } : {}),
         ...(decoded ? { messages: decoded.messages } : {}),
+        ...optionalPromptCacheKey(promptCacheKey(protocol, requestBody, headers)),
         observer: this.failoverObserver(eventRequest, plan.strategy),
       });
       const response = await finishRouteResponse(

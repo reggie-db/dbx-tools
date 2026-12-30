@@ -57,6 +57,36 @@ describe("gateway protocol streams", () => {
     assert.doesNotMatch(text, /data: \[DONE\]/);
   });
 
+  it("reports a length-limited Responses stream as incomplete, not completed", async () => {
+    const body = encodeGatewayStream(
+      "openai-responses",
+      "databricks-claude-opus-5-6",
+      parts([
+        { type: "start" },
+        { type: "text-start", id: "text-1" },
+        { type: "text-delta", id: "text-1", text: "I'm building it now." },
+        { type: "text-end", id: "text-1" },
+        { type: "tool-input-start", id: "call-1", toolName: "apply_patch" },
+        { type: "tool-input-delta", id: "call-1", delta: '{"input":"*** Begin Patch' },
+        {
+          type: "finish",
+          finishReason: "length",
+          rawFinishReason: "max_output_tokens",
+          totalUsage: usage(2, 8192),
+        },
+      ]),
+    );
+    const text = await new Response(body).text();
+
+    assert.match(text, /event: response\.incomplete/);
+    assert.doesNotMatch(text, /event: response\.completed/);
+    const terminal = JSON.parse(
+      text.split("event: response.incomplete\ndata: ")[1]!.split("\n")[0]!,
+    ) as { response: { status: string; incomplete_details: unknown } };
+    assert.equal(terminal.response.status, "incomplete");
+    assert.deepEqual(terminal.response.incomplete_details, { reason: "max_output_tokens" });
+  });
+
   it("synthesizes a complete Responses tool item from a final tool call", async () => {
     const body = encodeGatewayStream(
       "openai-responses",

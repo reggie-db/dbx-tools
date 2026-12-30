@@ -85,6 +85,7 @@ async function* responsesEvents(
   let textValue = "";
   const toolIndexes = new Map<string, number>();
   let usage: LanguageModelUsage | undefined;
+  let finishReason: FinishReason | undefined;
 
   for await (const part of source) {
     if (part.type === "text-start") {
@@ -218,19 +219,32 @@ async function* responsesEvents(
       toolIndexes.delete(part.toolCallId);
     } else if (part.type === "finish") {
       usage = part.totalUsage;
+      finishReason = part.finishReason;
     } else if (part.type === "error") {
       yield event("error", protocolError(part.error));
     }
   }
-  yield event("response.completed", {
-    type: "response.completed",
+  // A length finish is truncated output; a Responses client must not treat it as done.
+  const terminal = finishReason === "length" ? "response.incomplete" : "response.completed";
+  yield event(terminal, {
+    type: terminal,
     response: {
       ...response,
-      status: "completed",
+      ...responsesStatus(finishReason),
       completed_at: Math.floor(Date.now() / 1000),
       usage: responsesUsage(usage),
     },
   });
+}
+
+/** Responses `status` and `incomplete_details` for an AI SDK finish reason. */
+function responsesStatus(finishReason: FinishReason | undefined): {
+  readonly status: "completed" | "incomplete";
+  readonly incomplete_details: { readonly reason: "max_output_tokens" } | null;
+} {
+  return finishReason === "length"
+    ? { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } }
+    : { status: "completed", incomplete_details: null };
 }
 
 async function* chatEvents(
@@ -482,7 +496,7 @@ function responsesObject(model: string, generation: CompletedGeneration): Record
     id: `resp_${crypto.randomUUID().replaceAll("-", "")}`,
     object: "response",
     created_at: Math.floor(Date.now() / 1000),
-    status: "completed",
+    ...responsesStatus(generation.finishReason),
     model,
     output,
     usage: responsesUsage(generation.usage),

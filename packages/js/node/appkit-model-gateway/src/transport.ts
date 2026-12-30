@@ -7,10 +7,17 @@
 import { readResponseWithSizeLimit } from "@ai-sdk/provider-utils";
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import { fetchWorkspace } from "@dbx-tools/auth-fetch";
-import { repairResponsesResponseStream, repairServingResponse } from "@dbx-tools/model-protocol";
+import {
+  promptCacheEndpoint,
+  repairResponsesResponseStream,
+  repairServingResponse,
+  withPromptCache,
+} from "@dbx-tools/model-protocol";
 import { log, toError } from "@dbx-tools/shared-core";
 import { stripUnsupportedChatFields } from "@dbx-tools/shared-model";
 import { upstreamUrl, type GatewayRoute } from "@dbx-tools/shared-model-gateway";
+
+import { gatewayModelTokenLimits } from "./models.ts";
 
 const logger = log.logger("appkit/model-gateway/transport");
 const ERROR_PREVIEW_BYTES = 8 * 1024;
@@ -48,6 +55,8 @@ export interface DatabricksTransportRequest {
   readonly headers: Headers;
   readonly signal: AbortSignal;
   readonly client?: WorkspaceClient;
+  /** Per-conversation prompt-cache key; see `withPromptCache`. */
+  readonly promptCacheKey?: string;
 }
 
 /** Execute a direct route with SDK-owned authentication and an unbuffered response body. */
@@ -63,7 +72,13 @@ export async function fetchDatabricks(request: DatabricksTransportRequest): Prom
   });
   const url = upstreamUrl(host, request.route);
   const startedAt = Date.now();
-  const body = JSON.stringify(directDatabricksRequestBody(request.route, request.body));
+  const body = JSON.stringify(
+    withPromptCache(
+      promptCacheEndpoint(url),
+      withOutputLimit(request.route, directDatabricksRequestBody(request.route, request.body)),
+      request.promptCacheKey,
+    ),
+  );
   logger.debug("sending upstream request", {
     model: request.route.upstreamModel,
     path: new URL(url).pathname,
@@ -115,6 +130,20 @@ export function directDatabricksRequestBody(
     delete sanitized.parallel_tool_calls;
   }
   return sanitized;
+}
+
+/**
+ * Send the model's documented output limit when a Unified Responses request sets
+ * none. Unity Gateway otherwise truncates Claude at 8,192 output tokens.
+ */
+function withOutputLimit(
+  route: GatewayRoute,
+  body: Record<string, unknown>,
+): Record<string, unknown> {
+  if (route.upstreamProtocol !== "databricks-unified-responses") return body;
+  if (body.max_output_tokens !== undefined) return body;
+  const output = gatewayModelTokenLimits(route.target).output;
+  return output === undefined ? body : { ...body, max_output_tokens: output };
 }
 
 /** Copy only response headers that belong to the public model protocol. */

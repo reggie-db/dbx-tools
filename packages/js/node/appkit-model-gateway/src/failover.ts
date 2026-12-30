@@ -130,6 +130,8 @@ export interface FailoverRequest {
   readonly requestedModel?: string;
   /** Messages already decoded by a router, reused by translated attempts. */
   readonly messages?: readonly ModelMessage[];
+  /** Per-conversation prompt-cache key applied to every upstream body; see `promptCacheKey`. */
+  readonly promptCacheKey?: string;
   readonly observer?: FailoverObserver;
 }
 
@@ -526,6 +528,7 @@ export class FailoverExecutor {
       return translateGatewayRequest(route, body, request.signal, {
         client: profile.client,
         fetch: this.profileFallback.fetchFor(profile),
+        ...(request.promptCacheKey ? { promptCacheKey: request.promptCacheKey } : {}),
         ...(observation ? { observation } : {}),
         ...(request.messages ? { messages: request.messages } : {}),
       });
@@ -536,6 +539,7 @@ export class FailoverExecutor {
       headers: request.headers,
       signal: request.signal,
       client: profile.client,
+      ...(request.promptCacheKey ? { promptCacheKey: request.promptCacheKey } : {}),
     });
   }
 

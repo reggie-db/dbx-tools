@@ -14,6 +14,9 @@ import {
 } from "@dbx-tools/shared-model";
 import { type ModelTarget } from "@dbx-tools/shared-model-gateway";
 
+// oxlint-disable-next-line dbx-tools/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
+import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
+
 import { AiDecideRouterService } from "../src/ai-decide.ts";
 import { ModelGateway, type ModelGatewayOptions } from "../src/gateway.ts";
 import { ProfileFallback, type ModelGatewayProfile } from "../src/profile-fallback.ts";
@@ -1131,6 +1134,121 @@ describe("ModelGateway session references and change events", () => {
     );
     aiDecide.dispose();
     await gateway.close();
+  });
+});
+
+describe("ModelGateway prompt caching and output limits", () => {
+  const SERVICE = "system.ai.claude-opus-5-6";
+
+  function gatewayOnlyTarget(): ModelTarget {
+    const base = chatTarget("databricks-claude-opus-5-6");
+    return {
+      ...base,
+      modelServiceName: SERVICE,
+      endpoint: {
+        ...base.endpoint!,
+        unityGatewayOnly: true,
+        modelServiceName: SERVICE,
+        catalog: fixtureCatalogRecord("databricks-claude-opus-5-6", {
+          limits: { context: 1_000_000, output: 128_000 },
+        }),
+      },
+    };
+  }
+
+  async function upstreamBodies(
+    protocol: ClientProtocol,
+    body: Readonly<Record<string, unknown>>,
+    headers: Headers,
+  ): Promise<Array<{ path: string; body: Record<string, unknown> }>> {
+    const originalFetch = globalThis.fetch;
+    const sent: Array<{ path: string; body: Record<string, unknown> }> = [];
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(String(input), init);
+        sent.push({
+          path: new URL(request.url).pathname,
+          body: JSON.parse(await request.text()) as Record<string, unknown>,
+        });
+        return Response.json({
+          id: "resp_1",
+          object: "response",
+          created_at: 1,
+          status: "completed",
+          model: SERVICE,
+          output: [
+            {
+              id: "msg_1",
+              type: "message",
+              status: "completed",
+              role: "assistant",
+              content: [{ type: "output_text", text: "ok", annotations: [] }],
+            },
+          ],
+          usage: {
+            input_tokens: 1,
+            input_tokens_details: { cached_tokens: 0 },
+            output_tokens: 1,
+            output_tokens_details: { reasoning_tokens: 0 },
+            total_tokens: 2,
+          },
+        });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    const gateway = new ModelGateway(
+      { profiles: [profile("PRIMARY", "https://primary.example")], smartRouter: "false" },
+      registry(gatewayOnlyTarget()),
+    );
+    try {
+      const response = await gateway.inference(protocol, body, headers, SIGNAL);
+      await response.text();
+      return sent;
+    } finally {
+      globalThis.fetch = originalFetch;
+      await gateway.close();
+    }
+  }
+
+  it("sends the catalog output limit and the client session as cache key on a direct route", async () => {
+    const sent = await upstreamBodies(
+      "openai-responses",
+      { model: "databricks-claude-opus-5-6", input: "hi" },
+      new Headers({ session_id: "codex-session" }),
+    );
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.path, "/ai-gateway/mlflow/v1/responses");
+    assert.equal(sent[0]!.body.model, SERVICE);
+    assert.equal(sent[0]!.body.max_output_tokens, 128_000);
+    assert.equal(sent[0]!.body.prompt_cache_key, "codex-session");
+  });
+
+  it("keeps a client's own cache key and output limit", async () => {
+    const sent = await upstreamBodies(
+      "openai-responses",
+      {
+        model: "databricks-claude-opus-5-6",
+        input: "hi",
+        prompt_cache_key: "client-key",
+        max_output_tokens: 2_000,
+      },
+      new Headers({ session_id: "codex-session" }),
+    );
+    assert.equal(sent[0]!.body.prompt_cache_key, "client-key");
+    assert.equal(sent[0]!.body.max_output_tokens, 2_000);
+  });
+
+  it("re-applies the cache key and output limit after translation", async () => {
+    const sent = await upstreamBodies(
+      "openai-chat",
+      { model: "databricks-claude-opus-5-6", messages: [{ role: "user", content: "hi" }] },
+      new Headers({ "x-mastra-thread-id": "thread-7" }),
+    );
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.path, "/ai-gateway/mlflow/v1/responses");
+    assert.equal(sent[0]!.body.model, SERVICE);
+    assert.equal(sent[0]!.body.max_output_tokens, 128_000);
+    assert.equal(sent[0]!.body.prompt_cache_key, "thread-7");
   });
 });
 

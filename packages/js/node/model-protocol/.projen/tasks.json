@@ -155,6 +155,7 @@
             "--timeout=0",
             "./test/gateway-decode.test.ts",
             "./test/gateway-encode.test.ts",
+            "./test/prompt-cache.test.ts",
             "./test/provider.test.ts"
           ]
         }

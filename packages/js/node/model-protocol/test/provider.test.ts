@@ -298,6 +298,54 @@ describe("Databricks AI SDK provider", () => {
     assert.equal(result.text, "The result is valid.");
   });
 
+  it("sends the default output limit and prompt cache key on Unified Responses", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const model = createDatabricksLanguageModel({
+      ...baseOptions,
+      modelId: "system.ai.claude-opus-5-6",
+      protocol: "responses",
+      responsesUrl: "https://example.cloud.databricks.com/ai-gateway/mlflow/v1/responses",
+      maxOutputTokens: 128_000,
+      promptCacheKey: "thread-1",
+      fetch: async (input, init) => {
+        const request =
+          input instanceof Request
+            ? new Request(input, init)
+            : new Request(input instanceof URL ? input.href : input, init);
+        bodies.push(JSON.parse(await request.text()) as Record<string, unknown>);
+        return Response.json({
+          id: "resp_1",
+          object: "response",
+          created_at: 1,
+          status: "completed",
+          model: "system.ai.claude-opus-5-6",
+          output: [],
+          usage: {
+            input_tokens: 1,
+            input_tokens_details: { cached_tokens: 0 },
+            output_tokens: 1,
+            output_tokens_details: { reasoning_tokens: 0 },
+            total_tokens: 2,
+          },
+        });
+      },
+    });
+
+    await generateText({ model, prompt: "Plan the change." });
+    await generateText({ model, prompt: "Plan the change.", maxOutputTokens: 500 });
+
+    assert.deepEqual(
+      bodies.map(({ max_output_tokens, prompt_cache_key }) => ({
+        max_output_tokens,
+        prompt_cache_key,
+      })),
+      [
+        { max_output_tokens: 128_000, prompt_cache_key: "thread-1" },
+        { max_output_tokens: 500, prompt_cache_key: "thread-1" },
+      ],
+    );
+  });
+
   it("passes exact reasoning effort through the Responses provider", async () => {
     let received: Request | undefined;
     const model = createDatabricksLanguageModel({
