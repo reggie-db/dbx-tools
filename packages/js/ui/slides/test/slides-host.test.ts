@@ -1,8 +1,8 @@
+import { MOBILE_VIEWER_QUERY } from "../src/_mobile-query.ts";
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import * as appkitUi from "@databricks/appkit-ui/react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MOBILE_VIEWER_QUERY } from "../src/slides-provider.tsx";
 
 mock.module("@databricks/appkit-ui/react", () => ({
   ...appkitUi,

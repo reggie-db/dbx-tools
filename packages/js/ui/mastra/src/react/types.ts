@@ -211,6 +211,11 @@ export type ChatViewProps = {
    * arrives; the concrete endpoint id is available on hover or keyboard focus.
    */
   showSelectedModel?: boolean;
+  /**
+   * Handle a link in the transcript, for example with the app's router. Return true once
+   * handled. Otherwise a link within the app opens in a new tab and any other asks first.
+   */
+  onLinkClick?: (url: URL) => boolean | void;
   /** Density of the ordered native activity stream. */
   activityPresentation?: ActivityPresentation;
   /** Reasoning disclosure within an open parent: defaults to auto, opens during native streaming, then collapses at completion or answer start. Never opens a closed parent. Manual choices take precedence. */

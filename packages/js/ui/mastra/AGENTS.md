@@ -21,6 +21,14 @@ The header shows the selected conversation's title and stays blank for a new
 conversation. The `title` prop names the assistant for assistive technology and
 is header text only when the chat has no conversation history.
 
+## Links
+
+A producer names something it made with a normal Markdown link whose URL works
+on its own. The saved message text carries it, so add no link event, part or
+store. `onLinkClick` lets the host app handle a link; without it, links in the
+app open in a new tab and other origins ask first. Keep every link in the chat
+on `ChatLinkSafetyContext`.
+
 ## Agent events, activity, and approvals
 
 The root file defines the agent-status event contract. Distinguish native reasoning from ordinary text:

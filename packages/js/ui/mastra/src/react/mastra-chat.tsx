@@ -197,6 +197,8 @@ export interface UseMastraChatOptions<
    * Off by default; useful for routing diagnostics and model comparisons.
    */
   showSelectedModel?: boolean;
+  /** Handle a link in the transcript. See {@link ChatViewProps.onLinkClick}. */
+  onLinkClick?: ChatViewProps["onLinkClick"];
   /** Shared activity density and reasoning placement for the transcript. */
   activityPresentation?: ChatViewProps["activityPresentation"];
   /** Initial reasoning disclosure and optional streaming auto-collapse behavior. */
@@ -1760,6 +1762,7 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     followUpSuggestions,
     followUpSuggestionLimit: mastraClient.followUpSuggestionLimit,
     showSelectedModel: options.showSelectedModel ?? false,
+    onLinkClick: options.onLinkClick,
     activityPresentation: options.activityPresentation,
     expandReasoning: options.expandReasoning,
     resultTitle: options.resultTitle,

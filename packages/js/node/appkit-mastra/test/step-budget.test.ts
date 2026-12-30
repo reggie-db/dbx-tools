@@ -628,7 +628,9 @@ describe("native Mastra continuation", () => {
             controller.enqueue({ type: "text-start", id: "answer" });
             controller.enqueue({ type: "text-delta", id: "answer", delta: "Done." });
             controller.enqueue({ type: "text-end", id: "answer" });
-          } else controller.enqueue(content);
+          } else {
+            controller.enqueue(content);
+          }
           controller.enqueue({
             type: "finish",
             finishReason,

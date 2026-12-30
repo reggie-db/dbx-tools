@@ -16,13 +16,8 @@ import {
   highlightToHtml,
 } from "@dbx-tools/ui/react";
 import React, { useEffect, useState } from "react";
-import {
-  Streamdown,
-  defaultRehypePlugins,
-  type ExtraProps,
-  type LinkSafetyConfig,
-} from "streamdown";
-import { ExternalLinkDialog, isSameOriginLink } from "./_external-link-dialog.tsx";
+import { Streamdown, defaultRehypePlugins, type ExtraProps } from "streamdown";
+import { ChatLinkSafetyContext } from "./_link-safety.tsx";
 import { DataGrid, TABLE_WRAPPER_CLASSES, colorizeDelta, type DataRow } from "./data-grid.tsx";
 
 // Markdown rendering for the chat: the streaming `Streamdown` engine
@@ -305,15 +300,6 @@ const keepCitationsTogether = () => {
 };
 const CHAT_REHYPE_PLUGINS = [...Object.values(defaultRehypePlugins), keepCitationsTogether];
 
-/** Keep Streamdown's link confirmation while matching the chat's AppKit UI. */
-export const CHAT_LINK_SAFETY = {
-  enabled: true,
-  onLinkCheck: isSameOriginLink,
-  renderModal: (props: React.ComponentProps<typeof ExternalLinkDialog>) => (
-    <ExternalLinkDialog {...props} />
-  ),
-} satisfies LinkSafetyConfig;
-
 /**
  * Per-word fade-in applied while a reply is still streaming. Streamdown
  * wraps each newly arrived token in a `[data-sd-animate]` span and only
@@ -366,7 +352,7 @@ export const AssistantMarkdown = ({
     plugins={SHIKI_PLUGIN}
     rehypePlugins={CHAT_REHYPE_PLUGINS}
     controls={CODE_COPY_CONTROLS}
-    linkSafety={CHAT_LINK_SAFETY}
+    linkSafety={React.useContext(ChatLinkSafetyContext)}
     animated={animate ? ANIMATE_OPTIONS : false}
     isAnimating={animate}
     className={cn(
@@ -415,7 +401,7 @@ export const ToolMarkdown = ({
     controls={CODE_COPY_CONTROLS}
     animated={animate ? ANIMATE_OPTIONS : false}
     isAnimating={animate}
-    linkSafety={CHAT_LINK_SAFETY}
+    linkSafety={React.useContext(ChatLinkSafetyContext)}
     className={cn(
       "aui-tool-markdown dbx-copyable-markdown prose prose-sm dark:prose-invert min-w-0 max-w-full space-y-1 overflow-x-hidden break-words",
       "!text-xs leading-tight text-muted-foreground sm:leading-snug",

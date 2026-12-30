@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChatLinkSafetyProvider } from "./_link-safety.tsx";
 import { ChatComposer } from "./chat-composer.tsx";
 import { ChatThreadLayout } from "./chat-thread-layout.tsx";
 import { ChatTranscript, useChatTranscriptController } from "./chat-transcript.tsx";
@@ -30,6 +31,7 @@ export const ChatView = ({
   followUpSuggestions = "none",
   followUpSuggestionLimit = 3,
   showSelectedModel = false,
+  onLinkClick,
   activityPresentation = "compact",
   expandReasoning = "auto",
   resultTitle,
@@ -147,41 +149,43 @@ export const ChatView = ({
       sidebarOpen={sidebarOpen}
       onToggleSidebar={onToggleSidebar}
     >
-      <ChatTranscript
-        controller={transcript}
-        messages={messages}
-        status={status}
-        error={error}
-        suggestions={suggestions}
-        emptyState={emptyState}
-        followUpQuestions={followUpQuestions}
-        showSelectedModel={showSelectedModel}
-        activityPresentation={activityPresentation}
-        expandReasoning={expandReasoning}
-        resultTitle={resultTitle}
-        metrics={metrics}
-        onSelectSuggestion={(text) => sendMessage({ text })}
-        toolEventsByMessage={toolEventsByMessage}
-        regenerate={regenerate}
-        isLoadingMore={isLoadingMore}
-        isLoadingHistory={isLoadingHistory}
-        onResolveToolApproval={onResolveToolApproval}
-        summarizeApproval={summarizeApproval}
-        pendingApprovalsByMessage={pendingApprovalsByMessage}
-        onExportMessage={onExportMessage}
-        onExportRawEvents={onExportRawEvents}
-        canExportRawEvents={canExportRawEvents}
-        checkRawEventsAvailable={checkRawEventsAvailable}
-        onExportFailedTurnRawEvents={onExportFailedTurnRawEvents}
-        rawEventsExportError={rawEventsExportError}
-        rawEventsExporting={rawEventsExporting}
-        feedbackByMessage={feedbackByMessage}
-        feedbackModes={feedbackModes}
-        onFeedback={onFeedback}
-        mlflowExperimentUrl={mlflowExperimentUrl}
-        mlflowTracePrefix={mlflowTracePrefix}
-        diagnosticDestination={diagnosticDestination}
-      />
+      <ChatLinkSafetyProvider onLinkClick={onLinkClick}>
+        <ChatTranscript
+          controller={transcript}
+          messages={messages}
+          status={status}
+          error={error}
+          suggestions={suggestions}
+          emptyState={emptyState}
+          followUpQuestions={followUpQuestions}
+          showSelectedModel={showSelectedModel}
+          activityPresentation={activityPresentation}
+          expandReasoning={expandReasoning}
+          resultTitle={resultTitle}
+          metrics={metrics}
+          onSelectSuggestion={(text) => sendMessage({ text })}
+          toolEventsByMessage={toolEventsByMessage}
+          regenerate={regenerate}
+          isLoadingMore={isLoadingMore}
+          isLoadingHistory={isLoadingHistory}
+          onResolveToolApproval={onResolveToolApproval}
+          summarizeApproval={summarizeApproval}
+          pendingApprovalsByMessage={pendingApprovalsByMessage}
+          onExportMessage={onExportMessage}
+          onExportRawEvents={onExportRawEvents}
+          canExportRawEvents={canExportRawEvents}
+          checkRawEventsAvailable={checkRawEventsAvailable}
+          onExportFailedTurnRawEvents={onExportFailedTurnRawEvents}
+          rawEventsExportError={rawEventsExportError}
+          rawEventsExporting={rawEventsExporting}
+          feedbackByMessage={feedbackByMessage}
+          feedbackModes={feedbackModes}
+          onFeedback={onFeedback}
+          mlflowExperimentUrl={mlflowExperimentUrl}
+          mlflowTracePrefix={mlflowTracePrefix}
+          diagnosticDestination={diagnosticDestination}
+        />
+      </ChatLinkSafetyProvider>
       {showComposer ? (
         <ChatComposer
           focusRequest={composerFocusRequest}

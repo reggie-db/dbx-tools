@@ -1,3 +1,4 @@
+import { slidesDeckLink } from "@dbx-tools/shared-slides";
 import { describe, expect, it } from "bun:test";
 import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
 import { createTool } from "@mastra/core/tools";
@@ -105,17 +106,19 @@ function checker(options: {
   };
 }
 
+const DECK = `[Q4 review](${slidesDeckLink("q4-review")})`;
+
 describe("deck completion check", () => {
   it("passes a named deck with only advisory findings", async () => {
     const { check } = checker({ rule: "layout/freeform" });
-    for (const line of ["Deck ID: q4-review", "**Deck ID:** `q4-review`"]) {
+    for (const line of [DECK, `Created **${DECK}**, 9 slides.`]) {
       expect((await check(line)).score).toBe(1);
     }
   });
 
   it("keeps the agent working on a blank slide, and reviews nothing until it is fixed", async () => {
     const { check, prompts } = checker({ rule: "copy/empty-placeholder", review: REVIEW });
-    const result = await check("Deck ID: q4-review");
+    const result = await check(DECK);
     expect(result.score).toBe(0);
     expect(result.reason).toContain("copy/empty-placeholder on slide close");
     expect(prompts).toHaveLength(0);
@@ -124,30 +127,30 @@ describe("deck completion check", () => {
   it("asks for the deck id when the reply names no deck", async () => {
     const result = await checker({}).check("All done.");
     expect(result.score).toBe(0);
-    expect(result.reason).toContain("Deck ID: <id>");
+    expect(result.reason).toContain("](/api/slides/host/?deck=<deck id>)");
   });
 
   it("sends back what the reviewer sees, for at most the configured rounds", async () => {
     const { check, prompts } = checker({ problems: [PROBLEM], review: REVIEW });
     for (let round = 1; round <= 2; round += 1) {
-      const result = await check("Deck ID: q4-review");
+      const result = await check(DECK);
       expect(result.score).toBe(0);
       expect(result.reason).toContain("slide slide-1: Dark text on red. Fix: Make it white.");
     }
-    expect((await check("Deck ID: q4-review")).score).toBe(1);
+    expect((await check(DECK)).score).toBe(1);
     expect(prompts).toHaveLength(2);
     expect(prompts[0]).toContain("A deck about coffee.");
   });
 
   it("shows the reviewer every slide of a long deck", async () => {
     const { check, prompts } = checker({ slides: 14, review: REVIEW });
-    expect((await check("Deck ID: q4-review")).score).toBe(1);
+    expect((await check(DECK)).score).toBe(1);
     expect(prompts[0]).toContain("Slide slide-14:");
     expect(prompts[0]!.match(/"type":"file"/g)).toHaveLength(14);
   });
 
   it("delivers a valid deck when the reviewer is unavailable", async () => {
     const { check } = checker({ problems: new Error("Rate limit exceeded"), review: REVIEW });
-    expect((await check("Deck ID: q4-review")).score).toBe(1);
+    expect((await check(DECK)).score).toBe(1);
   });
 });

@@ -168,6 +168,7 @@
             "./test/genie-launcher-icon.test.ts",
             "./test/history-messages.test.ts",
             "./test/image-attachments.test.ts",
+            "./test/link-safety.test.ts",
             "./test/markdown.test.ts",
             "./test/mcp-app-host.test.ts",
             "./test/message-text.test.ts",

@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import {
   SlidesClientConfigSchema,
   slidesCoverUrl,
+  slidesDeckIdFromLink,
+  slidesDeckLink,
   slidesFrameUrl,
   slidesMcpTargetUrl,
   slidesMcpUrl,
@@ -10,6 +12,15 @@ import {
 } from "../src/browser.ts";
 
 describe("slides browser boundary", () => {
+  it("reads the deck back from its link, also behind a path proxy", () => {
+    const origin = "https://app.example.com";
+    const deck = (href: string) => slidesDeckIdFromLink(new URL(href, origin), origin);
+    expect(deck(slidesDeckLink("q4-review"))).toBe("q4-review");
+    expect(deck(`/proxy/demo${slidesDeckLink("q4-review")}`)).toBe("q4-review");
+    expect(deck(`https://other.example.com${slidesDeckLink("q4-review")}`)).toBeUndefined();
+    expect(deck("/slides?deck=q4-review")).toBeUndefined();
+  });
+
   it("publishes only serializable iframe configuration", () => {
     expect(
       SlidesClientConfigSchema.parse({

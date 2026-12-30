@@ -361,6 +361,26 @@ transcript. They disappear when the next user turn starts and remain available
 after history hydration because generated suggestions are persisted on the
 assistant message.
 
+### Handle links in the chat
+
+Agents link to what they made with a normal Markdown link. A link within your
+app opens in a new tab, and other sites ask first. To handle a link yourself,
+return `true` from `onLinkClick`:
+
+```tsx
+<MastraChat
+  onLinkClick={(url) => {
+    const deck = slidesDeckIdFromLink(url, window.location.origin);
+    if (!deck) return false;
+    navigate(`/slides?id=${encodeURIComponent(deck)}`);
+    return true;
+  }}
+/>
+```
+
+`slidesDeckIdFromLink` comes from `@dbx-tools/shared-slides`. It reads the links
+the Deck Builder agent returns. Without a handler, they open the deck viewer.
+
 ## Use direct Genie chat
 
 Use `genieSpace` when the application needs the same chat shell without a

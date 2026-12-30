@@ -4,6 +4,7 @@ import { useChatThreadQuery } from "@dbx-tools/ui-mastra/router";
 import { BoxIcon, RouteIcon, SearchIcon, ServerIcon, ShapesIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ChatSettingsMenu, useChatPreferences } from "@/chat-preferences";
+import { useDeckLinks } from "@/deck-links";
 import { ThemedBrandIcon } from "@/theme";
 
 // Focused chat surface: streaming, tool-session pills, approvals, model
@@ -45,6 +46,7 @@ const Chat = () => {
     useChatPreferences();
   const agentThread = useChatThreadQuery("thread");
   const genieThread = useChatThreadQuery("genieThread");
+  const onLinkClick = useDeckLinks();
   const directGenie = genieOnly && genieAvailable;
   const thread = directGenie ? genieThread : agentThread;
 
@@ -65,6 +67,7 @@ const Chat = () => {
         onThreadIdChange: thread.onThreadIdChange,
         enableExport: true,
         activityPresentation,
+        onLinkClick,
       }}
       className="min-h-0 flex-1"
     >

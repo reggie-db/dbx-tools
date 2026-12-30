@@ -17,6 +17,7 @@ import { Mastra } from "@mastra/core/mastra";
 import { MASTRA_RESOURCE_ID_KEY, RequestContext } from "@mastra/core/request-context";
 import { InMemoryStore } from "@mastra/core/storage";
 
+import { linkedDeckId } from "../_deck-completion.ts";
 import { deckBuilder } from "../deck-builder.ts";
 import { SlidesPlugin } from "../plugin.ts";
 import type { DeckBuildOptions } from "./options.ts";
@@ -195,7 +196,7 @@ export async function buildDeck(
       const touched = (await listDecks()).filter(
         (deck) => before.get(deck.id) !== JSON.stringify(deck),
       );
-      const replyId = /Deck ID[*`]*:[*`\s]*([a-z0-9][a-z0-9-]*)/i.exec(reply)?.[1];
+      const replyId = linkedDeckId(reply);
       const targets = touched.length > 0 ? touched : replyId ? [{ id: replyId }] : [];
       if (targets.length === 0) throw new Error(`The deck was not built. ${reply}`.trim());
 

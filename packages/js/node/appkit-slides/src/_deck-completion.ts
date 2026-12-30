@@ -1,7 +1,7 @@
 /** Verify a delivered deck with the slides service's own checks, then by looking at it. */
 import type { CompletionCheckContext, MastraTools } from "@dbx-tools/appkit-mastra";
 import { log, toError } from "@dbx-tools/shared-core";
-import { SLIDES_PLUGIN_NAME } from "@dbx-tools/shared-slides";
+import { SLIDES_PLUGIN_NAME, slidesDeckLink } from "@dbx-tools/shared-slides";
 import { createScorer } from "@mastra/core/evals";
 import { z } from "zod";
 
@@ -9,9 +9,18 @@ import { type RenderedSlide, reviewSlides } from "./_deck-review.ts";
 
 const logger = log.logger("slides/deck-builder");
 
-/** The line a finished reply uses to name its deck. */
-export const DECK_ID_LINE = "Deck ID: <id>";
-const DECK_ID = /Deck ID[*`]*:[*`\s]*([a-z0-9][a-z0-9-]*)/i;
+/** The Markdown link a finished reply uses to name its deck. */
+export const DECK_LINK = `[<deck title>](${slidesDeckLink("DECK_ID").replace("DECK_ID", "<deck id>")})`;
+
+/** Deck named by the first deck link in a reply. */
+export function linkedDeckId(reply: string): string | undefined {
+  const [before, after] = DECK_LINK.slice(DECK_LINK.indexOf("](")).split("<deck id>");
+  const start = reply.indexOf(before!);
+  if (start < 0) return undefined;
+  const rest = reply.slice(start + before!.length);
+  const id = rest.slice(0, Math.max(0, rest.indexOf(after!)));
+  return /^[a-z0-9][a-z0-9-]*$/i.test(id) ? id : undefined;
+}
 
 const ValidationSchema = z
   .object({
@@ -143,8 +152,8 @@ export interface DeckReview {
 export const deckCompletion = (review?: DeckReview) => (run: CompletionCheckContext) => {
   let reviews = 0;
   const check = async (reply: unknown, request: string): Promise<string[]> => {
-    const deck = typeof reply === "string" ? DECK_ID.exec(reply)?.[1] : undefined;
-    if (!deck) return [`The reply needs a line \`${DECK_ID_LINE}\` naming the finished deck`];
+    const deck = typeof reply === "string" ? linkedDeckId(reply) : undefined;
+    if (!deck) return [`The reply needs the link \`${DECK_LINK}\` to the finished deck`];
     const tools = await run.tools();
     const problems = await problemsIn(deck, tools);
     if (problems.length > 0 || !review || reviews >= review.rounds) return problems;

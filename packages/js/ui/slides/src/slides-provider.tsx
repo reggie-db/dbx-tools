@@ -23,9 +23,7 @@ import {
 import { SlidesActionFailure, callSlidesAction } from "./_action-client.ts";
 import { type SlidesSaveState, useSlidesBridge } from "./_bridge.ts";
 import { useHostTheme } from "./_host-theme.ts";
-
-/** A narrow window, or a phone turned on its side, which is wide but short. */
-export const MOBILE_VIEWER_QUERY = "(max-width: 767px), (pointer: coarse) and (max-height: 500px)";
+import { MOBILE_VIEWER_QUERY } from "./_mobile-query.ts";
 
 /** Mobile always uses the native viewer; wider screens use the native editor. */
 export function slidesFrameMode(mobile: boolean): SlidesFrameMode {

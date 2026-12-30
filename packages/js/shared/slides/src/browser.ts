@@ -122,6 +122,17 @@ export function slidesFrameUrl(
     : url.toString();
 }
 
+/** Same-origin link to a deck. Without a host page that handles it, it opens the viewer. */
+export function slidesDeckLink(id: string): string {
+  return `${SLIDES_HOST_PATH}/?deck=${encodeURIComponent(id)}`;
+}
+
+/** Deck a {@link slidesDeckLink} on `origin` names, also when a proxy adds a path prefix. */
+export function slidesDeckIdFromLink(url: URL, origin: string): string | undefined {
+  if (url.origin !== origin || !url.pathname.endsWith(`${SLIDES_HOST_PATH}/`)) return undefined;
+  return url.searchParams.get("deck") || undefined;
+}
+
 /** Resolve a native service path against the configured service URL. */
 export function slidesServiceUrl(serviceUrl: string | URL, path: string): URL {
   const url = new URL(serviceUrl, "http://slides.local");

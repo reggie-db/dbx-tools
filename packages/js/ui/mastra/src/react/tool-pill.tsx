@@ -29,11 +29,12 @@ import {
   Table2Icon,
   FileTextIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { GenieLauncherIcon } from "./_genie-launcher-icon.tsx";
 import { thoughtActivityItem } from "./_thought-activity.tsx";
 import { DataGrid } from "./data-grid.tsx";
-import { CHAT_LINK_SAFETY, SourceBlock, SqlBlock, ToolMarkdown } from "./markdown.tsx";
+import { ChatLinkSafetyContext } from "./_link-safety.tsx";
+import { SourceBlock, SqlBlock, ToolMarkdown } from "./markdown.tsx";
 import type { ToolEvent, ToolProgress } from "./types.ts";
 
 // Consolidated tool-session pill and its Genie progress detail view:
@@ -688,7 +689,7 @@ const ToolPayloadPreview = ({
         defaultRaw={defaultRaw}
         raw={raw}
         header={label}
-        linkSafety={CHAT_LINK_SAFETY}
+        linkSafety={useContext(ChatLinkSafetyContext)}
         className="max-w-full bg-transparent text-foreground [&_pre]:rounded-none [&_pre]:bg-transparent"
       />
     </div>
@@ -895,6 +896,13 @@ const progressEventStatus = (update: ToolProgress): ActivityItem["status"] =>
       : "error"
     : "complete";
 
+const ProgressPayload = ({ update }: { update: ToolProgress }) => (
+  <RecordPreview
+    value={boundedPayload(update).value}
+    linkSafety={useContext(ChatLinkSafetyContext)}
+  />
+);
+
 const progressEventItems = (event: ToolEvent): ActivityItem[] => {
   const progress = (event.progress ?? []).filter(
     (update) => update.type !== "tool_status" || !update.presentation,
@@ -904,9 +912,7 @@ const progressEventItems = (event: ToolEvent): ActivityItem[] => {
     kind: "event",
     title: progressEventLabel(update),
     status: progressEventStatus(update),
-    renderDetails: () => (
-      <RecordPreview value={boundedPayload(update).value} linkSafety={CHAT_LINK_SAFETY} />
-    ),
+    renderDetails: () => <ProgressPayload update={update} />,
   }));
 };
 

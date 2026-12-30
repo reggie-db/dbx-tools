@@ -30,7 +30,7 @@ import {
   UserIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { assistantActivityItems, type AssistantActivityItem } from "./_assistant-activity.ts";
 import {
   AssistantResponseSpinner,
@@ -41,7 +41,8 @@ import { AssistantActivity } from "./assistant-activity.tsx";
 import { MarkdownWithEmbeds } from "./embed-slots.tsx";
 import { ExportMenu } from "./export-menu.tsx";
 import { FeedbackControls } from "./feedback-controls.tsx";
-import { CHAT_LINK_SAFETY, ToolMarkdown } from "./markdown.tsx";
+import { ChatLinkSafetyContext } from "./_link-safety.tsx";
+import { ToolMarkdown } from "./markdown.tsx";
 import {
   SelectedModelPill,
   normalizeChatMetrics,
@@ -164,7 +165,11 @@ const ApprovalPreview = ({ input }: { input: unknown }) => {
           Preview truncated. The original request is unchanged.
         </p>
       ) : null}
-      <RecordPreview value={preview.value} linkSafety={CHAT_LINK_SAFETY} className="max-w-full" />
+      <RecordPreview
+        value={preview.value}
+        linkSafety={useContext(ChatLinkSafetyContext)}
+        className="max-w-full"
+      />
     </>
   );
 };

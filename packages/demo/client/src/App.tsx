@@ -17,6 +17,7 @@ import {
   ChatSettingsMenu,
   useChatPreferences,
 } from "./chat-preferences.tsx";
+import { useDeckLinks } from "./deck-links.ts";
 import { PROXY_MOUNT } from "./proxy-mount.ts";
 import { ThemedBrandIcon, ThemeMenu } from "./theme.tsx";
 
@@ -469,6 +470,7 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
     useChatPreferences();
   const route = routes.find((candidate) => candidate.path === pathname) ?? routes[0]!;
   const { storageKey } = useAuthGateStatus();
+  const onLinkClick = useDeckLinks();
   const [guideOpen, updateGuideOpen] = useStoredState(storageKey(GUIDE_STORAGE_KEY), true, {
     parse: parseGuideOpen,
     serialize: serializeGuideOpen,
@@ -522,6 +524,7 @@ const AppShell = ({ routes }: { routes: readonly RouteDef[] }) => {
           : { agentId: "support", showModelPicker: true }),
         enableExport: true,
         activityPresentation,
+        onLinkClick,
       }}
       className="h-full"
     >

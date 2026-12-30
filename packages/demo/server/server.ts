@@ -29,6 +29,7 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
 import { busDemo } from "./bus-demo.ts";
+import { slidesDeckLink } from "@dbx-tools/shared-slides";
 import { createSlidesDemoComposition } from "./slides-demo.ts";
 import { DEMO_AGENT_IDS } from "../shared/agent-ids.ts";
 
@@ -296,6 +297,7 @@ function buildSupportDefinition(
     "To create a new slide deck, add a multi-slide section, combine decks, or revise many slides at once, delegate the whole request to the Deck Builder agent, with the user's own words as the prompt.",
     "To inspect a deck or make a quick single-slide edit, use the slides tools yourself: discover native skills with",
     "`mcp_list_skills` and load the relevant references with `mcp_read_skill`.",
+    `Name a deck you created or changed as the Markdown link [deck title](${slidesDeckLink("DECK_ID")}), with its id in place of DECK_ID.`,
     "If the slide renderer cannot find or start its browser, explain that previews are unavailable",
     "because the server could not start a browser. Report what was saved and which checks ran.",
     "Durable memory tools are also available. Use them when the user",

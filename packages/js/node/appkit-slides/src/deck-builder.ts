@@ -10,7 +10,7 @@ import { createAgent, type MastraAgentDefinition } from "@dbx-tools/appkit-mastr
 import { SLIDES_PLUGIN_NAME } from "@dbx-tools/shared-slides";
 import { StreamErrorRetryProcessor } from "@mastra/core/processors";
 
-import { DECK_ID_LINE, deckCompletion } from "./_deck-completion.ts";
+import { DECK_LINK, deckCompletion } from "./_deck-completion.ts";
 
 /** Tools whose results the model has to see, so they stay outside Code Mode. */
 const DIRECT_TOOLS = [
@@ -78,7 +78,7 @@ const INSTRUCTIONS = [
   "   only the slides you changed, and stop after two rounds of fixes.",
   "6. After the last write, lint the deck. Return only severity 3 and copy/empty-placeholder findings",
   "   from the program, since the full list can be hundreds of kilobytes, and fix every one.",
-  `7. Reply with the deck title, a line "${DECK_ID_LINE}", and one line per slide or section you built or changed.`,
+  `7. Reply with the deck as the Markdown link ${DECK_LINK}, copied exactly with its title and id, and one line per slide or section you built or changed.`,
   "",
   "A design reviewer then looks at the slides. When it reports problems, fix exactly those, render the",
   "slides you changed, and reply again in the same form.",
@@ -114,7 +114,8 @@ export function deckBuilder(overrides: Partial<MastraAgentDefinition> = {}): Mas
       "Builds a new branded slide deck or makes bulk edits to existing decks (adding sections, " +
       "combining or splitting decks, updating many slides) from a request and attached files. " +
       "Give it the user's request in their own words, without adding disclaimers, labels or style " +
-      "limits; it finds or creates the brand and returns the finished deck.",
+      "limits; it finds or creates the brand and returns a link " +
+      "to the finished deck. Keep that Markdown link, with its URL unchanged, in your reply.",
     instructions: INSTRUCTIONS,
     model: [BUILD_MODEL, DESIGN_MODEL, LAST_MODEL],
     modelOverride: false,
