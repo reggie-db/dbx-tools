@@ -302,7 +302,9 @@ export function servingEndpointSummaries(
   const endpointServices = new Set(
     Object.values(effective.endpoints)
       .filter((endpoint) => endpoint.kind !== "model_service")
-      .flatMap((endpoint) => summaries.find(({ name }) => name === endpoint.name)?.modelServiceName ?? []),
+      .flatMap(
+        (endpoint) => summaries.find(({ name }) => name === endpoint.name)?.modelServiceName ?? [],
+      ),
   );
   const reachable = summaries.filter(
     (summary) =>
