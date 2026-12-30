@@ -203,7 +203,7 @@ export class AppKitLakeboxPlugin extends ToolRegistryPlugin<LakeboxPluginConfig>
   }
 
   /** Returns browser-safe route defaults published through AppKit client config. */
-  clientConfig(): LakeboxClientConfigInput {
+  override clientConfig(): LakeboxClientConfigInput {
     return { routePrefix: this.runtime.config.routePrefix };
   }
 
@@ -231,7 +231,7 @@ export class AppKitLakeboxPlugin extends ToolRegistryPlugin<LakeboxPluginConfig>
   }
 
   /** Returns the typed sibling-plugin API. */
-  exports() {
+  override exports() {
     return {
       summary: (identity: string) => this.runtime.summary(identity),
       start: () => this.runtime.start(),

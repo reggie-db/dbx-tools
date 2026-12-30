@@ -60,6 +60,9 @@ const project = new typescript.TypeScriptProject({
       lib: ["ES2022"],
       types: ["node", "bun"],
       skipLibCheck: true,
+      // The same override and index-access checks the generated packages use.
+      noImplicitOverride: true,
+      noUncheckedIndexedAccess: true,
       // This package ships SOURCE (run directly by Bun), so it never emits - but its
       // own modules carry the same explicit `.ts` specifiers the packages use,
       // which the compiler only accepts with this on.

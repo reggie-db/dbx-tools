@@ -32,6 +32,8 @@
     ],
     "moduleResolution": "bundler",
     "skipLibCheck": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "incremental": true,

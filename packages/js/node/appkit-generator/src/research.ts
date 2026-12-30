@@ -579,7 +579,8 @@ export async function researchBrand(
       ),
     );
   }
-  if (citations.length === 0) {
+  const official = citations[0];
+  if (!official) {
     await options.onProgress?.({
       type: "progress",
       stage: "search",
@@ -598,7 +599,6 @@ export async function researchBrand(
     total: citations.length,
   });
 
-  const official = citations[0];
   await options.onProgress?.({
     type: "progress",
     stage: "assets",

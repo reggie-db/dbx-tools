@@ -374,6 +374,11 @@ export function srcFolderExports(
  * started to), so the floor carries it. The option is inert for a package with no
  * `.tsx` in its graph: it selects how JSX syntax COMPILES and adds no lib, no
  * global, and no type dependency on its own.
+ *
+ * `noImplicitOverride` and `noUncheckedIndexedAccess` match the root program's
+ * floor for the same reason: any program that imports a package checks its source
+ * under the importer's flags, so packages that skip them break root scripts and
+ * tests that import them. Override either through `tsconfig.compilerOptions`.
  */
 const SHARED_COMPILER_OPTIONS: javascript.TypeScriptCompilerOptions = {
   module: "ESNext",
@@ -382,6 +387,8 @@ const SHARED_COMPILER_OPTIONS: javascript.TypeScriptCompilerOptions = {
   allowImportingTsExtensions: true,
   rewriteRelativeImportExtensions: true,
   jsx: javascript.TypeScriptJsxMode.REACT_JSX,
+  noImplicitOverride: true,
+  noUncheckedIndexedAccess: true,
 };
 
 /** Shared formatting rules, applied by projen's Prettier on whichever project is root. */

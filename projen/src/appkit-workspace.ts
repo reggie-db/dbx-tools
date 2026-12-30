@@ -194,6 +194,8 @@ function configureTypeScript(project: javascript.NodeProject): void {
       noUnusedParameters: true,
       noFallthroughCasesInSwitch: true,
       noImplicitReturns: true,
+      noImplicitOverride: true,
+      noUncheckedIndexedAccess: true,
       module: "ESNext",
       moduleResolution: javascript.TypeScriptModuleResolution.BUNDLER,
       resolveJsonModule: true,

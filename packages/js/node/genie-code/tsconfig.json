@@ -34,6 +34,8 @@
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true,
     "jsx": "react-jsx",
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
     "incremental": true,
     "tsBuildInfoFile": "../../../../.tmp/tsbuildinfo/packages-js-node-genie-code-project.tsbuildinfo"
   },

@@ -40,7 +40,7 @@ import { DatabricksMemoryRuntime } from "./databricks/_runtime.ts";
 
 /** AppKit memory plugin with Databricks managed memory and Graphiti fallback. */
 export class MemoryPlugin extends ToolRegistryPlugin<MemoryPluginConfig> {
-  static phase = "deferred" as const;
+  static override phase = "deferred" as const;
   static manifest: PluginManifest<"memory"> = {
     name: "memory",
     displayName: "Memory",

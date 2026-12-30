@@ -34,7 +34,7 @@ export interface WrittenBrandPackage {
 
 function imageExtension(contentType?: string): string {
   if (!contentType) return ".img";
-  const normalized = contentType.split(";", 1)[0].trim().toLowerCase();
+  const normalized = (contentType.split(";", 1)[0] ?? "").trim().toLowerCase();
   switch (normalized) {
     case "image/avif":
       return ".avif";
@@ -109,11 +109,11 @@ export async function writeBrandPackage(
   ) {
     const researchReference = options.research.visualReferences[referenceIndex];
     const exportedReference = visualReferences[referenceIndex];
-    if (!exportedReference) continue;
+    if (!researchReference || !exportedReference) continue;
     for (let imageIndex = 0; imageIndex < researchReference.images.length; imageIndex += 1) {
       const researchImage = researchReference.images[imageIndex];
       const exportedImage = exportedReference.images[imageIndex];
-      if (!exportedImage || !researchImage.data) continue;
+      if (!exportedImage || !researchImage?.data) continue;
       const fileName = `${fileSlug(researchReference.appName)}-${imageIndex + 1}${imageExtension(researchImage.contentType)}`;
       const relativePath = path.posix.join("references", researchReference.platform, fileName);
       await writeAtomic(path.join(outputDirectory, relativePath), researchImage.data);

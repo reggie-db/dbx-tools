@@ -93,6 +93,18 @@ describe("jsx is part of the shared compiler floor", () => {
     }
   });
 
+  // Importers check a dependency's source under their own flags, so packages share
+  // the root program's override and index-access checks.
+  it("enables implicit-override and unchecked-index checks on every package", () => {
+    for (const [tag, tsconfig] of Object.entries({
+      node: tsconfigs.node,
+      shared: tsconfigs.shared,
+    })) {
+      assert.equal(tsconfig.compilerOptions.noImplicitOverride, true, `${tag} override check`);
+      assert.equal(tsconfig.compilerOptions.noUncheckedIndexedAccess, true, `${tag} index check`);
+    }
+  });
+
   it("includes Bun test types without changing production types or explicit overrides", () => {
     assert.deepEqual(tsconfigs.test.compilerOptions.types, ["node", "bun"]);
     assert.deepEqual(tsconfigs.customTest.compilerOptions.types, ["node"]);

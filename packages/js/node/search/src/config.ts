@@ -208,7 +208,7 @@ export const SEARCH_CONFIG_SCHEMA = z.toJSONSchema(SearchPluginOptionsSchema, {
 /** Derive the default alias for an index name (its last dotted segment). */
 export function defaultAlias(name: string): string {
   const segments = name.split(".").filter(Boolean);
-  return segments.length > 0 ? segments[segments.length - 1] : name;
+  return segments.at(-1) ?? name;
 }
 
 /** Normalize a config index entry (string or object) into a {@link ResolvedIndexConfig}. */

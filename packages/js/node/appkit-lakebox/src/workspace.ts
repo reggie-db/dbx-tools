@@ -55,24 +55,24 @@ export class LakeboxWorkspaceSandbox extends MastraSandbox {
   }
 
   /** Creates or starts the app Lakebox. */
-  async start(options?: SandboxStartOptions): Promise<SandboxStartResult> {
+  override async start(options?: SandboxStartOptions): Promise<SandboxStartResult> {
     await this.runtime.start(options?.abortSignal);
     this.status = "running";
     return { outcome: "connected" };
   }
 
   /** Leaves the shared Lakebox running; its platform idle timeout stops it. */
-  async stop(): Promise<void> {
+  override async stop(): Promise<void> {
     this.status = "stopped";
   }
 
   /** Releases this handle without changing the shared Lakebox. */
-  async destroy(): Promise<void> {
+  override async destroy(): Promise<void> {
     this.status = "destroyed";
   }
 
   /** Mastra snapshot hook. Lakeboxes do not expose snapshot operations. */
-  async snapshot(): Promise<void> {}
+  override async snapshot(): Promise<void> {}
 
   /** Runs a command as the current user's Lakebox account. */
   override async executeCommand(
@@ -118,7 +118,7 @@ export class LakeboxWorkspaceSandbox extends MastraSandbox {
   }
 
   /** Returns the current Lakebox status in Mastra's sandbox shape. */
-  async getInfo(): Promise<SandboxInfo> {
+  override async getInfo(): Promise<SandboxInfo> {
     const summary = await this.runtime.summary(this.identity);
     this.status =
       summary.status === "missing" || summary.status === "unknown" ? "pending" : summary.status;
@@ -133,7 +133,7 @@ export class LakeboxWorkspaceSandbox extends MastraSandbox {
   }
 
   /** Returns agent instructions for services, routes, and command execution. */
-  getInstructions(): string {
+  override getInstructions(): string {
     return INSTRUCTIONS;
   }
 }
