@@ -41,8 +41,8 @@ export type { ModelRegistryResolveOptions, ModelRegistry, ModelRegistryOptions }
 export { RouteRecordCache, AppKitRouteStore, RoutingSessionSchema, routingSession, sha256, principalIdentity } from "./src/route-affinity.ts";
 export type { RouteStore, RouteRecordCacheOptions, RouteLoadOptions, RoutingSession } from "./src/route-affinity.ts";
 export { UnsupportedGatewayFeatureError, resolveRoute, requestedFeatures, isCodexRequest } from "./src/router.ts";
-export { modelGatewayHttpRoutes, sendHealth, sendEvents, sendAiDecideDecision, sendAiDecideSession, sendAiDecideUpgrade, sendModels, sendInference } from "./src/routes.ts";
-export type { ModelGatewayHttpRoute } from "./src/routes.ts";
+export { modelGatewayHttpRoutes, sendHealth, sendEvents, sendInvalidCredentials, sendAiDecideDecision, sendAiDecideSession, sendAiDecideUpgrade, sendModels, sendInference } from "./src/routes.ts";
+export type { ModelGatewayCaller, ModelGatewayCallerResolver, ModelGatewayHttpRoute } from "./src/routes.ts";
 export { SYSTEM_SMART_ROUTER_RUNTIME, SmartRouterError, AppKitSmartRouterStore, SmartRouterService, smartRouterCandidates, SmartRouterContextBuilder, SmartModelRouter, smartRouterTurnKey, smartRouterPinKey, parseRoutingExplanation, formatRationale, clampReasoningEffort, capInstruction } from "./src/smart-router.ts";
 export type { SmartRouterSettings, SmartRouterRuntime, SmartRouterCandidate, SmartRouterSelection, SmartRouterStore, SmartRouterResult, SmartRouterContext, SmartRouterHttpResponse, SmartRouterInvoker, SmartRouterSelectOptions, SmartRouterResolveInput } from "./src/smart-router.ts";
 export { translateGatewayRequest } from "./src/translation.ts";

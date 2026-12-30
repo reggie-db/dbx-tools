@@ -3,5 +3,5 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export * as standaloneServer from "./src/standalone/standalone-server.ts";
-export { modelGatewayServerOptions, gatewayBearerMiddleware, registerModelGatewayRoutes, startModelGateway, selectSmartRouterModel } from "./src/standalone/standalone-server.ts";
+export { modelGatewayServerOptions, gatewayBearerMiddleware, gatewayCaller, registerModelGatewayRoutes, startModelGateway, selectSmartRouterModel } from "./src/standalone/standalone-server.ts";
 export type { GatewayAccessOptions } from "./src/standalone/standalone-server.ts";

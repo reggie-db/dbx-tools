@@ -6,6 +6,7 @@ import type { WorkspaceClient } from "@databricks/appkit";
 import type { AiDecideInvoker } from "@dbx-tools/model";
 import { ModelRequestTerminalSchema, type ModelRequestTerminal } from "@dbx-tools/shared-model";
 import {
+  aiDecidePublicDecision,
   AiDecideSessionResponseSchema,
   AiDecideUpgradeInputSchema,
   type ModelTarget,
@@ -23,7 +24,12 @@ import {
   sendHealth,
   sendInference,
   sendModels,
+  type ModelGatewayCallerResolver,
 } from "../src/routes.ts";
+
+const authenticatedCaller: ModelGatewayCallerResolver = () => "authenticated";
+const anonymousCaller: ModelGatewayCallerResolver = () => "anonymous";
+const rejectedCaller: ModelGatewayCallerResolver = () => "rejected";
 
 describe("model gateway Express lifecycle", () => {
   it("measures terminal latency at response finish rather than headers or the first chunk", async () => {
@@ -403,12 +409,14 @@ describe("model gateway Express lifecycle", () => {
       const foundBody = bodyOf(found);
       await sendAiDecideDecision(
         gateway,
+        authenticatedCaller,
         new MockRequest({}, { decisionId }) as unknown as express.Request,
         found as unknown as express.Response,
       );
       assert.equal(found.statusCode, 200);
       const decision = JSON.parse(await foundBody);
       assert.equal(decision.decisionId, decisionId);
+      assert.ok(decision.presented, "an authenticated caller gets the presented context");
       assert.equal(decision.decisionService, "ai-decide-v2");
       assert.equal(decision.decisionModel, "decision-backend");
       assert.deepEqual(decision.usage, { inputTokens: 0, outputTokens: 5, totalTokens: 5 });
@@ -418,13 +426,43 @@ describe("model gateway Express lifecycle", () => {
       assert.equal(found.headerValue("x-dbx-tools-ai-decide-output-tokens"), "5");
       assert.equal(found.headerValue("x-dbx-tools-ai-decide-total-tokens"), "5");
 
-      const missing = new MockResponse();
+      const anonymous = new MockResponse();
+      const anonymousBody = bodyOf(anonymous);
       await sendAiDecideDecision(
         gateway,
-        new MockRequest({}, { decisionId: crypto.randomUUID() }) as unknown as express.Request,
-        missing as unknown as express.Response,
+        anonymousCaller,
+        new MockRequest({}, { decisionId }) as unknown as express.Request,
+        anonymous as unknown as express.Response,
       );
-      assert.equal(missing.statusCode, 404);
+      assert.equal(anonymous.statusCode, 200);
+      const visible = JSON.parse(await anonymousBody);
+      assert.deepEqual(visible, aiDecidePublicDecision(decision));
+      for (const field of ["presented", "explanation", "alternatives"]) {
+        assert.equal(field in visible, false, `${field} is withheld from an anonymous caller`);
+      }
+      assert.equal(visible.selectedModel, decision.selectedModel);
+      assert.deepEqual(visible.usage, decision.usage);
+      assert.equal(anonymous.headerValue("x-dbx-tools-ai-decide-total-tokens"), "5");
+
+      const rejected = new MockResponse();
+      await sendAiDecideDecision(
+        gateway,
+        rejectedCaller,
+        new MockRequest({}, { decisionId }) as unknown as express.Request,
+        rejected as unknown as express.Response,
+      );
+      assert.equal(rejected.statusCode, 401);
+
+      for (const caller of [authenticatedCaller, anonymousCaller]) {
+        const missing = new MockResponse();
+        await sendAiDecideDecision(
+          gateway,
+          caller,
+          new MockRequest({}, { decisionId: crypto.randomUUID() }) as unknown as express.Request,
+          missing as unknown as express.Response,
+        );
+        assert.equal(missing.statusCode, 404);
+      }
     } finally {
       await gateway.close();
       service.dispose();
@@ -446,6 +484,7 @@ describe("model gateway Express lifecycle", () => {
       const foundBody = bodyOf(found);
       await sendAiDecideSession(
         gateway,
+        authenticatedCaller,
         new MockRequest({}, { sessionId: "route-session" }) as unknown as express.Request,
         found as unknown as express.Response,
       );
@@ -453,10 +492,44 @@ describe("model gateway Express lifecycle", () => {
       const session = AiDecideSessionResponseSchema.parse(JSON.parse(await foundBody));
       assert.equal(session.session, "route-session");
       assert.equal(session.decisions.length, 1);
+      assert.ok(session.decisions[0]!.presented);
+
+      const anonymous = new MockResponse();
+      const anonymousBody = bodyOf(anonymous);
+      await sendAiDecideSession(
+        gateway,
+        anonymousCaller,
+        new MockRequest({}, { sessionId: "route-session" }) as unknown as express.Request,
+        anonymous as unknown as express.Response,
+      );
+      const visible = AiDecideSessionResponseSchema.parse(JSON.parse(await anonymousBody));
+      assert.equal(visible.decisions.length, 1);
+      for (const observation of [
+        ...visible.decisions,
+        ...visible.affinities.map(({ observation }) => observation),
+      ]) {
+        for (const field of ["presented", "explanation", "alternatives"]) {
+          assert.equal(
+            field in observation,
+            false,
+            `${field} is withheld from an anonymous caller`,
+          );
+        }
+      }
+
+      const rejected = new MockResponse();
+      await sendAiDecideSession(
+        gateway,
+        rejectedCaller,
+        new MockRequest({}, { sessionId: "route-session" }) as unknown as express.Request,
+        rejected as unknown as express.Response,
+      );
+      assert.equal(rejected.statusCode, 401);
 
       const missing = new MockResponse();
       await sendAiDecideSession(
         gateway,
+        authenticatedCaller,
         new MockRequest({}, { sessionId: "unknown-session" }) as unknown as express.Request,
         missing as unknown as express.Response,
       );
@@ -506,6 +579,7 @@ describe("model gateway Express lifecycle", () => {
         const foundBody = bodyOf(found);
         await sendAiDecideDecision(
           gateway,
+          authenticatedCaller,
           new MockRequest({}, { decisionId }) as unknown as express.Request,
           found as unknown as express.Response,
         );

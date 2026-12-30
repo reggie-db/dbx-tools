@@ -18,7 +18,11 @@ import type express from "express";
 import { ModelGateway } from "../gateway.ts";
 import type { ModelGatewayProfile } from "../profile-fallback.ts";
 import { DatabricksModelRegistry } from "../registry.ts";
-import { modelGatewayHttpRoutes } from "../routes.ts";
+import {
+  modelGatewayHttpRoutes,
+  sendInvalidCredentials,
+  type ModelGatewayCallerResolver,
+} from "../routes.ts";
 import { smartRouterCandidates, SmartRouterService } from "../smart-router.ts";
 
 type AppKitServerOptions = NonNullable<Parameters<typeof server>[0]>;
@@ -57,32 +61,42 @@ export function gatewayBearerMiddleware(options: GatewayAccessOptions): express.
       next();
       return;
     }
-    response
-      .status(401)
-      .setHeader("www-authenticate", "Bearer")
-      .json({
-        error: {
-          message: "Invalid or missing model-gateway bearer token.",
-          type: "authentication_error",
-          code: "invalid_bearer_token",
-        },
-      });
+    sendInvalidCredentials(response);
   };
 }
 
-/** Guard `application` with the access policy, then serve every gateway route from its origin. */
+/**
+ * Classify AI Decide record callers by their bearer token alone: no
+ * `Authorization` header is anonymous, the configured token is authenticated, and
+ * any other credential is rejected. Loopback admission is not authentication.
+ */
+export function gatewayCaller(options: GatewayAccessOptions): ModelGatewayCallerResolver {
+  const verify = listenerAccess({ allowLoopback: false, bearerToken: options.bearerToken });
+  return (request) => {
+    const authorization = request.header("authorization");
+    if (!authorization) return "anonymous";
+    return verify({ authorization }) ? "authenticated" : "rejected";
+  };
+}
+
+/**
+ * Serve every gateway route from `application`'s origin. Routes that accept
+ * anonymous callers are mounted ahead of the access policy, which guards the rest.
+ */
 export function registerModelGatewayRoutes(
   application: Pick<express.Application, "use" | "get" | "post">,
   gateway: ModelGateway,
   access: GatewayAccessOptions,
 ): void {
-  application.use(gatewayBearerMiddleware(access));
-  for (const { name, method, path, handler } of modelGatewayHttpRoutes(gateway)) {
+  const routes = modelGatewayHttpRoutes(gateway, gatewayCaller(access));
+  const mount = ({ name, method, path, handler }: (typeof routes)[number]) =>
     application[method](
       name === "health" ? MODEL_GATEWAY_STANDALONE_HEALTH_PATH : path,
       (request, response) => void handler(request, response),
     );
-  }
+  routes.filter((route) => route.anonymous).forEach(mount);
+  application.use(gatewayBearerMiddleware(access));
+  routes.filter((route) => !route.anonymous).forEach(mount);
 }
 
 /** Start the foreground model gateway and keep its AppKit server active. */

@@ -58,6 +58,7 @@ import {
   type AiDecideUpgrade,
   type AiDecideUpgradeInput,
   type FallbackChain,
+  type AiDecidePublicDecision,
   type GatewayRoute,
   type ModelCapabilityOverride,
   type ModelGatewayOptions as GatewayServerOptions,
@@ -457,6 +458,11 @@ export class ModelGateway {
   /** One AI Decide decision record for the calling principal. */
   async aiDecideDecision(decisionId: string): Promise<AiDecideObservation | undefined> {
     return this.aiDecide.decision(await this.requestClients(), decisionId);
+  }
+
+  /** Prompt-free view of any retained AI Decide decision, found by its random id. */
+  aiDecidePublicDecision(decisionId: string): Promise<AiDecidePublicDecision | undefined> {
+    return this.aiDecide.publicDecision(decisionId);
   }
 
   /** AI Decide affinity, upgrade floor and recent decisions for one session. */

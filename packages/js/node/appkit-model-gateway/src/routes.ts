@@ -16,6 +16,7 @@ import {
 } from "@dbx-tools/shared-model";
 import {
   AiDecideUpgradeInputSchema,
+  aiDecidePublicSession,
   aiDecideReportedHeaders,
   MODEL_GATEWAY_ROUTES,
 } from "@dbx-tools/shared-model-gateway";
@@ -27,12 +28,24 @@ import { SmartRouterError } from "./smart-router.ts";
 
 const logger = log.logger("appkit/model-gateway/http");
 
+/**
+ * How the caller of an AI Decide record route authenticated. Anonymous callers
+ * receive records without prompt-derived fields; a credential that does not
+ * verify is rejected rather than downgraded.
+ */
+export type ModelGatewayCaller = "anonymous" | "authenticated" | "rejected";
+
+/** Classify a request's caller for the host that serves the routes. */
+export type ModelGatewayCallerResolver = (request: express.Request) => ModelGatewayCaller;
+
 /** One HTTP route served by both the AppKit plugin and the standalone gateway. */
 export interface ModelGatewayHttpRoute {
   readonly name: keyof typeof MODEL_GATEWAY_ROUTES;
   readonly method: "get" | "post";
   /** Mount-relative path. */
   readonly path: string;
+  /** Serve callers that present no credential; the handler applies its own access policy. */
+  readonly anonymous?: boolean;
   readonly handler: (request: express.Request, response: express.Response) => Promise<void>;
 }
 
@@ -43,13 +56,26 @@ const INFERENCE_PROTOCOLS = {
   embeddings: "openai-embeddings",
 } as const satisfies Partial<Record<keyof typeof MODEL_GATEWAY_ROUTES, ClientProtocol>>;
 
-/** Routes `gateway` serves. The event feed is absent unless the gateway enables it. */
-export function modelGatewayHttpRoutes(gateway: ModelGateway): readonly ModelGatewayHttpRoute[] {
+/**
+ * Routes `gateway` serves. The event feed is absent unless the gateway enables it.
+ * `caller` decides whether AI Decide record routes return prompt-derived fields.
+ */
+export function modelGatewayHttpRoutes(
+  gateway: ModelGateway,
+  caller: ModelGatewayCallerResolver,
+): readonly ModelGatewayHttpRoute[] {
   const route = (
     name: ModelGatewayHttpRoute["name"],
     method: ModelGatewayHttpRoute["method"],
     handler: ModelGatewayHttpRoute["handler"],
-  ): ModelGatewayHttpRoute => ({ name, method, path: MODEL_GATEWAY_ROUTES[name], handler });
+    anonymous = false,
+  ): ModelGatewayHttpRoute => ({
+    name,
+    method,
+    path: MODEL_GATEWAY_ROUTES[name],
+    ...(anonymous ? { anonymous } : {}),
+    handler,
+  });
   return [
     route("health", "get", async (_request, response) => sendHealth(response)),
     ...(gateway.eventsEnabled
@@ -61,11 +87,14 @@ export function modelGatewayHttpRoutes(gateway: ModelGateway): readonly ModelGat
         sendInference(gateway, INFERENCE_PROTOCOLS[name], request, response),
       ),
     ),
-    route("aiDecideDecision", "get", (request, response) =>
-      sendAiDecideDecision(gateway, request, response),
+    route(
+      "aiDecideDecision",
+      "get",
+      (request, response) => sendAiDecideDecision(gateway, caller, request, response),
+      true,
     ),
     route("aiDecideSession", "get", (request, response) =>
-      sendAiDecideSession(gateway, request, response),
+      sendAiDecideSession(gateway, caller, request, response),
     ),
     route("aiDecideUpgrade", "post", (request, response) =>
       sendAiDecideUpgrade(gateway, request, response),
@@ -113,14 +142,39 @@ export function sendEvents(gateway: ModelGateway, response: express.Response): v
   signal.addEventListener("abort", unsubscribe, { once: true });
 }
 
-/** Send one retained AI Decide decision record, or 404 when it is unknown or expired. */
+/** Reject a credential that does not verify. */
+export function sendInvalidCredentials(response: express.Response): void {
+  response
+    .status(401)
+    .setHeader("www-authenticate", "Bearer")
+    .json({
+      error: {
+        message: "Invalid or missing model-gateway bearer token.",
+        type: "authentication_error",
+        code: "invalid_bearer_token",
+      },
+    });
+}
+
+/**
+ * Send one retained AI Decide decision, or 404 when it is unknown or expired. An
+ * authenticated caller gets its own full record; an anonymous caller gets any
+ * principal's record by its random id, without prompt-derived fields.
+ */
 export async function sendAiDecideDecision(
   gateway: ModelGateway,
+  caller: ModelGatewayCallerResolver,
   request: express.Request,
   response: express.Response,
 ): Promise<void> {
   try {
-    const decision = await gateway.aiDecideDecision(String(request.params.decisionId));
+    const access = caller(request);
+    if (access === "rejected") return sendInvalidCredentials(response);
+    const decisionId = String(request.params.decisionId);
+    const decision =
+      access === "authenticated"
+        ? await gateway.aiDecideDecision(decisionId)
+        : await gateway.aiDecidePublicDecision(decisionId);
     if (!decision) return sendNotFound(response, "AI Decide decision was not found");
     for (const [name, value] of Object.entries(aiDecideReportedHeaders(decision))) {
       response.setHeader(name, value);
@@ -131,16 +185,23 @@ export async function sendAiDecideDecision(
   }
 }
 
-/** Send the AI Decide routing state of one session, or 404 when nothing is retained. */
+/**
+ * Send the AI Decide routing state of one session, or 404 when nothing is
+ * retained. The host's access policy still admits the caller; within it, only an
+ * authenticated caller receives prompt-derived decision fields.
+ */
 export async function sendAiDecideSession(
   gateway: ModelGateway,
+  caller: ModelGatewayCallerResolver,
   request: express.Request,
   response: express.Response,
 ): Promise<void> {
   try {
+    const access = caller(request);
+    if (access === "rejected") return sendInvalidCredentials(response);
     const session = await gateway.aiDecideSession(String(request.params.sessionId));
     if (!session) return sendNotFound(response, "AI Decide session was not found");
-    response.json(session);
+    response.json(access === "authenticated" ? session : aiDecidePublicSession(session));
   } catch (error) {
     sendError("openai-responses", response, error);
   }
