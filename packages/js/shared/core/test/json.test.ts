@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { json } from "../index.ts";
 
-const { parseNestedJson, parseNestedJsonText } = json;
+const { parseNestedJsonText, toSerializable } = json;
 
 describe("json.parse", () => {
   it("parses a well-formed document", () => {
@@ -94,29 +94,57 @@ describe("parseNestedJsonText", () => {
   });
 });
 
-describe("parseNestedJson", () => {
-  it("expands JSON objects and arrays held in strings at any depth", () => {
+describe("toSerializable", () => {
+  it("returns JSON values as is and undefined for anything JSON cannot carry", () => {
+    const value = { a: [1, "x", null, true], b: { c: "42" } };
+    assert.deepEqual(toSerializable(value), value);
+    assert.deepEqual(toSerializable({ kept: 1, dropped: undefined }), { kept: 1 });
+    assert.equal(toSerializable([1, undefined]), undefined);
+    assert.equal(toSerializable("text"), "text");
+    assert.equal(toSerializable(null), null);
+    for (const rejected of [undefined, new Date(), Number.NaN, { at: new Date() }, () => 1]) {
+      assert.equal(toSerializable(rejected), undefined);
+    }
+  });
+
+  it("expands objects and arrays held in strings at any depth", () => {
     const inner = JSON.stringify({ list: JSON.stringify([1, { deep: JSON.stringify({ x: 1 }) }]) });
-    assert.deepEqual(parseNestedJson({ a: inner, b: [JSON.stringify({ c: true })] }), {
+    const options = { parseNested: ["object", "array"] } as const;
+    assert.deepEqual(toSerializable({ a: inner, b: [JSON.stringify({ c: true })] }, options), {
       a: { list: [1, { deep: { x: 1 } }] },
       b: [{ c: true }],
     });
-    assert.deepEqual(parseNestedJson(JSON.stringify(JSON.stringify({ twice: 1 }))), { twice: 1 });
+    assert.deepEqual(toSerializable(JSON.stringify(JSON.stringify({ twice: 1 })), options), {
+      twice: 1,
+    });
+    const scalars = { n: "42", t: "true", nil: "null", text: "plain", broken: '{"a":' };
+    assert.deepEqual(toSerializable(scalars, options), scalars);
   });
 
-  it("leaves scalars, plain text and malformed JSON as authored", () => {
-    const value = { n: "42", t: "true", text: "plain", broken: '{"a":', num: 3, nil: null };
-    assert.deepEqual(parseNestedJson(value), value);
+  it("parses only the listed scalar types", () => {
+    const value = { n: "1.10", t: "true", nil: "null", quoted: '"hi"', obj: '{"a":1}' };
+    assert.deepEqual(toSerializable(value, { parseNested: ["number", "boolean"] }), {
+      ...value,
+      n: 1.1,
+      t: true,
+    });
+    assert.deepEqual(toSerializable(value, { parseNested: ["null", "string"] }), {
+      ...value,
+      nil: null,
+      quoted: "hi",
+    });
   });
 
-  it("does not mutate the input, expands shared references and stops at cycles", () => {
+  it("does not mutate the input and rejects cycles", () => {
     const shared = { s: '{"k":1}' };
-    const input: Record<string, unknown> = { one: shared, two: shared };
-    input.self = input;
-    const output = parseNestedJson(input) as Record<string, unknown>;
-    assert.deepEqual(output.one, { s: { k: 1 } });
-    assert.deepEqual(output.two, { s: { k: 1 } });
-    assert.equal(output.self, input);
+    const options = { parseNested: ["object"] } as const;
+    assert.deepEqual(toSerializable({ one: shared, two: shared }, options), {
+      one: { s: { k: 1 } },
+      two: { s: { k: 1 } },
+    });
     assert.equal(shared.s, '{"k":1}');
+    const cyclic: Record<string, unknown> = { a: '{"b":1}' };
+    cyclic.self = cyclic;
+    assert.equal(toSerializable(cyclic, options), undefined);
   });
 });

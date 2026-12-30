@@ -8,7 +8,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { openEventStream, requestHeaders, writeEvent } from "@dbx-tools/appkit";
 import { AiDecideError, classifyModelFailure } from "@dbx-tools/model";
-import { isRecord, log, parseNestedJson, toError } from "@dbx-tools/shared-core";
+import { isRecord, log, toError, toSerializable } from "@dbx-tools/shared-core";
 import {
   MODEL_EVENT_VERSION,
   type ClientProtocol,
@@ -131,6 +131,11 @@ function recordView(request: express.Request): AiDecideRecordView {
   return parsed.data;
 }
 
+/** Expand JSON objects and arrays held in record strings, such as router criteria. */
+function expandJsonText<T>(record: T): unknown {
+  return toSerializable(record, { parseNested: ["object", "array"] }) ?? record;
+}
+
 /** Read `?messages=`; chat content is omitted unless the caller asks for it. */
 function includeMessages(request: express.Request): boolean {
   const parsed = AiDecideMessagesQuerySchema.safeParse(request.query[AI_DECIDE_MESSAGES_QUERY]);
@@ -159,7 +164,7 @@ export async function sendAiDecideDecision(
       response.setHeader(name, value);
     }
     response.json(
-      parseNestedJson(
+      expandJsonText(
         view === "summary"
           ? aiDecideDecisionSummary(decision)
           : messages
@@ -188,7 +193,7 @@ export async function sendAiDecideSession(
     const session = await gateway.aiDecideSession(String(request.params.sessionId));
     if (!session) return sendNotFound(response, "AI Decide session was not found");
     response.json(
-      parseNestedJson(
+      expandJsonText(
         view === "summary"
           ? aiDecideSessionSummary(session)
           : messages

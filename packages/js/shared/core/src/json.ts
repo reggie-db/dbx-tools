@@ -22,7 +22,7 @@
  * @module
  */
 
-import { isRecord } from "./object.ts";
+import { isRecord, isSerializableValue, type SerializableValue } from "./object.ts";
 
 /**
  * Parse JSON text, returning `fallback` (default `undefined`) instead of
@@ -87,37 +87,112 @@ export function parseNestedJsonText(
   return undefined;
 }
 
+/** The JSON type of a {@link SerializableValue}. */
+export type SerializableValueType = "object" | "array" | "string" | "number" | "boolean" | "null";
+
+/** Options for {@link toSerializable}. */
+export interface ToSerializableOptions {
+  /**
+   * JSON types to parse out of strings. A string at any depth whose JSON text
+   * decodes to one of these types is replaced by the decoded value, and a decoded
+   * object or array is walked again. Repeated string encoding is unwrapped.
+   * Omitted or empty: strings stay as authored.
+   *
+   * Scalar types change meaning: `"1.10"` becomes `1.1`, a large integer loses
+   * precision, and text such as `"true"` or `"null"` changes type. Prefer
+   * `["object", "array"]` unless the caller wants that.
+   */
+  readonly parseNested?: readonly SerializableValueType[];
+}
+
 /**
- * Best effort: replace every string that holds a complete JSON object or array,
- * at any depth, with its parsed value, and walk the parsed value again so JSON
- * encoded inside JSON is expanded too. Other strings, including scalar JSON,
- * stay as authored. Returns new arrays and objects; the input is not changed.
- * A cyclic reference is returned as is rather than followed.
+ * Return `value` as a {@link SerializableValue}, or `undefined` when it cannot
+ * survive a JSON round trip (see {@link isSerializableValue}).
  *
- * Use it to display payloads that carry JSON as text. The result no longer
- * matches a schema that expects those values as strings.
+ * Object properties whose value is `undefined` are omitted, as
+ * `JSON.stringify` does; an `undefined` array element still makes the value
+ * unserializable. With `parseNested`, strings that hold JSON of the listed types
+ * are first replaced by their decoded values, at any depth. The result is a new
+ * structure; the input is never changed.
  *
  * @example
- * parseNestedJson({ a: '{"b":"[1,2]"}', c: "42" }); // { a: { b: [1, 2] }, c: "42" }
+ * toSerializable({ a: 1 });                                    // { a: 1 }
+ * toSerializable(new Date());                                  // undefined
+ * toSerializable({ a: '{"b":"[1]"}' }, { parseNested: ["object", "array"] });
+ * // { a: { b: [1] } }
+ * toSerializable({ n: "42" }, { parseNested: ["object"] });    // { n: "42" }
+ * toSerializable({ n: "42" }, { parseNested: ["number"] });    // { n: 42 }
  */
-export function parseNestedJson(value: unknown): unknown {
-  const active = new Set<object>();
-  const walk = (current: unknown): unknown => {
-    if (typeof current === "string") {
-      const parsed = parseNestedJsonText(current);
-      return parsed === undefined ? current : walk(parsed);
-    }
-    if (typeof current !== "object" || current === null || active.has(current)) return current;
-    active.add(current);
-    try {
-      return Array.isArray(current)
-        ? current.map(walk)
-        : Object.fromEntries(Object.entries(current).map(([key, nested]) => [key, walk(nested)]));
-    } finally {
-      active.delete(current);
-    }
-  };
-  return walk(value);
+export function toSerializable(
+  value: unknown,
+  options: ToSerializableOptions = {},
+): SerializableValue | undefined {
+  const parsed = parseNestedValues(value, new Set(options.parseNested ?? []), new Set());
+  return isSerializableValue(parsed) ? parsed : undefined;
+}
+
+function serializableType(value: unknown): SerializableValueType | undefined {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  switch (typeof value) {
+    case "object":
+      return "object";
+    case "string":
+      return "string";
+    case "number":
+      return "number";
+    case "boolean":
+      return "boolean";
+    default:
+      return undefined;
+  }
+}
+
+const UNPARSED = Symbol("unparsed");
+
+/** Decode JSON text to a value of an accepted type, unwrapping string encoding. */
+function decodeJsonText(text: string, types: ReadonlySet<SerializableValueType>): unknown {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return UNPARSED;
+  }
+  if (typeof parsed === "string") {
+    const inner = decodeJsonText(parsed, types);
+    if (inner !== UNPARSED) return inner;
+    return types.has("string") ? parsed : UNPARSED;
+  }
+  const type = serializableType(parsed);
+  return type && types.has(type) ? parsed : UNPARSED;
+}
+
+function parseNestedValues(
+  value: unknown,
+  types: ReadonlySet<SerializableValueType>,
+  active: Set<object>,
+): unknown {
+  if (typeof value === "string") {
+    if (types.size === 0) return value;
+    const decoded = value.trim() ? decodeJsonText(value.trim(), types) : UNPARSED;
+    return decoded === UNPARSED ? value : parseNestedValues(decoded, types, active);
+  }
+  if (typeof value !== "object" || value === null || active.has(value)) return value;
+  // A class instance (Date, Map, ...) stays as is, so the serializable check rejects it.
+  const prototype = Object.getPrototypeOf(value);
+  if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) return value;
+  active.add(value);
+  try {
+    return Array.isArray(value)
+      ? value.map((entry) => parseNestedValues(entry, types, active))
+      : Object.fromEntries(
+          Object.entries(value)
+            .filter(([, entry]) => entry !== undefined)
+            .map(([key, entry]) => [key, parseNestedValues(entry, types, active)]),
+        );
+  } finally {
+    active.delete(value);
+  }
 }
 
 /** Limits for {@link boundedPayload}. */
