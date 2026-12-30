@@ -1310,6 +1310,7 @@ describe("ModelGateway prompt caching and output limits", () => {
     const claude = gatewayOnlyTarget("databricks-claude-opus-5-6", "system.ai.claude-opus-5-6");
     return {
       ...claude,
+      capabilities: { ...claude.capabilities, forcedToolChoice: false },
       endpoint: {
         ...claude.endpoint!,
         family: "claude",
@@ -1340,6 +1341,48 @@ describe("ModelGateway prompt caching and output limits", () => {
     assert.equal(sent[0]!.path, "/ai-gateway/anthropic/v1/messages");
     assert.deepEqual(sent[0]!.body.thinking, { type: "adaptive" });
     assert.deepEqual(sent[0]!.body.output_config, { effort: "high" });
+  });
+
+  it("emulates a Codex forced tool call for a Claude that rejects forced tool_choice", async () => {
+    const sent = await upstreamBodies(
+      "openai-responses",
+      {
+        model: "databricks-claude-opus-5-6",
+        input: "hi",
+        tools: [
+          { type: "function", name: "lookup", parameters: { type: "object", properties: {} } },
+        ],
+        tool_choice: { type: "function", name: "lookup" },
+      },
+      new Headers({ session_id: "codex-session" }),
+      adaptiveClaude(),
+    );
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.path, "/ai-gateway/anthropic/v1/messages");
+    assert.deepEqual(sent[0]!.body.tool_choice, { type: "auto" });
+    assert.match(JSON.stringify(sent[0]!.body.messages), /calling the lookup tool/);
+  });
+
+  it("emulates an Anthropic forced tool call for a Claude that rejects forced tool_choice", async () => {
+    const sent = await upstreamBodies(
+      "anthropic-messages",
+      {
+        model: "databricks-claude-opus-5-6",
+        max_tokens: 1024,
+        tools: [{ name: "lookup", input_schema: { type: "object", properties: {} } }],
+        tool_choice: { type: "any" },
+        messages: [{ role: "user", content: "hi" }],
+      },
+      new Headers({ "x-claude-code-session-id": "claude-session" }),
+      adaptiveClaude(),
+    );
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.path, "/ai-gateway/anthropic/v1/messages");
+    assert.deepEqual(sent[0]!.body.tool_choice, { type: "auto" });
+    assert.match(
+      JSON.stringify(sent[0]!.body.messages),
+      /calling one or more of the provided tools/,
+    );
   });
 
   it("rewrites budgeted thinking to adaptive on a direct gateway Claude and keeps caching", async () => {

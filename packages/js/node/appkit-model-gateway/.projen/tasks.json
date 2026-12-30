@@ -160,6 +160,7 @@
             "--timeout=0",
             "./test/ai-decide.test.ts",
             "./test/failover.test.ts",
+            "./test/forced-tool-choice.test.ts",
             "./test/gateway-events.test.ts",
             "./test/gateway.test.ts",
             "./test/models.test.ts",

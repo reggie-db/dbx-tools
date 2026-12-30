@@ -167,3 +167,54 @@ describe("restoreFunctionCallNamespaces", () => {
     assert.equal(restoreFunctionCallNamespaces("openai-chat", body).body, body);
   });
 });
+
+describe("gateway tool_choice decoding", () => {
+  const fn = (name: string) => ({ type: "function", name, parameters: { type: "object" } });
+  const decode = (protocol: Parameters<typeof decodeGatewayRequest>[0], tool_choice: unknown) => {
+    const { toolChoice, activeTools } = decodeGatewayRequest(protocol, {
+      input: "hi",
+      messages: [{ role: "user", content: "hi" }],
+      tools: [fn("a"), fn("b")],
+      tool_choice,
+    });
+    return { toolChoice, activeTools };
+  };
+
+  it("maps every protocol's choice onto the AI SDK form", () => {
+    assert.deepEqual(decode("openai-responses", "required"), {
+      toolChoice: "required",
+      activeTools: undefined,
+    });
+    assert.deepEqual(decode("openai-chat", "none").toolChoice, "none");
+    assert.deepEqual(decode("anthropic-messages", { type: "any" }).toolChoice, "required");
+    assert.deepEqual(decode("anthropic-messages", { type: "tool", name: "b" }).toolChoice, {
+      type: "tool",
+      toolName: "b",
+    });
+    assert.deepEqual(
+      decode("openai-chat", { type: "function", function: { name: "a" } }).toolChoice,
+      {
+        type: "tool",
+        toolName: "a",
+      },
+    );
+    assert.deepEqual(decode("openai-responses", { type: "function", name: "missing" }), {
+      toolChoice: undefined,
+      activeTools: undefined,
+    });
+  });
+
+  it("restricts the turn to allowed_tools in Responses and Chat shapes", () => {
+    assert.deepEqual(
+      decode("openai-responses", { type: "allowed_tools", mode: "required", tools: [fn("b")] }),
+      { toolChoice: "required", activeTools: ["b"] },
+    );
+    assert.deepEqual(
+      decode("openai-chat", {
+        type: "allowed_tools",
+        allowed_tools: { mode: "auto", tools: [{ type: "function", function: { name: "a" } }] },
+      }),
+      { toolChoice: "auto", activeTools: ["a"] },
+    );
+  });
+});

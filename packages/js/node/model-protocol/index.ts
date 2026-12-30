@@ -10,7 +10,7 @@ export * as promptCache from "./src/prompt-cache.ts";
 export * as provider from "./src/provider.ts";
 export * as servingWire from "./src/serving-wire.ts";
 export { deduplicateGatewayRequest, restoreFunctionCallNamespaces, decodeGatewayRequest } from "./src/gateway-decode.ts";
-export type { DecodedGatewayRequest, DeduplicatedGatewayRequest, RestoredFunctionCallNamespaces } from "./src/gateway-decode.ts";
+export type { DecodedGatewayRequest, GatewayToolChoice, DeduplicatedGatewayRequest, RestoredFunctionCallNamespaces } from "./src/gateway-decode.ts";
 export { encodeGatewayStream, encodeGatewayResponse } from "./src/gateway-encode.ts";
 export type { CompletedGeneration } from "./src/gateway-encode.ts";
 export { promptCacheEndpoint, withPromptCache, promptCacheFetch } from "./src/prompt-cache.ts";

@@ -20,7 +20,14 @@ export interface DecodedGatewayRequest {
   readonly temperature?: number;
   readonly topP?: number;
   readonly reasoningEffort?: ReasoningEffort;
+  /** Client `tool_choice` in AI SDK form; absent when the client left it to the model. */
+  readonly toolChoice?: GatewayToolChoice;
+  /** Tools the model may call this turn, from an `allowed_tools` choice. */
+  readonly activeTools?: readonly string[];
 }
+
+/** AI SDK `toolChoice` values a gateway request can carry. */
+export type GatewayToolChoice = "auto" | "none" | "required" | { type: "tool"; toolName: string };
 
 /** Lossless request normalization performed before routing or translation. */
 export interface DeduplicatedGatewayRequest {
@@ -139,9 +146,11 @@ export function decodeGatewayRequest(
       : protocol === "anthropic-messages"
         ? decodeAnthropicMessages(body)
         : decodeChatMessages(body);
+  const tools = decodeTools(body.tools);
   return {
     messages: modelMessageSchema.array().parse(consolidateSystemMessages(messages)),
-    tools: decodeTools(body.tools),
+    tools,
+    ...toolChoiceSetting(body.tool_choice, tools),
     ...numberSetting(body, "max_output_tokens", "max_tokens", "max_tokens_to_sample"),
     ...(finiteNumber(body.temperature) !== undefined
       ? { temperature: finiteNumber(body.temperature) }
@@ -310,6 +319,38 @@ function decodeTools(value: unknown): ToolSet {
     });
   }
   return tools;
+}
+
+/**
+ * Decode `tool_choice` from any client protocol: Chat and Responses strings, a
+ * named function or custom tool, `allowed_tools`, and Anthropic `auto`, `any`,
+ * `tool` and `none`. A named tool the request does not declare is ignored.
+ */
+function toolChoiceSetting(
+  value: unknown,
+  tools: ToolSet,
+): Pick<DecodedGatewayRequest, "toolChoice" | "activeTools"> {
+  if (value === "auto" || value === "none" || value === "required") return { toolChoice: value };
+  if (!isRecord(value)) return {};
+  if (value.type === "auto" || value.type === "none") return { toolChoice: value.type };
+  if (value.type === "any") return { toolChoice: "required" };
+  if (value.type === "allowed_tools") {
+    const allowed = isRecord(value.allowed_tools) ? value.allowed_tools : value;
+    const activeTools = arrayRecords(allowed.tools)
+      .map((tool) => stringValue(record(tool.function).name) ?? stringValue(tool.name))
+      .filter((name): name is string => name !== undefined && Object.hasOwn(tools, name));
+    return {
+      toolChoice: allowed.mode === "required" ? "required" : "auto",
+      ...(activeTools.length > 0 ? { activeTools } : {}),
+    };
+  }
+  if (["tool", "function", "custom"].includes(String(value.type))) {
+    const toolName = stringValue(record(value.function).name) ?? stringValue(value.name);
+    if (toolName && Object.hasOwn(tools, toolName)) {
+      return { toolChoice: { type: "tool", toolName } };
+    }
+  }
+  return {};
 }
 
 function toolResultMessage(callId: string, toolName: string, output: unknown): ModelMessage {

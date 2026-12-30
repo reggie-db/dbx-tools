@@ -56,7 +56,13 @@ export async function translateGatewayRequest(
     model,
     messages: [...messages],
     allowSystemInMessages: true,
-    ...(Object.keys(decoded.tools).length > 0 ? { tools: decoded.tools } : {}),
+    ...(Object.keys(decoded.tools).length > 0
+      ? {
+          tools: decoded.tools,
+          ...(decoded.toolChoice ? { toolChoice: decoded.toolChoice } : {}),
+          ...(decoded.activeTools ? { activeTools: [...decoded.activeTools] } : {}),
+        }
+      : {}),
     ...(decoded.maxOutputTokens !== undefined ? { maxOutputTokens: decoded.maxOutputTokens } : {}),
     ...(decoded.temperature !== undefined ? { temperature: decoded.temperature } : {}),
     ...(decoded.topP !== undefined ? { topP: decoded.topP } : {}),

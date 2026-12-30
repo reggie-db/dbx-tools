@@ -47,6 +47,7 @@ import { adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "./reasonin
 import { resolveRoute, UnsupportedGatewayFeatureError } from "./router.ts";
 import { translateGatewayRequest } from "./translation.ts";
 import { fetchDatabricks, gatewayResponseHeaders, repairDatabricksResponse } from "./transport.ts";
+import { emulateForcedToolChoice } from "./forced-tool-choice.ts";
 
 const logger = log.logger("appkit/model-gateway/failover");
 const DATABRICKS_TEMPERATURE_MIN = 0;
@@ -433,11 +434,19 @@ export class FailoverExecutor {
       candidate.reasoningEffort,
       request.protocol,
     );
+    // A model that rejects a forced tool choice gets it as `auto` plus a note.
+    const toolChoiceBody =
+      request.features.forcedToolChoice && target.capabilities.forcedToolChoice === false
+        ? emulateForcedToolChoice(base, request.protocol)
+        : base;
+    if (toolChoiceBody !== base) {
+      logger.debug("emulating forced tool_choice", { model: target.id });
+    }
     const temperatureBody = adaptInferenceTemperature(
       target.endpoint ?? target.id,
       request.protocol === "anthropic-messages"
-        ? policy.adaptAnthropicThinking(target.endpoint, base)
-        : base,
+        ? policy.adaptAnthropicThinking(target.endpoint, toolChoiceBody)
+        : toolChoiceBody,
     );
     const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
     const profiles = this.settings.failoverProfiles

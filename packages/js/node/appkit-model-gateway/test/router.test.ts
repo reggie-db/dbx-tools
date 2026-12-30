@@ -324,29 +324,15 @@ describe("model gateway routing", () => {
     );
   });
 
-  it("rejects a forced tool choice on a model that documents it cannot honor one", () => {
+  it("keeps a forced tool choice routable on a model that rejects it natively", () => {
     const target = fixtureTarget({ anthropic: true, forcedToolChoice: false });
-    const forced = { ...NO_FEATURES, tools: true, forcedToolChoice: true };
-    assert.throws(
-      () => resolveRoute({ clientProtocol: "anthropic-messages", features: forced, target }),
-      (error: unknown) =>
-        error instanceof UnsupportedGatewayFeatureError &&
-        error.features.includes("forced tool_choice"),
-    );
     assert.equal(
       resolveRoute({
         clientProtocol: "anthropic-messages",
-        features: { ...NO_FEATURES, tools: true },
+        features: { ...NO_FEATURES, tools: true, forcedToolChoice: true },
         target,
       }).upstreamProtocol,
       "databricks-anthropic",
-    );
-    assert.doesNotThrow(() =>
-      resolveRoute({
-        clientProtocol: "anthropic-messages",
-        features: forced,
-        target: fixtureTarget({ anthropic: true }),
-      }),
     );
   });
 

@@ -14,6 +14,7 @@ import type {
   UpstreamProtocol,
 } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
+import { forcedToolChoice } from "./forced-tool-choice.ts";
 
 /** Error returned when preserving a requested protocol feature is impossible. */
 export class UnsupportedGatewayFeatureError extends Error {
@@ -28,11 +29,6 @@ export class UnsupportedGatewayFeatureError extends Error {
 /** Select the lowest-overhead upstream that preserves the client contract. */
 export function resolveRoute(input: ResolveRouteInput): GatewayRoute {
   const { clientProtocol, features, target } = input;
-  // Documented model limits fail before any upstream call, so a routed request
-  // moves to a model that can honor them.
-  if (features.forcedToolChoice && target.capabilities.forcedToolChoice === false) {
-    throw new UnsupportedGatewayFeatureError(["forced tool_choice"]);
-  }
   if (target.endpoint?.unityGatewayOnly) return resolveGatewayOnlyRoute(input);
   if (clientProtocol === "openai-embeddings") {
     if (!target.capabilities.embeddings) {
@@ -146,7 +142,7 @@ export function requestedFeatures(body: Readonly<Record<string, unknown>>): Requ
     webSearch: toolTypes.some((type) => type === "web_search" || type === "web_search_preview"),
     imageInput: containsImageInput(body.input) || containsImageInput(body.messages),
     applyPatch: toolNames.some((name) => /^apply[_-]?patch$/i.test(name)),
-    ...(tools.length > 0 && forcesToolChoice(body.tool_choice) ? { forcedToolChoice: true } : {}),
+    ...(tools.length > 0 && forcedToolChoice(body.tool_choice) ? { forcedToolChoice: true } : {}),
   };
 }
 
@@ -155,17 +151,6 @@ export function isCodexRequest(request: express.Request): boolean {
   if (request.header("originator")?.toLowerCase().includes("codex") === true) return true;
   const clientVersion = request.query.client_version;
   return typeof clientVersion === "string" && clientVersion.trim().length > 0;
-}
-
-/**
- * True when `tool_choice` requires a tool call: Chat and Responses `required` or
- * a named function, and Anthropic `any` or a named `tool`.
- */
-function forcesToolChoice(choice: unknown): boolean {
-  if (choice === "required") return true;
-  if (!isRecord(choice)) return false;
-  if (choice.type === "allowed_tools") return choice.mode === "required";
-  return ["any", "tool", "function", "custom"].includes(String(choice.type));
 }
 
 function directRoute(

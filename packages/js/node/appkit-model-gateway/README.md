@@ -89,10 +89,16 @@ rejects forced tool choice, structured output and web search, and drops custom
 tools and reasoning items. The upstream request uses the canonical
 `system.ai.*` name.
 
-Documented model limits from the catalog apply on every route. A request that
-forces a tool call (`tool_choice` `required`, `any`, or a named tool) fails
-with a 400 on a model whose record sets `forced_tool_choice: false`, such as
-Claude Opus 5.6; Smart Router and chains skip that model instead. On a model
+Documented model limits from the catalog apply on every route. A model whose
+record sets `forced_tool_choice: false`, such as Claude Opus 5.6, rejects a
+request that forces a tool call (`tool_choice` `required`, `any`, a named tool,
+or `allowed_tools` with mode `required`). The gateway sends it `tool_choice:
+"auto"` and appends a short note to the last user turn asking for that call, so
+the cached prompt prefix is unchanged. Smart Router, AI Decide and chains keep
+that model as a candidate. Translated requests forward `tool_choice` and
+`allowed_tools` to every other model.
+
+On a model
 documented as adaptive-thinking only, Anthropic `thinking.type: "enabled"`
 becomes `adaptive` (the effort stays in `output_config.effort`), and a
 translated request's reasoning effort reaches Claude as adaptive thinking with
