@@ -39,6 +39,11 @@ describe("model gateway upstream URLs", () => {
         "https://workspace.example.com/serving-endpoints/anthropic/v1/messages",
       ],
       [
+        "databricks-unity-gateway-anthropic",
+        "anthropic-messages",
+        "https://workspace.example.com/ai-gateway/anthropic/v1/messages",
+      ],
+      [
         "databricks-embeddings",
         "openai-embeddings",
         "https://workspace.example.com/serving-endpoints/databricks-gpt-test/invocations",

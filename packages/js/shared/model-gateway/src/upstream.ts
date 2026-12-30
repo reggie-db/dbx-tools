@@ -25,6 +25,8 @@ export function upstreamUrl(host: string, route: GatewayRoute): string {
       return url(host, "/serving-endpoints/chat/completions");
     case "databricks-anthropic":
       return url(host, "/serving-endpoints/anthropic/v1/messages");
+    case "databricks-unity-gateway-anthropic":
+      return url(host, "/ai-gateway/anthropic/v1/messages");
     case "databricks-embeddings":
       return url(host, `/serving-endpoints/${encodeURIComponent(route.upstreamModel)}/invocations`);
     case "ai-sdk":

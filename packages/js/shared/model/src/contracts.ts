@@ -99,11 +99,11 @@ export const ServingEndpointSummarySchema = z
       .describe(
         "True when the model is callable only as a Unity Gateway model service and has no Model Serving endpoint.",
       ),
-    unityGatewayApi: z
-      .string()
+    unityGatewayApis: z
+      .array(z.string())
       .optional()
       .describe(
-        "Unity Gateway API type a gateway-only model is invoked with, such as mlflow/v1/responses or mlflow/v1/chat/completions, from the catalog invocation route.",
+        "Unity Gateway API types a gateway-only model's service supports, such as anthropic/v1/messages, as the workspace lists them. Absent when the model is gateway-only by published availability and no service listing applies.",
       ),
     reasoningEfforts: z
       .array(ReasoningEffortSchema)

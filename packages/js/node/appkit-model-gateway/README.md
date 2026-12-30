@@ -77,9 +77,15 @@ Model naming follows these rules. `system.ai.*` services are preferred for
 Responses requests, including Codex traffic, when the request does not name an
 exact model and `preferSystemModels` is enabled. An exact endpoint id or
 `system.ai.*` name always wins. Models available only through Unity Gateway use
-`/ai-gateway/mlflow/v1/responses`, with protocol translation for Chat
-Completions and Anthropic clients. Their discovery names keep the `databricks-`
-prefix; the upstream request uses the canonical `system.ai.*` name.
+the model's native API on `/ai-gateway`, among the API types its service lists:
+Anthropic Messages (`/ai-gateway/anthropic/v1/messages`) for Claude, Unified
+Responses (`/ai-gateway/mlflow/v1/responses`) for other chat models, else Chat
+Completions (`/ai-gateway/mlflow/v1/chat/completions`). A client that speaks that
+API passes through; other clients are translated onto it, so Codex reaches a
+gateway-only Claude through Anthropic Messages. Claude on Unified Responses
+rejects forced tool choice, structured output and web search, and drops custom
+tools and reasoning items. The upstream request uses the canonical
+`system.ai.*` name.
 
 Configure the client with
 [http://127.0.0.1:4000/v1](http://127.0.0.1:4000/v1). For an embedded AppKit
@@ -517,7 +523,7 @@ the matching signal to the final upstream body, after any translation:
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | Responses (serving, Codex AI Gateway, Unity Gateway Unified Responses) | `prompt_cache_key`                                               |
 | Chat Completions, GPT models                                           | `prompt_cache_key`                                               |
-| Anthropic Messages                                                     | request-level `cache_control`, unless the client set breakpoints |
+| Anthropic Messages (serving or Unity Gateway)                          | request-level `cache_control`, unless the client set breakpoints |
 
 GPT caches without a key; Claude on Unified Responses caches only with one, and
 Anthropic Messages only with `cache_control`. Claude's Chat Completions and

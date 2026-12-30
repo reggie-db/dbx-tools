@@ -88,7 +88,7 @@ describe("model gateway routing", () => {
         name: "system.ai.meta-llama-3-3-70b-instruct",
         modelServiceName: "system.ai.meta-llama-3-3-70b-instruct",
         unityGatewayOnly: true,
-        unityGatewayApi: "mlflow/v1/chat/completions",
+        unityGatewayApis: ["mlflow/v1/chat/completions"],
       },
     };
     const route = resolveRoute({
@@ -98,6 +98,34 @@ describe("model gateway routing", () => {
       target,
     });
     assert.equal(route.upstreamProtocol, "ai-sdk");
+  });
+
+  it("keeps gateway-only Claude on Anthropic Messages", () => {
+    const target = {
+      ...fixtureTarget({ anthropic: true, tools: true }, "claude"),
+      endpoint: {
+        name: "system.ai.claude-opus-5-6",
+        modelServiceName: "system.ai.claude-opus-5-6",
+        unityGatewayOnly: true,
+        unityGatewayApis: ["anthropic/v1/messages", "mlflow/v1/responses"],
+      },
+    };
+    const anthropic = resolveRoute({
+      clientProtocol: "anthropic-messages",
+      requestedModel: target.id,
+      features: NO_FEATURES,
+      target,
+    });
+    assert.equal(anthropic.upstreamProtocol, "databricks-unity-gateway-anthropic");
+    assert.equal(anthropic.upstreamModel, "system.ai.claude-opus-5-6");
+    // Codex and other Responses clients are translated onto Anthropic Messages.
+    const responses = resolveRoute({
+      clientProtocol: "openai-responses",
+      requestedModel: target.id,
+      features: NO_FEATURES,
+      target,
+    });
+    assert.equal(responses.upstreamProtocol, "ai-sdk");
   });
 
   it("detects Codex requests from Originator before client_version", () => {

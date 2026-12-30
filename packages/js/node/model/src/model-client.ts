@@ -243,7 +243,16 @@ class DefaultModelClient implements ModelClient {
         service,
         this.preferSystemModels,
       );
-    const gateway = unityGatewayRoute(endpoint);
+    // Keep the caller's protocol when the service supports it; Anthropic Messages
+    // is not a route protocol, so Claude falls back to Unified Responses here.
+    const preferred = unityGatewayRoute(
+      endpoint,
+      protocol === "embeddings" ? ["embeddings"] : [protocol, "responses", "chat"],
+    );
+    const gateway =
+      preferred && preferred.protocol !== "anthropic"
+        ? { service: preferred.service, protocol: preferred.protocol }
+        : undefined;
     const url = gateway
       ? gatewayUrl(host, gateway)
       : system
@@ -351,7 +360,10 @@ function inferProtocol(
 }
 
 /** Unity Gateway request URL for a gateway-only model's catalog route. */
-function gatewayUrl(host: string, gateway: UnityGatewayRoute): string {
+function gatewayUrl(
+  host: string,
+  gateway: Omit<UnityGatewayRoute, "protocol"> & { readonly protocol: ModelProtocol },
+): string {
   switch (gateway.protocol) {
     case "responses":
       return unifiedResponsesUrl(host);

@@ -12,6 +12,7 @@ import {
   type LegacyModelServingClient,
   modelServingClientOption,
 } from "../index.ts";
+import { unityGatewayRoute } from "../src/policy.ts";
 
 type Fetcher = NonNullable<ListModelServicesOptions["fetcher"]>;
 
@@ -257,7 +258,7 @@ describe("gateway-only model summaries", () => {
     const required = summary(true, CloudProvider.Aws);
     assert.equal(required?.unityGatewayOnly, true);
     assert.equal(required?.modelServiceName, "system.ai.gpt-test");
-    assert.equal(required?.unityGatewayApi, "mlflow/v1/responses");
+    assert.equal(required?.unityGatewayApis, undefined);
     for (const result of [
       summary(false, CloudProvider.Aws),
       summary(true, CloudProvider.Azure),
@@ -272,6 +273,7 @@ describe("gateway-only model summaries", () => {
     const effective = await effectiveWithPublicModels([
       "system.ai.gpt-test",
       "system.ai.only-service",
+      "system.ai.claude-only",
     ]);
     const base = Object.values(effective.endpoints)[0];
     const listed = {
@@ -296,23 +298,29 @@ describe("gateway-only model summaries", () => {
           identities: [{ kind: "model_service", value: "system.ai.only-service" }],
           api_types: ["mlflow/v1/chat/completions"],
         },
+        "system.ai.claude-only": {
+          ...base,
+          name: "system.ai.claude-only",
+          kind: "model_service",
+          family: "claude",
+          identities: [{ kind: "model_service", value: "system.ai.claude-only" }],
+          api_types: ["mlflow/v1/chat/completions", "anthropic/v1/messages", "mlflow/v1/responses"],
+        },
       },
     } as unknown as typeof effective;
     const summaries = servingEndpointSummaries(listed);
     assert.deepEqual(
-      summaries.map(({ name, unityGatewayOnly, unityGatewayApi }) => ({
-        name,
-        unityGatewayOnly,
-        unityGatewayApi,
+      summaries.map((summary) => ({
+        name: summary.name,
+        unityGatewayOnly: summary.unityGatewayOnly,
+        protocol: unityGatewayRoute(summary)?.protocol,
       })),
       [
-        { name: "databricks-gpt-test", unityGatewayOnly: undefined, unityGatewayApi: undefined },
-        // The catalog route falls back to Chat Completions when Unified Responses is unsupported.
-        {
-          name: "system.ai.only-service",
-          unityGatewayOnly: true,
-          unityGatewayApi: "mlflow/v1/chat/completions",
-        },
+        { name: "databricks-gpt-test", unityGatewayOnly: undefined, protocol: undefined },
+        // A service without Unified Responses uses Chat Completions.
+        { name: "system.ai.only-service", unityGatewayOnly: true, protocol: "chat" },
+        // Claude uses its native Anthropic Messages API.
+        { name: "system.ai.claude-only", unityGatewayOnly: true, protocol: "anthropic" },
       ],
     );
   });

@@ -1138,18 +1138,18 @@ describe("ModelGateway session references and change events", () => {
 });
 
 describe("ModelGateway prompt caching and output limits", () => {
-  const SERVICE = "system.ai.claude-opus-5-6";
+  const SERVICE = "system.ai.gpt-6-3-astra";
 
-  function gatewayOnlyTarget(): ModelTarget {
-    const base = chatTarget("databricks-claude-opus-5-6");
+  function gatewayOnlyTarget(name = "databricks-gpt-6-3-astra", service = SERVICE): ModelTarget {
+    const base = chatTarget(name);
     return {
       ...base,
-      modelServiceName: SERVICE,
+      modelServiceName: service,
       endpoint: {
         ...base.endpoint!,
         unityGatewayOnly: true,
-        modelServiceName: SERVICE,
-        catalog: fixtureCatalogRecord("databricks-claude-opus-5-6", {
+        modelServiceName: service,
+        catalog: fixtureCatalogRecord(name, {
           limits: { context: 1_000_000, output: 128_000 },
         }),
       },
@@ -1160,6 +1160,7 @@ describe("ModelGateway prompt caching and output limits", () => {
     protocol: ClientProtocol,
     body: Readonly<Record<string, unknown>>,
     headers: Headers,
+    target = gatewayOnlyTarget(),
   ): Promise<Array<{ path: string; body: Record<string, unknown> }>> {
     const originalFetch = globalThis.fetch;
     const sent: Array<{ path: string; body: Record<string, unknown> }> = [];
@@ -1170,6 +1171,37 @@ describe("ModelGateway prompt caching and output limits", () => {
           path: new URL(request.url).pathname,
           body: JSON.parse(await request.text()) as Record<string, unknown>,
         });
+        if (request.url.endsWith("/anthropic/v1/messages")) {
+          const events = [
+            {
+              type: "message_start",
+              message: {
+                id: "msg_1",
+                type: "message",
+                role: "assistant",
+                model: target.modelServiceName,
+                content: [],
+                stop_reason: null,
+                usage: { input_tokens: 1, output_tokens: 0 },
+              },
+            },
+            { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+            { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "ok" } },
+            { type: "content_block_stop", index: 0 },
+            {
+              type: "message_delta",
+              delta: { stop_reason: "end_turn" },
+              usage: { output_tokens: 1 },
+            },
+            { type: "message_stop" },
+          ];
+          return new Response(
+            events
+              .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+              .join(""),
+            { headers: { "content-type": "text/event-stream" } },
+          );
+        }
         return Response.json({
           id: "resp_1",
           object: "response",
@@ -1198,7 +1230,7 @@ describe("ModelGateway prompt caching and output limits", () => {
     );
     const gateway = new ModelGateway(
       { profiles: [profile("PRIMARY", "https://primary.example")], smartRouter: "false" },
-      registry(gatewayOnlyTarget()),
+      registry(target),
     );
     try {
       const response = await gateway.inference(protocol, body, headers, SIGNAL);
@@ -1213,7 +1245,7 @@ describe("ModelGateway prompt caching and output limits", () => {
   it("sends the catalog output limit and the client session as cache key on a direct route", async () => {
     const sent = await upstreamBodies(
       "openai-responses",
-      { model: "databricks-claude-opus-5-6", input: "hi" },
+      { model: "databricks-gpt-6-3-astra", input: "hi" },
       new Headers({ session_id: "codex-session" }),
     );
     assert.equal(sent.length, 1);
@@ -1227,7 +1259,7 @@ describe("ModelGateway prompt caching and output limits", () => {
     const sent = await upstreamBodies(
       "openai-responses",
       {
-        model: "databricks-claude-opus-5-6",
+        model: "databricks-gpt-6-3-astra",
         input: "hi",
         prompt_cache_key: "client-key",
         max_output_tokens: 2_000,
@@ -1241,7 +1273,7 @@ describe("ModelGateway prompt caching and output limits", () => {
   it("re-applies the cache key and output limit after translation", async () => {
     const sent = await upstreamBodies(
       "openai-chat",
-      { model: "databricks-claude-opus-5-6", messages: [{ role: "user", content: "hi" }] },
+      { model: "databricks-gpt-6-3-astra", messages: [{ role: "user", content: "hi" }] },
       new Headers({ "x-mastra-thread-id": "thread-7" }),
     );
     assert.equal(sent.length, 1);
@@ -1249,6 +1281,28 @@ describe("ModelGateway prompt caching and output limits", () => {
     assert.equal(sent[0]!.body.model, SERVICE);
     assert.equal(sent[0]!.body.max_output_tokens, 128_000);
     assert.equal(sent[0]!.body.prompt_cache_key, "thread-7");
+  });
+
+  it("translates Codex requests for a gateway-only Claude onto Anthropic Messages", async () => {
+    const claude = gatewayOnlyTarget("databricks-claude-opus-5-6", "system.ai.claude-opus-5-6");
+    const sent = await upstreamBodies(
+      "openai-responses",
+      { model: "databricks-claude-opus-5-6", input: "hi" },
+      new Headers({ session_id: "codex-session" }),
+      {
+        ...claude,
+        endpoint: {
+          ...claude.endpoint!,
+          family: "claude",
+          unityGatewayApis: ["anthropic/v1/messages", "mlflow/v1/responses"],
+        },
+      },
+    );
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.path, "/ai-gateway/anthropic/v1/messages");
+    assert.equal(sent[0]!.body.model, "system.ai.claude-opus-5-6");
+    assert.equal(sent[0]!.body.max_tokens, 128_000);
+    assert.deepEqual(sent[0]!.body.cache_control, { type: "ephemeral" });
   });
 });
 

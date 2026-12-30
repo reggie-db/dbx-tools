@@ -15,10 +15,7 @@ import {
   CatalogIdentityIndex,
   catalogRecords,
   createModelCatalogIndex,
-  endpointRoute,
-  recordRoute,
   type CatalogModelRecord,
-  type InvocationRoute,
   type EffectiveModelCatalog,
   type ModelCatalogClient,
   type ModelServingClientOption,
@@ -259,19 +256,11 @@ export function servingEndpointSummaries(
     // A model service is reachable only through Unity Gateway, and so is a listed
     // endpoint whose model this cloud publishes with a service name but no endpoint name.
     const published = cloud ? catalog.availability[cloud] : undefined;
-    const route =
-      endpoint.kind === "model_service"
-        ? // A requested API the service lacks yields no route, so fall back to the type default.
-          (endpointRoute(endpoint, { apiType: UNITY_GATEWAY_PREFERRED_API }) ??
-          endpointRoute(endpoint))
-        : published?.service_name && !published.endpoint_name
-          ? recordRoute(catalog, { apiType: UNITY_GATEWAY_PREFERRED_API, cloud })
-          : undefined;
     const gatewayService =
       endpoint.kind === "model_service"
         ? (serviceName ?? modelServiceName(endpoint.name) ?? endpoint.name)
-        : route
-          ? (modelServiceName(route.name) ?? route.name)
+        : published?.service_name && !published.endpoint_name
+          ? (modelServiceName(published.service_name) ?? published.service_name)
           : undefined;
     const reasoning = catalog.capabilities.reasoning;
     const reasoningEfforts =
@@ -308,7 +297,13 @@ export function servingEndpointSummaries(
         ...[endpoint.name, ...identities, ...catalog.aliases].map(modelServiceNames),
       ),
       ...(gatewayService
-        ? { modelServiceName: gatewayService, unityGatewayOnly: true, ...unityGatewayApi(route) }
+        ? {
+            modelServiceName: gatewayService,
+            unityGatewayOnly: true,
+            ...(endpoint.kind === "model_service" && endpoint.api_types?.length
+              ? { unityGatewayApis: [...endpoint.api_types] }
+              : {}),
+          }
         : serviceName
           ? { modelServiceName: serviceName }
           : {}),
@@ -337,20 +332,6 @@ export function servingEndpointSummaries(
   return services
     ? [...reachable, ...gatewayOnlySummaries(effective, selection, services, reachable)]
     : reachable;
-}
-
-/**
- * Unity Gateway API a gateway-only model is invoked with when it supports it.
- * Unified Responses carries every client protocol through one translation path.
- */
-const UNITY_GATEWAY_PREFERRED_API = "mlflow/v1/responses";
-
-function unityGatewayApi(
-  route: InvocationRoute | undefined,
-): Pick<ServingEndpointSummary, "unityGatewayApi"> {
-  return route?.via === "unity_gateway" && route.api_type
-    ? { unityGatewayApi: route.api_type }
-    : {};
 }
 
 function gatewayOnlySummaries(
@@ -410,7 +391,6 @@ function gatewayOnlySummaries(
         ),
         modelServiceName: modelServiceName(service) ?? service,
         unityGatewayOnly: true,
-        ...unityGatewayApi(recordRoute(catalog, { apiType: UNITY_GATEWAY_PREFERRED_API })),
         ...(reasoningEfforts.length ? { reasoningEfforts } : {}),
         ...(defaultReasoningEffort.success
           ? { defaultReasoningEffort: defaultReasoningEffort.data }

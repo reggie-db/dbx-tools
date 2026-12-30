@@ -335,6 +335,39 @@ describe("Databricks AI SDK provider", () => {
     ]);
   });
 
+  it("sends Unity Gateway Anthropic requests to the gateway Messages path", async () => {
+    const urls: string[] = [];
+    const model = createDatabricksLanguageModel({
+      ...baseOptions,
+      modelId: "system.ai.claude-opus-5-6",
+      protocol: "anthropic",
+      unityGateway: true,
+      fetch: async (input, init) => {
+        const request =
+          input instanceof Request
+            ? new Request(input, init)
+            : new Request(input instanceof URL ? input.href : input, init);
+        urls.push(request.url);
+        return Response.json({
+          id: "msg_1",
+          type: "message",
+          role: "assistant",
+          model: "system.ai.claude-opus-5-6",
+          content: [{ type: "text", text: "ok" }],
+          stop_reason: "end_turn",
+          usage: { input_tokens: 1, output_tokens: 1 },
+        });
+      },
+    });
+
+    const result = await generateText({ model, prompt: "Say ok." });
+
+    assert.equal(result.text, "ok");
+    assert.deepEqual(urls, [
+      "https://example.cloud.databricks.com/ai-gateway/anthropic/v1/messages",
+    ]);
+  });
+
   it("sends the default output limit and prompt cache key on Unified Responses", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     const model = createDatabricksLanguageModel({

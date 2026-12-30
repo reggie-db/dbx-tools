@@ -110,12 +110,13 @@ export function modelServiceName(value: string | undefined): string | undefined 
 }
 
 /** Protocol a gateway-only model is invoked with through Unity Gateway. */
-export type UnityGatewayProtocol = "responses" | "chat" | "embeddings";
+export type UnityGatewayProtocol = "responses" | "chat" | "anthropic" | "embeddings";
 
 /** Unity Gateway API types dbx-tools can invoke, keyed to their protocol. */
 const UNITY_GATEWAY_PROTOCOLS: Readonly<Record<string, UnityGatewayProtocol>> = {
   "mlflow/v1/responses": "responses",
   "mlflow/v1/chat/completions": "chat",
+  "anthropic/v1/messages": "anthropic",
   "mlflow/v1/embeddings": "embeddings",
 };
 
@@ -123,23 +124,46 @@ const UNITY_GATEWAY_PROTOCOLS: Readonly<Record<string, UnityGatewayProtocol>> = 
 export interface UnityGatewayRoute {
   /** Model service name to send as the request model. */
   readonly service: string;
-  /** Protocol of the endpoint's catalog route; Unified Responses when the catalog names none. */
+  /** Protocol of the selected Unity Gateway API. */
   readonly protocol: UnityGatewayProtocol;
 }
 
 /**
+ * Unity Gateway protocols in the order a model should use them: its native API
+ * first. Claude on Unified Responses loses forced tool choice, structured output,
+ * web search, custom tools and reasoning items, so it prefers Anthropic Messages.
+ */
+export function unityGatewayProtocols(
+  endpoint: Pick<ServingEndpointSummary, "name" | "family" | "task">,
+): readonly UnityGatewayProtocol[] {
+  if (endpoint.task === "llm/v1/embeddings") return ["embeddings"];
+  return (endpoint.family?.toLowerCase() ?? modelFamily(endpoint.name)) === ModelFamily.Claude
+    ? ["anthropic", "responses", "chat"]
+    : ["responses", "chat", "embeddings"];
+}
+
+/**
  * Return the Unity Gateway route for an endpoint that has no invocable serving
- * endpoint, or undefined when it has one or its API type is not one dbx-tools speaks.
+ * endpoint, or undefined when it has one or supports none of the protocols.
+ *
+ * It uses the first protocol of `preferred` (default: the model's native order,
+ * {@link unityGatewayProtocols}) that the model service lists in
+ * `unityGatewayApis`. Without a service listing, the first preferred protocol is
+ * assumed available, as the model's documentation names only the service.
  */
 export function unityGatewayRoute(
   endpoint:
-    | Pick<ServingEndpointSummary, "unityGatewayOnly" | "modelServiceName" | "unityGatewayApi">
+    | Pick<
+        ServingEndpointSummary,
+        "name" | "family" | "task" | "unityGatewayOnly" | "modelServiceName" | "unityGatewayApis"
+      >
     | undefined,
+  preferred?: readonly UnityGatewayProtocol[],
 ): UnityGatewayRoute | undefined {
   if (!endpoint?.unityGatewayOnly || !endpoint.modelServiceName) return undefined;
-  const protocol = endpoint.unityGatewayApi
-    ? UNITY_GATEWAY_PROTOCOLS[endpoint.unityGatewayApi]
-    : "responses";
+  const order = preferred ?? unityGatewayProtocols(endpoint);
+  const listed = endpoint.unityGatewayApis?.flatMap((api) => UNITY_GATEWAY_PROTOCOLS[api] ?? []);
+  const protocol = listed ? order.find((candidate) => listed.includes(candidate)) : order[0];
   return protocol ? { service: endpoint.modelServiceName, protocol } : undefined;
 }
 

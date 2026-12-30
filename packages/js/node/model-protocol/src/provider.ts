@@ -46,8 +46,9 @@ export interface DatabricksLanguageModelOptions {
   /** Fresh request-scoped Databricks authentication headers. */
   headers: Readonly<Record<string, string>>;
   /**
-   * Send `responses` and `chat` requests to Unity Gateway (`/ai-gateway/mlflow/v1`)
-   * with `modelId` as the model service, for models that have no serving endpoint.
+   * Send requests to Unity Gateway (`/ai-gateway/mlflow/v1` or
+   * `/ai-gateway/anthropic/v1`) with `modelId` as the model service, for models
+   * that have no serving endpoint.
    */
   unityGateway?: boolean;
   /** Provider-options namespace. Defaults to `openai` or `anthropic`. */
@@ -320,7 +321,9 @@ export function createDatabricksLanguageModel(
     case "anthropic":
       model = createAnthropic({
         name: options.providerName ?? "anthropic",
-        baseURL: invoke.anthropicBaseUrl(options.host),
+        baseURL: options.unityGateway
+          ? invoke.unityGatewayAnthropicBaseUrl(options.host)
+          : invoke.anthropicBaseUrl(options.host),
         authToken: bearerToken(headers),
         headers,
         fetch: createDatabricksAnthropicFetch(fetcher),

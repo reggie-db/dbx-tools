@@ -22,6 +22,7 @@ export const UpstreamProtocolSchema = z
     "databricks-open-responses",
     "databricks-chat",
     "databricks-anthropic",
+    "databricks-unity-gateway-anthropic",
     "databricks-embeddings",
     "ai-sdk",
   ])

@@ -66,27 +66,59 @@ describe("model family values", () => {
 });
 
 describe("Unity Gateway routes", () => {
-  const gatewayOnly = { unityGatewayOnly: true, modelServiceName: "system.ai.llama" } as const;
+  const gatewayOnly = {
+    name: "system.ai.llama",
+    unityGatewayOnly: true,
+    modelServiceName: "system.ai.llama",
+  } as const;
+  const claude = {
+    name: "system.ai.claude-opus-5-6",
+    family: "claude",
+    unityGatewayOnly: true,
+    modelServiceName: "system.ai.claude-opus-5-6",
+    unityGatewayApis: [
+      "mlflow/v1/chat/completions",
+      "anthropic/v1/messages",
+      "mlflow/v1/responses",
+    ],
+  };
 
-  it("uses the protocol of the catalog route's API type", () => {
-    assert.deepEqual(
-      unityGatewayRoute({ ...gatewayOnly, unityGatewayApi: "mlflow/v1/chat/completions" }),
-      {
-        service: "system.ai.llama",
-        protocol: "chat",
-      },
+  it("uses the model's native API first among the APIs its service lists", () => {
+    assert.deepEqual(unityGatewayRoute(claude), {
+      service: "system.ai.claude-opus-5-6",
+      protocol: "anthropic",
+    });
+    assert.equal(
+      unityGatewayRoute({ ...gatewayOnly, unityGatewayApis: ["mlflow/v1/chat/completions"] })
+        ?.protocol,
+      "chat",
     );
     assert.equal(
-      unityGatewayRoute({ ...gatewayOnly, unityGatewayApi: "mlflow/v1/embeddings" })?.protocol,
+      unityGatewayRoute({ ...gatewayOnly, unityGatewayApis: ["mlflow/v1/embeddings"] })?.protocol,
       "embeddings",
     );
+  });
+
+  it("assumes the native API when no service listing applies", () => {
     assert.equal(unityGatewayRoute(gatewayOnly)?.protocol, "responses");
+    assert.equal(
+      unityGatewayRoute({ ...claude, unityGatewayApis: undefined })?.protocol,
+      "anthropic",
+    );
+  });
+
+  it("honors a caller's protocol preference", () => {
+    assert.equal(unityGatewayRoute(claude, ["responses", "chat"])?.protocol, "responses");
+    assert.equal(unityGatewayRoute(claude, ["embeddings"]), undefined);
   });
 
   it("returns nothing for served models and unsupported API types", () => {
-    assert.equal(unityGatewayRoute({ modelServiceName: "system.ai.llama" }), undefined);
     assert.equal(
-      unityGatewayRoute({ ...gatewayOnly, unityGatewayApi: "typesafe/v1/systemone" }),
+      unityGatewayRoute({ name: "databricks-llama", modelServiceName: "system.ai.llama" }),
+      undefined,
+    );
+    assert.equal(
+      unityGatewayRoute({ ...gatewayOnly, unityGatewayApis: ["typesafe/v1/systemone"] }),
       undefined,
     );
   });

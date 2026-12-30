@@ -77,9 +77,10 @@ export function resolveRoute(input: ResolveRouteInput): GatewayRoute {
 }
 
 /**
- * Models without a legacy endpoint use Unity Gateway with the API their catalog
- * route names. Responses clients reach Unified Responses directly when the model
- * supports it; other client protocols are translated onto that API.
+ * Models without a legacy endpoint use Unity Gateway. A client whose protocol is
+ * the model's native gateway API (Anthropic Messages for Claude, Unified
+ * Responses otherwise) passes through; every other client is translated onto that
+ * native API.
  */
 function resolveGatewayOnlyRoute(input: ResolveRouteInput): GatewayRoute {
   const { clientProtocol, features, target } = input;
@@ -92,6 +93,13 @@ function resolveGatewayOnlyRoute(input: ResolveRouteInput): GatewayRoute {
     if (gateway?.protocol === "responses" && supportsDirectResponses(target, features)) {
       return directRoute(input, "databricks-unified-responses", gateway.service);
     }
+  }
+  if (
+    clientProtocol === "anthropic-messages" &&
+    gateway?.protocol === "anthropic" &&
+    supportsTools(target, features)
+  ) {
+    return directRoute(input, "databricks-unity-gateway-anthropic", gateway.service);
   }
   return translatedRoute(input);
 }

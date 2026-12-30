@@ -66,6 +66,9 @@ export const MODEL_SERVICES_PATH = `${UNIFIED_RESPONSES_BASE_PATH}/models`;
 /** Workspace Anthropic provider root path. */
 export const ANTHROPIC_BASE_PATH = `${SERVING_ENDPOINTS_PATH}/anthropic/v1`;
 
+/** Unity Gateway Anthropic provider root path for gateway-only model services. */
+export const UNITY_GATEWAY_ANTHROPIC_BASE_PATH = "ai-gateway/anthropic/v1";
+
 /** Workspace Anthropic Messages path for native Claude requests. */
 export const ANTHROPIC_MESSAGES_PATH = `${ANTHROPIC_BASE_PATH}/messages`;
 
@@ -129,6 +132,11 @@ export function modelServicesUrl(host: string): string {
 /** Workspace Anthropic Messages URL (`POST`, model in the body). */
 export function anthropicMessagesUrl(host: string): string {
   return new URL(ANTHROPIC_MESSAGES_PATH, host).toString();
+}
+
+/** Unity Gateway Anthropic provider base URL (model service in the body). */
+export function unityGatewayAnthropicBaseUrl(host: string): string {
+  return urlBuilder(host)!.withPathReplace(UNITY_GATEWAY_ANTHROPIC_BASE_PATH).toString();
 }
 
 /** Workspace Anthropic provider base URL used by AI SDK providers. */
