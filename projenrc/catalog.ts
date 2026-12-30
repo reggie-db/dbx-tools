@@ -12,7 +12,7 @@ const LFP_COMMON_VERSION = "1.2.1";
 export const CATALOG: Catalog = {
   "@chanx-js/client": "201.0.0",
   "@dbx-tools/dbx-model-catalog": "^0.8.1",
-  "@dbx-tools/slides": "0.1.11",
+  "@dbx-tools/slides": "0.1.12",
   "@fontsource/dm-sans": "5.3.0",
   "@databricks/sdk-modelserving": "0.53.0",
   "@databricks/sdk-postgres": "0.52.0",
