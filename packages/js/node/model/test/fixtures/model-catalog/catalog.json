@@ -37,7 +37,8 @@
         "aws": {
           "status": "active",
           "serving_modes": ["pay_per_token"],
-          "service_name": "system.ai.gpt-test"
+          "service_name": "system.ai.gpt-test",
+          "endpoint_name": "databricks-gpt-test"
         }
       },
       "price": {},

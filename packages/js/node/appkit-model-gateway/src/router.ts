@@ -77,18 +77,20 @@ export function resolveRoute(input: ResolveRouteInput): GatewayRoute {
 }
 
 /**
- * Models without a legacy endpoint use Unity Gateway Unified Responses.
- * Other client protocols are translated onto the same provider-neutral path.
+ * Models without a legacy endpoint use Unity Gateway with the API their catalog
+ * route names. Responses clients reach Unified Responses directly when the model
+ * supports it; other client protocols are translated onto that API.
  */
 function resolveGatewayOnlyRoute(input: ResolveRouteInput): GatewayRoute {
   const { clientProtocol, features, target } = input;
-  if (clientProtocol === "openai-embeddings") {
+  const gateway = policy.unityGatewayRoute(target.endpoint);
+  if (clientProtocol === "openai-embeddings" || gateway?.protocol === "embeddings") {
     throw new UnsupportedGatewayFeatureError(["embeddings"]);
   }
   if (clientProtocol === "openai-responses") {
     rejectStatefulResponses(features);
-    if (target.modelServiceName && supportsDirectResponses(target, features)) {
-      return directRoute(input, "databricks-unified-responses", target.modelServiceName);
+    if (gateway?.protocol === "responses" && supportsDirectResponses(target, features)) {
+      return directRoute(input, "databricks-unified-responses", gateway.service);
     }
   }
   return translatedRoute(input);

@@ -5,7 +5,7 @@
  */
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
-import { invoke, type ModelTranslationObservation } from "@dbx-tools/model";
+import { invoke, policy, type ModelTranslationObservation } from "@dbx-tools/model";
 import {
   decodeGatewayRequest,
   encodeGatewayResponse,
@@ -222,15 +222,16 @@ async function translationModel(
     ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
     ...(promptCacheKey ? { promptCacheKey } : {}),
   };
-  if (route.target.endpoint?.unityGatewayOnly && route.target.modelServiceName) {
+  const gateway = policy.unityGatewayRoute(route.target.endpoint);
+  if (gateway && gateway.protocol !== "embeddings") {
     logger.debug("selected translation provider", {
       model: route.target.id,
-      protocol: "unity-gateway-responses",
+      protocol: `unity-gateway-${gateway.protocol}`,
     });
     return createDatabricksLanguageModel({
-      modelId: route.target.modelServiceName,
-      protocol: "responses",
-      responsesUrl: invoke.unifiedResponsesUrl(host),
+      modelId: gateway.service,
+      protocol: gateway.protocol,
+      unityGateway: true,
       host,
       headers,
       ...shared,

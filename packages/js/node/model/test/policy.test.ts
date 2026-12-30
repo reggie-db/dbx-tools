@@ -7,6 +7,7 @@ import {
   isOpenWeightsModel,
   modelFamily,
   ModelFamily,
+  unityGatewayRoute,
 } from "../src/policy.ts";
 
 describe("native web-search version inheritance", () => {
@@ -61,5 +62,32 @@ describe("model family values", () => {
     assert.equal(isOpenWeightsModel("databricks-claude-sonnet-4-6"), false);
     assert.equal(isOpenWeightsModel("system.ai.gpt-6-1-sol"), false);
     assert.equal(isOpenWeightsModel("custom-endpoint"), false);
+  });
+});
+
+describe("Unity Gateway routes", () => {
+  const gatewayOnly = { unityGatewayOnly: true, modelServiceName: "system.ai.llama" } as const;
+
+  it("uses the protocol of the catalog route's API type", () => {
+    assert.deepEqual(
+      unityGatewayRoute({ ...gatewayOnly, unityGatewayApi: "mlflow/v1/chat/completions" }),
+      {
+        service: "system.ai.llama",
+        protocol: "chat",
+      },
+    );
+    assert.equal(
+      unityGatewayRoute({ ...gatewayOnly, unityGatewayApi: "mlflow/v1/embeddings" })?.protocol,
+      "embeddings",
+    );
+    assert.equal(unityGatewayRoute(gatewayOnly)?.protocol, "responses");
+  });
+
+  it("returns nothing for served models and unsupported API types", () => {
+    assert.equal(unityGatewayRoute({ modelServiceName: "system.ai.llama" }), undefined);
+    assert.equal(
+      unityGatewayRoute({ ...gatewayOnly, unityGatewayApi: "typesafe/v1/systemone" }),
+      undefined,
+    );
   });
 });

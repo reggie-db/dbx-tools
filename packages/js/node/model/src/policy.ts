@@ -109,14 +109,38 @@ export function modelServiceName(value: string | undefined): string | undefined 
   return normalized;
 }
 
+/** Protocol a gateway-only model is invoked with through Unity Gateway. */
+export type UnityGatewayProtocol = "responses" | "chat" | "embeddings";
+
+/** Unity Gateway API types dbx-tools can invoke, keyed to their protocol. */
+const UNITY_GATEWAY_PROTOCOLS: Readonly<Record<string, UnityGatewayProtocol>> = {
+  "mlflow/v1/responses": "responses",
+  "mlflow/v1/chat/completions": "chat",
+  "mlflow/v1/embeddings": "embeddings",
+};
+
+/** Where to send a request for a model reachable only through Unity Gateway. */
+export interface UnityGatewayRoute {
+  /** Model service name to send as the request model. */
+  readonly service: string;
+  /** Protocol of the endpoint's catalog route; Unified Responses when the catalog names none. */
+  readonly protocol: UnityGatewayProtocol;
+}
+
 /**
- * Return the Unity Gateway model service an endpoint must be invoked through, when
- * the model has no invocable serving endpoint. Call it with Unified Responses.
+ * Return the Unity Gateway route for an endpoint that has no invocable serving
+ * endpoint, or undefined when it has one or its API type is not one dbx-tools speaks.
  */
-export function unityGatewayOnlyService(
-  endpoint: Pick<ServingEndpointSummary, "unityGatewayOnly" | "modelServiceName"> | undefined,
-): string | undefined {
-  return endpoint?.unityGatewayOnly ? endpoint.modelServiceName : undefined;
+export function unityGatewayRoute(
+  endpoint:
+    | Pick<ServingEndpointSummary, "unityGatewayOnly" | "modelServiceName" | "unityGatewayApi">
+    | undefined,
+): UnityGatewayRoute | undefined {
+  if (!endpoint?.unityGatewayOnly || !endpoint.modelServiceName) return undefined;
+  const protocol = endpoint.unityGatewayApi
+    ? UNITY_GATEWAY_PROTOCOLS[endpoint.unityGatewayApi]
+    : "responses";
+  return protocol ? { service: endpoint.modelServiceName, protocol } : undefined;
 }
 
 /** Return the `system.ai.*` AI Gateway Codex service behind an endpoint, when one exists. */

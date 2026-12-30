@@ -45,8 +45,11 @@ export interface DatabricksLanguageModelOptions {
   host: string;
   /** Fresh request-scoped Databricks authentication headers. */
   headers: Readonly<Record<string, string>>;
-  /** Responses request URL, for models reachable only through Unity Gateway. Defaults to the workspace Responses URL. */
-  responsesUrl?: string;
+  /**
+   * Send `responses` and `chat` requests to Unity Gateway (`/ai-gateway/mlflow/v1`)
+   * with `modelId` as the model service, for models that have no serving endpoint.
+   */
+  unityGateway?: boolean;
   /** Provider-options namespace. Defaults to `openai` or `anthropic`. */
   providerName?: string;
   /** Fetch implementation used by the provider. */
@@ -70,7 +73,7 @@ export interface DatabricksLanguageModelOptions {
 /** Inputs required to construct one request-scoped Databricks image model. */
 export type DatabricksImageModelOptions = Omit<
   DatabricksLanguageModelOptions,
-  "protocol" | "maxOutputTokens" | "promptCacheKey"
+  "protocol" | "maxOutputTokens" | "promptCacheKey" | "unityGateway"
 >;
 
 const GeminiInlineDataSchema = z
@@ -307,7 +310,9 @@ export function createDatabricksLanguageModel(
     case "responses":
       model = createOpenResponses({
         name: options.providerName ?? "openai",
-        url: options.responsesUrl ?? invoke.responsesUrl(options.host),
+        url: options.unityGateway
+          ? invoke.unifiedResponsesUrl(options.host)
+          : invoke.responsesUrl(options.host),
         headers,
         fetch: createDatabricksResponsesFetch(fetcher),
       })(options.modelId);
@@ -324,7 +329,9 @@ export function createDatabricksLanguageModel(
     case "chat":
       model = createOpenAICompatible({
         name: options.providerName ?? "openai",
-        baseURL: invoke.servingEndpointsUrl(options.host),
+        baseURL: options.unityGateway
+          ? invoke.unifiedResponsesBaseUrl(options.host)
+          : invoke.servingEndpointsUrl(options.host),
         headers,
         supportsStructuredOutputs: true,
         // Preserve multipart tool content rather than JSON-stringifying images.

@@ -32,6 +32,7 @@ import {
   chatCompletionsUrl,
   invocationsUrl,
   responsesUpstreamUrl,
+  UNIFIED_RESPONSES_BASE_PATH,
   unifiedResponsesUrl,
 } from "./invoke.ts";
 import {
@@ -45,7 +46,8 @@ import {
   modelServingApi,
   prefersSystemModelService,
   systemModelService,
-  unityGatewayOnlyService,
+  unityGatewayRoute,
+  type UnityGatewayRoute,
 } from "./policy.ts";
 import { lookupModels, resolveModel } from "./selection.ts";
 
@@ -241,19 +243,19 @@ class DefaultModelClient implements ModelClient {
         service,
         this.preferSystemModels,
       );
-    const gatewayOnly = unityGatewayOnlyService(endpoint);
-    const url = gatewayOnly
-      ? unifiedResponsesUrl(host)
+    const gateway = unityGatewayRoute(endpoint);
+    const url = gateway
+      ? gatewayUrl(host, gateway)
       : system
         ? aiGatewayCodexResponsesUrl(host)
         : routeUrl(host, resolved.modelId, protocol);
     const headers = await this.client.auth.headers({ login });
     const catalog = endpoint?.catalog ?? (await this.catalog(resolved.modelId));
     return {
-      modelId: gatewayOnly || (system ? service : resolved.modelId),
+      modelId: gateway?.service ?? (system ? service : resolved.modelId),
       ...(endpoint ? { endpoint: cloneEndpoint(endpoint) } : {}),
       source: resolved.source,
-      protocol: gatewayOnly ? "responses" : protocol,
+      protocol: gateway?.protocol ?? protocol,
       host,
       apiBase: urlBuilder(host)!.withPathReplace("serving-endpoints").toString(),
       url,
@@ -346,6 +348,18 @@ function inferProtocol(
 ): ModelProtocol {
   if (endpoint?.task === "llm/v1/embeddings") return "embeddings";
   return modelServingApi(modelId);
+}
+
+/** Unity Gateway request URL for a gateway-only model's catalog route. */
+function gatewayUrl(host: string, gateway: UnityGatewayRoute): string {
+  switch (gateway.protocol) {
+    case "responses":
+      return unifiedResponsesUrl(host);
+    case "chat":
+      return new URL(`${UNIFIED_RESPONSES_BASE_PATH}/chat/completions`, host).toString();
+    case "embeddings":
+      return new URL(`${UNIFIED_RESPONSES_BASE_PATH}/embeddings`, host).toString();
+  }
 }
 
 function routeUrl(host: string, modelId: string, protocol: ModelProtocol): string {

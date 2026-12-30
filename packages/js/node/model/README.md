@@ -31,9 +31,14 @@ const route = await models.route({ explicit: "gpt-5-6-sol", protocol: "responses
 ```
 
 An exact endpoint id or exact `system.ai.*` name always wins, regardless of this
-preference. A model with no legacy endpoint always routes to Unity Gateway
-Unified Responses. Its summary has `unityGatewayOnly: true` and its route
-contains the canonical service name and `responses` protocol.
+preference. A model with no legacy endpoint always routes through Unity Gateway.
+Its summary has `unityGatewayOnly: true` and `unityGatewayApi`, the API type
+from the catalog invocation route: Unified Responses (`mlflow/v1/responses`)
+when the model service supports it, otherwise its type default, such as
+`mlflow/v1/chat/completions` for Llama or `mlflow/v1/embeddings`. The route
+contains the canonical service name, the matching protocol, and the
+`/ai-gateway/...` URL. `policy.unityGatewayRoute(summary)` returns the service
+and protocol for other callers.
 
 Browser-safe request/result schemas and endpoint capability types live in
 [@dbx-tools/shared-model](../../shared/model).

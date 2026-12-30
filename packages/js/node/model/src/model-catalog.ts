@@ -15,7 +15,10 @@ import {
   CatalogIdentityIndex,
   catalogRecords,
   createModelCatalogIndex,
+  endpointRoute,
+  recordRoute,
   type CatalogModelRecord,
+  type InvocationRoute,
   type EffectiveModelCatalog,
   type ModelCatalogClient,
   type ModelServingClientOption,
@@ -40,8 +43,9 @@ import {
 
 import { DEFAULT_FUZZY_THRESHOLD, rankEndpoints } from "./_ranking.ts";
 import { endpointCapabilities } from "./classify.ts";
+import { UNIFIED_RESPONSES_BASE_PATH } from "./invoke.ts";
 import { listModelServices, type ListModelServicesOptions } from "./model-services.ts";
-import { modelFamily, modelServiceName, modelServiceNames } from "./policy.ts";
+import { modelFamily, modelServiceName, modelServiceNames, unityGatewayRoute } from "./policy.ts";
 
 const logger = log.logger("model/serving");
 
@@ -221,6 +225,16 @@ export function servingEndpointSummaries(
   services?: ReadonlySet<string>,
   cloud?: CloudProvider,
 ): ServingEndpointSummary[] {
+  // Unity Gateway's name for each matched record. A serving endpoint's own
+  // model-service identity can be a legacy name (`system.ai.llama_v3_3_70b_instruct`)
+  // that Unity Gateway does not list.
+  const listedServices = new Map(
+    Object.values(effective.endpoints).flatMap((endpoint) =>
+      endpoint.kind === "model_service" && endpoint.match?.id
+        ? [[endpoint.match.id, endpoint.name] as const]
+        : [],
+    ),
+  );
   const summaries = Object.values(effective.endpoints).flatMap((endpoint) => {
     const model = effective.catalog.models[endpoint.name];
     if (!model) return [];
@@ -236,19 +250,28 @@ export function servingEndpointSummaries(
     // Unity Gateway service `system.ai.gpt-6-luna`; Smart Router and Unified
     // Responses accept only the normalized service name.
     const serviceName = modelServiceName(
-      endpoint.identities.find(({ kind }) => kind === "model_service")?.value ??
+      (endpoint.match?.id ? listedServices.get(endpoint.match.id) : undefined) ??
+        endpoint.identities.find(({ kind }) => kind === "model_service")?.value ??
         endpoint.identities.find(
           ({ kind }) => kind === "foundation_model" || kind === "served_entity",
         )?.value,
     );
-    // The catalog documents models whose listed endpoint rejects queries on this cloud.
-    const gateway = cloud ? catalog.availability[cloud]?.unity_gateway : undefined;
-    // A model service, unlike a serving endpoint, is reachable only through Unity Gateway.
+    // A model service is reachable only through Unity Gateway, and so is a listed
+    // endpoint whose model this cloud publishes with a service name but no endpoint name.
+    const published = cloud ? catalog.availability[cloud] : undefined;
+    const route =
+      endpoint.kind === "model_service"
+        ? // A requested API the service lacks yields no route, so fall back to the type default.
+          (endpointRoute(endpoint, { apiType: UNITY_GATEWAY_PREFERRED_API }) ??
+          endpointRoute(endpoint))
+        : published?.service_name && !published.endpoint_name
+          ? recordRoute(catalog, { apiType: UNITY_GATEWAY_PREFERRED_API, cloud })
+          : undefined;
     const gatewayService =
       endpoint.kind === "model_service"
         ? (serviceName ?? modelServiceName(endpoint.name) ?? endpoint.name)
-        : gateway?.required
-          ? (modelServiceName(gateway.model) ?? gateway.model)
+        : route
+          ? (modelServiceName(route.name) ?? route.name)
           : undefined;
     const reasoning = catalog.capabilities.reasoning;
     const reasoningEfforts =
@@ -285,7 +308,7 @@ export function servingEndpointSummaries(
         ...[endpoint.name, ...identities, ...catalog.aliases].map(modelServiceNames),
       ),
       ...(gatewayService
-        ? { modelServiceName: gatewayService, unityGatewayOnly: true }
+        ? { modelServiceName: gatewayService, unityGatewayOnly: true, ...unityGatewayApi(route) }
         : serviceName
           ? { modelServiceName: serviceName }
           : {}),
@@ -314,6 +337,20 @@ export function servingEndpointSummaries(
   return services
     ? [...reachable, ...gatewayOnlySummaries(effective, selection, services, reachable)]
     : reachable;
+}
+
+/**
+ * Unity Gateway API a gateway-only model is invoked with when it supports it.
+ * Unified Responses carries every client protocol through one translation path.
+ */
+const UNITY_GATEWAY_PREFERRED_API = "mlflow/v1/responses";
+
+function unityGatewayApi(
+  route: InvocationRoute | undefined,
+): Pick<ServingEndpointSummary, "unityGatewayApi"> {
+  return route?.via === "unity_gateway" && route.api_type
+    ? { unityGatewayApi: route.api_type }
+    : {};
 }
 
 function gatewayOnlySummaries(
@@ -373,6 +410,7 @@ function gatewayOnlySummaries(
         ),
         modelServiceName: modelServiceName(service) ?? service,
         unityGatewayOnly: true,
+        ...unityGatewayApi(recordRoute(catalog, { apiType: UNITY_GATEWAY_PREFERRED_API })),
         ...(reasoningEfforts.length ? { reasoningEfforts } : {}),
         ...(defaultReasoningEffort.success
           ? { defaultReasoningEffort: defaultReasoningEffort.data }
@@ -396,7 +434,11 @@ export async function enrichEmbeddingDimensions(
   return Promise.all(
     summaries.map(async (summary) => {
       if (!endpointCapabilities(summary).embedding) return summary;
-      const dimension = await pingEmbeddingDimension(client, summary.name);
+      const gateway = unityGatewayRoute(summary);
+      const dimension =
+        gateway?.protocol === "embeddings"
+          ? await pingGatewayEmbeddingDimension(client, gateway.service)
+          : await pingEmbeddingDimension(client, summary.name);
       return dimension === undefined ? summary : { ...summary, dimension };
     }),
   );
@@ -434,21 +476,39 @@ async function pingEmbeddingDimension(
   }
 }
 
+/** Embedding dimension of a gateway-only model service, queried through Unity Gateway. */
+async function pingGatewayEmbeddingDimension(
+  client: WorkspaceClientLike,
+  service: string,
+): Promise<number | undefined> {
+  const transport = fetchTransport(client);
+  if (!transport) return undefined;
+  try {
+    return await pingEmbeddingDimensionWithFetch(
+      transport,
+      service,
+      `/${UNIFIED_RESPONSES_BASE_PATH}/embeddings`,
+      { model: service },
+    );
+  } catch (err) {
+    logger.warn("embedding ping failed", { name: service, error: toError(err) });
+    return undefined;
+  }
+}
+
 async function pingEmbeddingDimensionWithFetch(
   client: WorkspaceFetchClient,
   name: string,
+  path = `/serving-endpoints/${encodeURIComponent(name)}/invocations`,
+  body: Readonly<Record<string, unknown>> = {},
 ): Promise<number | undefined> {
-  const response = await fetchWorkspace(
-    client,
-    `/serving-endpoints/${encodeURIComponent(name)}/invocations`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ input: "ping" }),
-    },
-  );
-  const body: unknown = await response.json();
-  const data = isRecord(body) && Array.isArray(body.data) ? body.data : [];
+  const response = await fetchWorkspace(client, path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...body, input: "ping" }),
+  });
+  const result: unknown = await response.json();
+  const data = isRecord(result) && Array.isArray(result.data) ? result.data : [];
   const first = data[0];
   const dimension =
     isRecord(first) && Array.isArray(first.embedding) ? first.embedding.length : undefined;

@@ -216,7 +216,7 @@ describe("gateway-only model summaries", () => {
     assert.equal(summaries.filter(({ unityGatewayOnly }) => unityGatewayOnly).length, 0);
   });
 
-  it("marks an endpoint gateway-only when the catalog requires Unity Gateway on its cloud", async () => {
+  it("marks an endpoint gateway-only when its cloud publishes only a service name", async () => {
     const effective = await effectiveWithPublicModels([]);
     const withEndpoint = (required: boolean) => {
       const record = effective.catalog.models["databricks-gpt-test"]!;
@@ -231,8 +231,10 @@ describe("gateway-only model summaries", () => {
               availability: {
                 ...record.availability,
                 aws: {
-                  ...record.availability?.aws,
-                  unity_gateway: { required, model: "system.ai.gpt-test", apis: ["responses"] },
+                  status: "active",
+                  serving_modes: ["pay_per_token"],
+                  service_name: "system.ai.gpt-test",
+                  ...(required ? {} : { endpoint_name: "databricks-gpt-test" }),
                 },
               },
             },
@@ -255,6 +257,7 @@ describe("gateway-only model summaries", () => {
     const required = summary(true, CloudProvider.Aws);
     assert.equal(required?.unityGatewayOnly, true);
     assert.equal(required?.modelServiceName, "system.ai.gpt-test");
+    assert.equal(required?.unityGatewayApi, "mlflow/v1/responses");
     for (const result of [
       summary(false, CloudProvider.Aws),
       summary(true, CloudProvider.Azure),
@@ -291,16 +294,57 @@ describe("gateway-only model summaries", () => {
           name: "system.ai.only-service",
           kind: "model_service",
           identities: [{ kind: "model_service", value: "system.ai.only-service" }],
+          api_types: ["mlflow/v1/chat/completions"],
         },
       },
     } as unknown as typeof effective;
     const summaries = servingEndpointSummaries(listed);
     assert.deepEqual(
-      summaries.map(({ name, unityGatewayOnly }) => ({ name, unityGatewayOnly })),
+      summaries.map(({ name, unityGatewayOnly, unityGatewayApi }) => ({
+        name,
+        unityGatewayOnly,
+        unityGatewayApi,
+      })),
       [
-        { name: "databricks-gpt-test", unityGatewayOnly: undefined },
-        { name: "system.ai.only-service", unityGatewayOnly: true },
+        { name: "databricks-gpt-test", unityGatewayOnly: undefined, unityGatewayApi: undefined },
+        // The catalog route falls back to Chat Completions when Unified Responses is unsupported.
+        {
+          name: "system.ai.only-service",
+          unityGatewayOnly: true,
+          unityGatewayApi: "mlflow/v1/chat/completions",
+        },
       ],
+    );
+  });
+
+  it("names a legacy-identity endpoint's service after the model service its record matches", async () => {
+    const effective = await effectiveWithPublicModels(["system.ai.gpt-test"]);
+    const base = Object.values(effective.endpoints)[0];
+    const listed = {
+      ...effective,
+      endpoints: {
+        "databricks-gpt-test": {
+          ...base,
+          name: "databricks-gpt-test",
+          kind: "serving_endpoint",
+          identities: [{ kind: "model_service", value: "system.ai.gpt_test_v1" }],
+          match: { id: "system.ai.gpt-test" },
+        },
+        "system.ai.gpt-test": {
+          ...base,
+          name: "system.ai.gpt-test",
+          kind: "model_service",
+          identities: [{ kind: "model_service", value: "system.ai.gpt-test" }],
+          match: { id: "system.ai.gpt-test" },
+        },
+      },
+    } as unknown as typeof effective;
+    assert.deepEqual(
+      servingEndpointSummaries(listed).map(({ name, modelServiceName }) => ({
+        name,
+        modelServiceName,
+      })),
+      [{ name: "databricks-gpt-test", modelServiceName: "system.ai.gpt-test" }],
     );
   });
 

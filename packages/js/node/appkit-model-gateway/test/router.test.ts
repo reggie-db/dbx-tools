@@ -63,7 +63,7 @@ describe("model gateway routing", () => {
       target,
     });
     assert.equal(responses.upstreamProtocol, "databricks-unified-responses");
-    assert.equal(responses.upstreamModel, target.modelServiceName);
+    assert.equal(responses.upstreamModel, target.endpoint.modelServiceName);
 
     const chat = resolveRoute({
       clientProtocol: "openai-chat",
@@ -79,6 +79,25 @@ describe("model gateway routing", () => {
       target,
     });
     assert.equal(anthropic.upstreamProtocol, "ai-sdk");
+  });
+
+  it("translates Responses clients when a gateway-only model lacks Unified Responses", () => {
+    const target = {
+      ...fixtureTarget({ responses: true, chat: true }),
+      endpoint: {
+        name: "system.ai.meta-llama-3-3-70b-instruct",
+        modelServiceName: "system.ai.meta-llama-3-3-70b-instruct",
+        unityGatewayOnly: true,
+        unityGatewayApi: "mlflow/v1/chat/completions",
+      },
+    };
+    const route = resolveRoute({
+      clientProtocol: "openai-responses",
+      requestedModel: target.id,
+      features: NO_FEATURES,
+      target,
+    });
+    assert.equal(route.upstreamProtocol, "ai-sdk");
   });
 
   it("detects Codex requests from Originator before client_version", () => {

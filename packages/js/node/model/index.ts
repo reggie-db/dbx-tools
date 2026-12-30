@@ -45,7 +45,8 @@ export { DEFAULT_MODEL_CLIENT_CACHE_TTL_MS, createModelClient, createModelClient
 export type { ModelAuthOptions, ModelClientOptions, ModelClientStatus, ModelProtocol, ModelRouteInput, ModelRoute, ModelListOptions, ModelClient } from "./src/model-client.ts";
 export { ModelServiceListSchema, listModelServices, expireModelServices } from "./src/model-services.ts";
 export type { ListModelServicesOptions } from "./src/model-services.ts";
-export { ModelFamily, modelFamily, modelFamilyRank, modelSearchQuery, inheritsNativeWebSearch, modelServiceName, unityGatewayOnlyService, systemModelService, prefersSystemModelService, isOpenWeightsGpt, isOpenWeightsModel, modelReasoningEfforts, modelSupportsTools, endpointSupportsTools, isResponsesOnly, modelServingApi, modelServiceNames } from "./src/policy.ts";
+export { ModelFamily, modelFamily, modelFamilyRank, modelSearchQuery, inheritsNativeWebSearch, modelServiceName, unityGatewayRoute, systemModelService, prefersSystemModelService, isOpenWeightsGpt, isOpenWeightsModel, modelReasoningEfforts, modelSupportsTools, endpointSupportsTools, isResponsesOnly, modelServingApi, modelServiceNames } from "./src/policy.ts";
+export type { UnityGatewayProtocol, UnityGatewayRoute } from "./src/policy.ts";
 export { ReasoningLevel, REASONING_LEVELS, parseReasoning, parseReasoningEffort, parseReasoningLevels, parseReasoningEfforts, documentedReasoningLevels, defaultReasoningLevels, formatReasoning, remapReasoning, adaptRequestReasoningEffort, adaptRequestReasoning, normalizeReasoningToken, uniqueReasoningLevels } from "./src/reasoning-translation.ts";
 export type { ReasoningModelCatalogue, AdaptedRequestReasoning } from "./src/reasoning-translation.ts";
 export { searchModels, selectModel } from "./src/resolve.ts";

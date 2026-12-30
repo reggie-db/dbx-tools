@@ -298,13 +298,50 @@ describe("Databricks AI SDK provider", () => {
     assert.equal(result.text, "The result is valid.");
   });
 
+  it("sends Unity Gateway chat requests with the model service in the body", async () => {
+    const requests: Array<{ url: string; model: unknown }> = [];
+    const model = createDatabricksLanguageModel({
+      ...baseOptions,
+      modelId: "system.ai.meta-llama-3-3-70b-instruct",
+      protocol: "chat",
+      unityGateway: true,
+      fetch: async (input, init) => {
+        const request =
+          input instanceof Request
+            ? new Request(input, init)
+            : new Request(input instanceof URL ? input.href : input, init);
+        requests.push({ url: request.url, model: JSON.parse(await request.text()).model });
+        return Response.json({
+          id: "chatcmpl_1",
+          object: "chat.completion",
+          created: 1,
+          model: "system.ai.meta-llama-3-3-70b-instruct",
+          choices: [
+            { index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        });
+      },
+    });
+
+    const result = await generateText({ model, prompt: "Say ok." });
+
+    assert.equal(result.text, "ok");
+    assert.deepEqual(requests, [
+      {
+        url: "https://example.cloud.databricks.com/ai-gateway/mlflow/v1/chat/completions",
+        model: "system.ai.meta-llama-3-3-70b-instruct",
+      },
+    ]);
+  });
+
   it("sends the default output limit and prompt cache key on Unified Responses", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     const model = createDatabricksLanguageModel({
       ...baseOptions,
       modelId: "system.ai.claude-opus-5-6",
       protocol: "responses",
-      responsesUrl: "https://example.cloud.databricks.com/ai-gateway/mlflow/v1/responses",
+      unityGateway: true,
       maxOutputTokens: 128_000,
       promptCacheKey: "thread-1",
       fetch: async (input, init) => {
@@ -312,6 +349,10 @@ describe("Databricks AI SDK provider", () => {
           input instanceof Request
             ? new Request(input, init)
             : new Request(input instanceof URL ? input.href : input, init);
+        assert.equal(
+          request.url,
+          "https://example.cloud.databricks.com/ai-gateway/mlflow/v1/responses",
+        );
         bodies.push(JSON.parse(await request.text()) as Record<string, unknown>);
         return Response.json({
           id: "resp_1",

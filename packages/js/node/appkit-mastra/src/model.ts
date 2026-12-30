@@ -63,7 +63,6 @@ import {
   modelCatalogPolicyRecordFor,
   policy,
   selection,
-  unifiedResponsesUrl,
 } from "@dbx-tools/model";
 import {
   createDatabricksImageModel,
@@ -789,17 +788,22 @@ export async function buildModel(
   recordActiveTraceModel(modelId);
 
   // A Unity Gateway-only model has no invocable serving endpoint; its serving
-  // endpoint, when listed, rejects inference. Call its model service instead.
-  const gatewayService = policy.unityGatewayOnlyService(endpoint);
+  // endpoint, when listed, rejects inference. Call its model service with the
+  // API its catalog route names (Unified Responses, else Chat Completions).
+  const gatewayRoute = policy.unityGatewayRoute(endpoint);
+  const gateway =
+    gatewayRoute && gatewayRoute.protocol !== "embeddings"
+      ? { service: gatewayRoute.service, protocol: gatewayRoute.protocol }
+      : undefined;
   // The documented limit replaces an endpoint default (8,192 on Unity Gateway for Claude);
   // the thread id keeps each conversation's prompt prefix cached between steps.
   const maxOutputTokens = endpoint?.catalog?.limits?.output;
   const threadId = context.get(MASTRA_THREAD_ID_KEY);
   return createDatabricksLanguageModel({
-    modelId: gatewayService ?? modelId,
-    protocol: gatewayService ? "responses" : servingApi(modelId),
+    modelId: gateway?.service ?? modelId,
+    protocol: gateway ? gateway.protocol : servingApi(modelId),
     host,
-    ...(gatewayService ? { responsesUrl: unifiedResponsesUrl(host) } : {}),
+    ...(gateway ? { unityGateway: true } : {}),
     headers: Object.fromEntries(headers.entries()),
     providerName: config.providerId ?? "openai",
     fetch: modelFetch(client, host),
