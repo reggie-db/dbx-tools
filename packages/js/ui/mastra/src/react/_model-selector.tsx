@@ -255,9 +255,8 @@ export const ModelSelector = ({
             {workspaceLabel && (
               <>
                 <DropdownMenuSeparator />
-                <div className="px-2 py-1.5 text-xs">
-                  <div className="font-medium text-foreground">Workspace</div>
-                  <div className="break-words text-muted-foreground">{workspaceLabel}</div>
+                <div className="px-2 py-1.5 text-xs break-words text-muted-foreground">
+                  {workspaceLabel}
                 </div>
               </>
             )}
