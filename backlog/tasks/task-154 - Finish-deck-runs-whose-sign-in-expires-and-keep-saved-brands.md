@@ -1,11 +1,11 @@
 ---
 id: TASK-154
 title: Finish deck runs whose sign-in expires, and keep saved brands
-status: In Progress
+status: Done
 assignee:
   - '@opencode'
 created_date: '2026-12-30T06:54:22Z'
-updated_date: '2026-12-30T07:45:41Z'
+updated_date: '2026-12-30T07:57:51Z'
 labels: []
 dependencies: []
 priority: high
@@ -26,14 +26,14 @@ A 9-slide Tesla deck run on the deployed demo saved a valid deck, then ended wit
 - [x] #3 A 403 that is a real permission failure still fails
 - [x] #4 When a delegated deck run fails after saving a deck, the calling agent receives the deck link
 - [x] #5 The Deck Builder reuses a saved brand and cannot replace it
-- [ ] #6 The fix is released and deployed to the demo
+- [x] #6 The fix is released and deployed to the demo
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Acceptance criteria verified with recorded evidence.
+- [x] #1 Acceptance criteria verified with recorded evidence.
 - [x] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -51,3 +51,9 @@ A 403 with an invalid_token header or an Invalid Token body now counts as a reje
 
 Live check of 0.11.112 found the cause of the original failure: the run was attributed to an email address, so it came through the email sign-in tunnel and used the app credential, not the user token. Each run kept the token headers it started with. Model calls now authenticate per request (_model-fetch.ts, credential-pause.test.ts). It also explains why the near-expiry check did not pause that run, and why its deck and brand are absent when signed in through Databricks: the two sign-ins have separate storage. The live check also showed the Deck Builder receiving the parent system prompt, calling parent-only brand tools and skipping the brand; delegation now filters system messages (focused-agent.test.ts). bun run test passed. Remaining gate: release 0.11.113, deploy, and check a live deck.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Released in 0.11.112 and 0.11.113 and deployed to the demo. Expired user tokens pause with Continue, including for a delegated agent. Runs on the app credential now authenticate every model call, which was the cause of the original failure. A failed delegated run reports its deck link. The Deck Builder uses create_brand, which never replaces a saved brand, and no longer receives the calling agent system prompt. Live check on 0.11.113: a 3-slide Tesla deck finished in about 4 minutes, created and used the brand, called no undefined tools and returned its link. Not checked live: a run that outlasts a token, through either sign-in; both are covered by tests only.
+<!-- SECTION:FINAL_SUMMARY:END -->
