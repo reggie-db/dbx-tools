@@ -149,7 +149,7 @@
     "onnxruntime-node",
     "protobufjs"
   ],
-  "version": "0.11.118",
+  "version": "0.11.119",
   "private": true,
   "dbxToolsConfig": {
     "packageRoots": [
