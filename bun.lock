@@ -1480,7 +1480,7 @@
     "@databricks/sdk-modelserving": "0.53.0",
     "@databricks/sdk-postgres": "0.52.0",
     "@dbx-tools/dbx-model-catalog": "^0.8.1",
-    "@dbx-tools/slides": "0.1.13",
+    "@dbx-tools/slides": "0.1.14",
     "@fontsource/dm-sans": "5.3.0",
     "@mastra/ai-sdk": "1.12.1",
     "@mastra/client-js": "1.62.0",
@@ -1911,7 +1911,7 @@
 
     "@dbx-tools/shared-slides": ["@dbx-tools/shared-slides@workspace:packages/js/shared/slides"],
 
-    "@dbx-tools/slides": ["@dbx-tools/slides@0.1.13", "", { "dependencies": { "@antfu/install-pkg": "^2.1.0", "commander": "14.0.3", "fireargs": "^0.6.2", "loqkit": "1.0.0", "tar": "7.5.22", "zod": "4.6.1" }, "bin": { "dbx-slides-server": "./dist/bin.js" } }, "sha512-DVJPDiPQzT4EkLXqcXSJm81EFt/UKNB6IkFjd492nGVB/mlQEahSVAYcZYkrZJdA5Ov5UzBQmmG/jRvi2SFX/g=="],
+    "@dbx-tools/slides": ["@dbx-tools/slides@0.1.14", "", { "dependencies": { "@antfu/install-pkg": "^2.1.0", "commander": "14.0.3", "fireargs": "^0.6.2", "loqkit": "1.0.0", "tar": "7.5.22", "zod": "4.6.1" }, "bin": { "dbx-slides-server": "dist/bin.js" } }, "sha512-Tj9DRr3Kik52CyGK5pHrl4zxHvjHxLSuxbbjmmtIcpWKLmp+8EDuvsrGgHRxjhbB86qxstZ9RnoD+OnEfh1iRA=="],
 
     "@dbx-tools/tunnel": ["@dbx-tools/tunnel@workspace:packages/js/node/tunnel"],
 
