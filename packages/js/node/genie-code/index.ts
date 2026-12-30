@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/genie-code";
-export const PACKAGE_VERSION = "0.11.117";
+export const PACKAGE_VERSION = "0.11.118";
 export * as config from "./src/config.ts";
 export * as contracts from "./src/contracts.ts";
 export * as install from "./src/install.ts";
