@@ -377,7 +377,7 @@ export function brandSynthesisPrompt(input: BrandSynthesisInput): string {
         ...source,
         ...(content ? { excerpt: content } : {}),
       })),
-      mobileVisualReferences: input.research.visualReferences.map((reference) => ({
+      visualReferences: input.research.visualReferences.map((reference) => ({
         platform: reference.platform,
         appName: reference.appName,
         pageUrl: reference.pageUrl,
@@ -490,32 +490,37 @@ async function brandIconCandidates(research: BrandResearch): Promise<BrandIconCa
           })(),
         ]
       : []),
-    ...research.visualReferences.flatMap((reference) =>
-      reference.images
-        .filter(
-          (
-            image,
-          ): image is typeof image & {
-            data: Uint8Array;
-            contentType: string;
-          } => image.role === "icon" && image.data !== undefined && image.contentType !== undefined,
-        )
-        .map(async (image): Promise<BrandIconCandidate> => {
-          const metadata = await sharp(image.data).metadata();
-          return {
-            source: reference.platform,
-            label: reference.appName,
-            pageUrl: reference.pageUrl,
-            image,
-            width: image.sourceWidth ?? metadata.width ?? 0,
-            height: image.sourceHeight ?? metadata.height ?? 0,
-            ...(image.sourceHasAlpha !== undefined
-              ? { hasAlpha: image.sourceHasAlpha }
-              : metadata.hasAlpha !== undefined
-                ? { hasAlpha: metadata.hasAlpha }
-                : {}),
-          };
-        }),
+    ...research.visualReferences.flatMap(({ platform, ...reference }) =>
+      platform === "web"
+        ? []
+        : reference.images
+            .filter(
+              (
+                image,
+              ): image is typeof image & {
+                data: Uint8Array;
+                contentType: string;
+              } =>
+                image.role === "icon" &&
+                image.data !== undefined &&
+                image.contentType !== undefined,
+            )
+            .map(async (image): Promise<BrandIconCandidate> => {
+              const metadata = await sharp(image.data).metadata();
+              return {
+                source: platform,
+                label: reference.appName,
+                pageUrl: reference.pageUrl,
+                image,
+                width: image.sourceWidth ?? metadata.width ?? 0,
+                height: image.sourceHeight ?? metadata.height ?? 0,
+                ...(image.sourceHasAlpha !== undefined
+                  ? { hasAlpha: image.sourceHasAlpha }
+                  : metadata.hasAlpha !== undefined
+                    ? { hasAlpha: metadata.hasAlpha }
+                    : {}),
+              };
+            }),
     ),
   ]);
   return candidates.sort((left, right) => {

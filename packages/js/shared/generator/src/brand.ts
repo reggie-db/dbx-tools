@@ -72,10 +72,13 @@ export const BrandPackageSourceSchema = z
 /** Source provenance included in a generated branding package. */
 export type BrandPackageSource = z.infer<typeof BrandPackageSourceSchema>;
 
-/** One fetched mobile-app image used as visual brand research. */
+/** One fetched image used as visual brand research. */
 export const BrandVisualImageSchema = z
   .object({
-    url: z.string().url().describe("Original mobile-store image URL."),
+    url: z.string().url().describe("Original image URL."),
+    alt: nonBlankString.optional().describe("What the image shows, from its page."),
+    width: z.number().int().positive().optional().describe("Embedded image width in pixels."),
+    height: z.number().int().positive().optional().describe("Embedded image height in pixels."),
     contentType: z.string().optional().describe("Fetched image media type."),
     dataUrl: z
       .string()
@@ -88,23 +91,29 @@ export const BrandVisualImageSchema = z
       .describe("Package-relative exported image path, when written by a CLI."),
   })
   .strict()
-  .describe("Mobile-store image reference used for brand inspiration.");
+  .describe("Image reference used for brand inspiration and imagery.");
 
-/** Mobile-store image used as visual brand research. */
+/** Image used as visual brand research. */
 export type BrandVisualImage = z.infer<typeof BrandVisualImageSchema>;
 
-/** App Store or Play Store page and its visual references. */
+/** App-store page or official website and its images. */
 export const BrandVisualReferenceSchema = z
   .object({
-    platform: z.enum(["ios", "android"]).describe("Mobile application platform."),
-    appName: nonBlankString.describe("Application name read from the store page."),
-    pageUrl: z.string().url().describe("Official application-store page."),
-    images: z.array(BrandVisualImageSchema).describe("Fetched app icon or screenshots."),
+    platform: z
+      .enum(["ios", "android", "web"])
+      .describe("Mobile application platform, or web for photos from the official website."),
+    appName: nonBlankString.describe(
+      "Application name read from the store page, or the website host.",
+    ),
+    pageUrl: z.string().url().describe("Official application-store page or website page."),
+    images: z
+      .array(BrandVisualImageSchema)
+      .describe("Fetched app icon, screenshots or website photos."),
   })
   .strict()
-  .describe("Mobile application visuals consulted during brand research.");
+  .describe("Application or website visuals consulted during brand research.");
 
-/** Mobile-store brand research reference. */
+/** Visual brand research reference. */
 export type BrandVisualReference = z.infer<typeof BrandVisualReferenceSchema>;
 
 /** Portable generated brand context with research provenance. */
@@ -119,7 +128,7 @@ export const BrandPackageSchema = z
     visualReferences: z
       .array(BrandVisualReferenceSchema)
       .default([])
-      .describe("iOS and Android application visuals used for inspiration."),
+      .describe("Application screenshots and official website photos."),
   })
   .strict()
   .describe("Generated branding package and its web research provenance.");

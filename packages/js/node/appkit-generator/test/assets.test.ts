@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { discoverBrandAssets, discoverMobileAppVisuals } from "../src/assets.ts";
+import {
+  discoverBrandAssets,
+  discoverMobileAppVisuals,
+  discoverPagePhotos,
+} from "../src/assets.ts";
 
 describe("brand asset discovery", () => {
   it("extracts a first-party inline vector logo ahead of social metadata", () => {
@@ -139,6 +143,34 @@ describe("mobile app visual discovery", () => {
       "https://cdn.example/screen-one.webp",
       "https://cdn.example/screen-two.webp",
     ]);
+  });
+
+  it("collects page photos once each and leaves out marks and navigation art", () => {
+    assert.deepEqual(
+      discoverPagePhotos(
+        `
+          <meta property="og:image" content="https://acme.example/social/store.jpg">
+          <meta property="og:image:alt" content="Our stores">
+          <nav><img src="/menu-promo.jpg"></nav>
+          <img src="/assets/logo_blue.png">
+          <img src="/tracking.gif">
+          <img alt="Company wordmark" src="/a.jpg">
+          <picture>
+            <source srcset="/small/crew.jpg 400w, /large/crew.jpg 1600w">
+            <img alt="  A crew at
+              the counter " src="/small/crew.jpg">
+          </picture>
+          <img src="/thumb/crew.jpg?w=200">
+          <figure><img data-src="/lobby.webp"><figcaption>The new lobby</figcaption></figure>
+        `,
+        "https://acme.example/about",
+      ),
+      [
+        { url: "https://acme.example/large/crew.jpg", alt: "A crew at the counter" },
+        { url: "https://acme.example/lobby.webp", alt: "The new lobby" },
+        { url: "https://acme.example/social/store.jpg", alt: "Our stores" },
+      ],
+    );
   });
 
   it("extracts the largest Apple picture icon instead of its placeholder image", () => {

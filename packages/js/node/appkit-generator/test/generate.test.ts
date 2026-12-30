@@ -696,8 +696,9 @@ describe("brand package generation", () => {
       },
     );
 
-    assert.equal(calls.filter(({ operation }) => operation === "search").length, 3);
-    assert.equal(calls.filter(({ operation }) => operation === "fetch").length, 3);
+    assert.equal(calls.filter(({ operation }) => operation === "search").length, 4);
+    // Two sources, the official page's markup, and one first-party page searched for photos.
+    assert.equal(calls.filter(({ operation }) => operation === "fetch").length, 4);
     assert.equal(synthesisInput?.research.sources.length, 2);
     assert.ok(synthesisInput?.research.sources.every((source) => source.fetched));
     for (const [source, width, height] of [
@@ -778,6 +779,83 @@ describe("brand package generation", () => {
         },
       ),
       /no public HTTPS sources/,
+    );
+  });
+
+  it("saves large detailed website photos and leaves out small and flat images", async () => {
+    const noise = (width: number, height: number) =>
+      sharp({
+        create: {
+          width,
+          height,
+          channels: 3,
+          background: "#808080",
+          noise: { type: "gaussian", mean: 128, sigma: 60 },
+        },
+      })
+        .jpeg()
+        .toBuffer();
+    const images: Record<string, Buffer> = {
+      "/lobby.jpg": await noise(2000, 1000),
+      "/thumb.jpg": await noise(400, 300),
+      "/banner.jpg": await sharp({
+        create: { width: 1600, height: 900, channels: 3, background: "#123456" },
+      })
+        .jpeg()
+        .toBuffer(),
+    };
+    const html =
+      '<img src="/thumb.jpg"><img src="/banner.jpg"><img alt="The new lobby" src="/lobby.jpg">';
+    const page = async (request: { url: string }) => ({
+      url: request.url,
+      status: 200,
+      contentType: "text/html",
+      content: html,
+      truncated: false,
+    });
+    const generated = await generateBrandPackage(
+      { name: "Acme" },
+      {
+        client: {
+          search: async ({ query }) => ({
+            query,
+            answer: "Acme",
+            model: "test",
+            citations: query.includes("apps") ? [] : [{ url: "https://acme.example/" }],
+          }),
+          fetch: page,
+          fetchAssetPage: page,
+          fetchImage: async ({ url }) => {
+            const data = images[new URL(url).pathname];
+            if (!data) throw new Error("Not found");
+            return { url, contentType: "image/jpeg", data };
+          },
+        },
+        synthesize: async () => profile,
+        generateArtwork: async () => undefined,
+      },
+    );
+    assert.deepEqual(
+      generated.visualReferences.map(({ images: photos, ...reference }) => ({
+        ...reference,
+        photos: photos.map(({ dataUrl: _dataUrl, ...photo }) => photo),
+      })),
+      [
+        {
+          platform: "web",
+          appName: "acme.example",
+          pageUrl: "https://acme.example/",
+          photos: [
+            {
+              url: "https://acme.example/lobby.jpg",
+              alt: "The new lobby",
+              contentType: "image/jpeg",
+              width: 1600,
+              height: 800,
+            },
+          ],
+        },
+      ],
     );
   });
 

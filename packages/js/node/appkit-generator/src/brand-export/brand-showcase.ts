@@ -106,6 +106,7 @@ export function renderBrandShowcase(brandPackage: BrandPackage): string {
   const icon = safeAsset(brand.assets.icon.light);
   const website = safeWebsite(brand.links.website);
   const screenshots = visualReferences
+    .filter(({ platform }) => platform !== "web")
     .flatMap((reference) =>
       reference.images.flatMap((image) =>
         (image.dataUrl ?? image.localPath)

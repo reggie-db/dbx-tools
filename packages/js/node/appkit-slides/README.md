@@ -123,10 +123,11 @@ permission to edit a deck.
 `deckBuilder()` returns an agent definition that builds a new deck or makes bulk edits
 to existing ones (adding multi-slide sections, combining or splitting decks, reordering
 sections, or updating many slides) from one request and any attached files. It follows
-the native `dbx-slides-whole-deck` and `dbx-slides-bulk-edit` skills, picks ready-made
-designs from the deck templates and catalog, runs writes from Code Mode, looks at the
-rendered result, fixes problems, and reuses a saved brand, or creates one,
-when `generator()` is registered.
+the native `dbx-slides-whole-deck` and `dbx-slides-bulk-edit` skills. It plans the slide
+sequence first, fills the skills' editorial layouts and deck templates in place, runs
+writes from Code Mode, looks at the rendered result and fixes problems. It reuses a saved
+brand, or creates one, when `generator()` is registered, and places the photos that brand
+collected from the official website.
 
 A run is not finished until the deck validates, has no severity 3 lint finding and
 has no empty placeholder. A second model then looks at every slide, up to twice, and

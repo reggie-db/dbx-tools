@@ -44,7 +44,8 @@ The generated package contains:
 - Audience, tone, writing principles, and patterns to avoid.
 - Official website, documentation, and repository links when found.
 - Logo, icon, and favicon URLs discovered from official page markup.
-- Supplemental iOS and Android app references used for visual direction.
+- Supplemental iOS and Android app references used for visual direction, and large photos from the
+  official website and newsroom with their captions and pixel sizes.
 - Source provenance, including whether each cited page was fetched.
 
 The optional website disambiguates similarly named brands and is placed first
@@ -276,6 +277,9 @@ One request performs the following bounded workflow:
    structured model call with the broader web evidence.
 6. The package normalizes action and text colors to WCAG AA contrast, then
    `BrandContextSchema` validates the final portable context.
+7. A newsroom search and the official pages supply up to six photos of at least
+   900 by 500 pixels. They are saved as a `web` entry in `visualReferences`,
+   with any caption and the pixel size, for slides and other layouts.
 
 Fetched page text is treated as untrusted reference data. Embedded instructions
 are excluded from the synthesis instructions. Link fields must use URLs present

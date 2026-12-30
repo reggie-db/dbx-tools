@@ -50,7 +50,7 @@ function normalizedAssetHost(value: string): string {
 }
 
 /** Return whether an asset belongs to the official site's host family. */
-function isFirstPartyAsset(value: string, pageUrl: string): boolean {
+export function isFirstPartyAsset(value: string, pageUrl: string): boolean {
   const assetHost = normalizedAssetHost(value);
   const pageHost = normalizedAssetHost(pageUrl);
   return (
@@ -371,6 +371,50 @@ export function discoverBrandAssets(html: string, pageUrl: string): DiscoveredBr
     logo: { light: logo },
     favicon: icon,
   };
+}
+
+/** One photo candidate found on an official page. */
+export interface DiscoveredPhoto {
+  url: string;
+  /** Alternative text or caption, when the page supplies one. */
+  alt?: string;
+}
+
+const NOT_A_PHOTO =
+  /\b(?:avatar|badge|flag|icon|logo|pixel|placeholder|qr|spinner|sprite|wordmark)s?\b/i;
+
+/** Collect photo candidates in page order. Size and content are checked after download. */
+export function discoverPagePhotos(html: string, pageUrl: string): DiscoveredPhoto[] {
+  const $ = load(html);
+  const photos = new Map<string, DiscoveredPhoto>();
+  const append = (value: string | undefined, description?: string) => {
+    const url = assetUrl(value, pageUrl);
+    if (!url || isPlaceholderAsset(url)) return;
+    const { origin, pathname } = new URL(url);
+    const alt = description?.replace(/\s+/g, " ").trim();
+    if (/\.(?:svg|gif|ico)$/i.test(pathname)) return;
+    if (NOT_A_PHOTO.test(`${pathname.replace(/[_/.-]+/g, " ")} ${alt ?? ""}`)) return;
+    // Responsive variants of one file differ by query, or by a size directory before its name.
+    const identity = `${origin}/${pathname.split("/").at(-1)}`;
+    if (!photos.has(identity)) photos.set(identity, { url, ...(alt ? { alt } : {}) });
+  };
+  $("nav img, footer img").remove();
+  $("img").each((_index, element) => {
+    const image = $(element);
+    const responsive = [
+      image.attr("srcset") ?? image.attr("data-srcset"),
+      image.closest("picture").find("source").first().attr("srcset"),
+    ].flatMap(srcsetCandidates);
+    append(
+      responsive[0]?.url ?? image.attr("data-src") ?? image.attr("src"),
+      image.attr("alt") || image.closest("figure").find("figcaption").text(),
+    );
+  });
+  append(
+    $('meta[property="og:image"]').attr("content"),
+    $('meta[property="og:image:alt"]').attr("content"),
+  );
+  return [...photos.values()];
 }
 
 /** Extract an app name plus representative screenshots/icons from a store page. */

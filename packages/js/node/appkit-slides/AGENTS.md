@@ -27,7 +27,8 @@ Package-scoped rules. The repository-wide rules in the root [AGENTS.md](../../..
   reordering or revising many slides), route through the native `dbx-slides-whole-deck`
   and `dbx-slides-bulk-edit` skills. Keep slides editable, use Mastra's native
   delegation and featured agents, and check native validation and lint, including empty
-  placeholders even at severity 1.
+  placeholders even at severity 1. For new work, use the skill's actual slide JSON
+  and input cards in the writing step. Check the rendered sequence as well as each slide.
 - Look up saved brands before authorized generation. Distinguish research,
   selection, generation, and actual application to the final deck.
 - Verify the delivered deck and revision with available native checks. Keep

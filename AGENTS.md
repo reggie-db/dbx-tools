@@ -79,7 +79,7 @@ behavior changes:
 
 - [CLI](packages/js/cli/dbx-tools/AGENTS.md): command ownership.
 - [`packages/js/node/appkit-mastra/AGENTS.md`](packages/js/node/appkit-mastra/AGENTS.md): adding MCP services, durable Raw Events, and run persistence.
-- [`packages/js/node/appkit-slides/AGENTS.md`](packages/js/node/appkit-slides/AGENTS.md): authoring slide decks through native dbx-slides.
+- [`packages/js/node/appkit-slides/AGENTS.md`](packages/js/node/appkit-slides/AGENTS.md): authoring decks with the native dbx-slides skill templates.
 - [`packages/js/ui/mastra/AGENTS.md`](packages/js/ui/mastra/AGENTS.md): assistant layout, activity, reasoning, and approval rendering.
 
 ## Code And Generation Rules

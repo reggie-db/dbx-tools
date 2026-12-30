@@ -28,6 +28,9 @@ import sharp from "sharp";
 import {
   discoverBrandAssets,
   discoverMobileAppVisuals,
+  discoverPagePhotos,
+  isFirstPartyAsset,
+  type DiscoveredPhoto,
   type DiscoveredBrandAssets,
 } from "./assets.ts";
 import { normalizeBrandImage } from "./images.ts";
@@ -119,13 +122,18 @@ export interface BrandResearch {
   assets?: DiscoveredBrandAssets;
   /** Downloaded official-site icon retained for final visual comparison. */
   officialIcon?: BrandResearchVisualImage;
-  /** iOS and Android app-store references used as supplemental visual research. */
+  /** App-store references and official website photos. */
   visualReferences: BrandResearchVisualReference[];
 }
 
 /** Fetched image retained in memory for multimodal synthesis. */
 export interface BrandResearchVisualImage {
   url: string;
+  /** What the image shows, from its page. */
+  alt?: string;
+  /** Pixel size of the normalized image. */
+  width?: number;
+  height?: number;
   /** App icon candidates are eligible as brand artwork fallbacks. */
   role?: "icon" | "reference";
   contentType?: string;
@@ -160,11 +168,10 @@ export function brandResearchQuery(request: BrandGenerationRequest): string {
   `);
 }
 
+type MobilePlatform = Exclude<BrandVisualReference["platform"], "web">;
+
 /** Build a targeted mobile-store search query for visual references. */
-function mobileStoreQuery(
-  request: BrandGenerationRequest,
-  platform: BrandVisualReference["platform"],
-): string {
+function mobileStoreQuery(request: BrandGenerationRequest, platform: MobilePlatform): string {
   const subject = brandRequestSubject(request);
   const site = platform === "ios" ? "apps.apple.com" : "play.google.com/store/apps";
   return `site:${site} ${JSON.stringify(subject)} official app`;
@@ -173,7 +180,7 @@ function mobileStoreQuery(
 /** Find one matching store page and download representative images. */
 async function researchMobileStore(
   request: BrandGenerationRequest,
-  platform: BrandVisualReference["platform"],
+  platform: MobilePlatform,
   client: BrandResearchClient,
   onProgress?: BrandProgressReporter,
   signal?: AbortSignal,
@@ -293,6 +300,122 @@ async function researchMobileStore(
     });
     return undefined;
   }
+}
+
+/** Website photos kept for one brand, and how many candidates are downloaded to find them. */
+const PHOTO_LIMIT = 6;
+const PHOTO_CANDIDATES = 18;
+const PHOTO_PAGES = 5;
+
+/** Smallest photo that can fill part of a page, and the least detail that sets it apart from flat art. */
+const PHOTO_MIN_WIDTH = 900;
+const PHOTO_MIN_HEIGHT = 500;
+const PHOTO_MIN_ENTROPY = 6;
+
+async function researchPhoto(
+  { url, alt }: DiscoveredPhoto,
+  client: BrandResearchClient,
+  signal?: AbortSignal,
+): Promise<BrandResearchVisualImage | undefined> {
+  try {
+    const image = await client.fetchImage({ url }, signal);
+    const { width, height, hasAlpha } = await sharp(image.data).metadata();
+    if (!width || !height || width < PHOTO_MIN_WIDTH || height < PHOTO_MIN_HEIGHT) return undefined;
+    if (hasAlpha || (await sharp(image.data).stats()).entropy < PHOTO_MIN_ENTROPY) return undefined;
+    const normalized = await normalizeBrandImage(image.data, "photo", signal);
+    const size = await sharp(normalized.data).metadata();
+    return {
+      url: image.url,
+      role: "reference",
+      ...(alt ? { alt } : {}),
+      ...normalized,
+      ...(size.width ? { width: size.width } : {}),
+      ...(size.height ? { height: size.height } : {}),
+      sourceWidth: width,
+      sourceHeight: height,
+    };
+  } catch (error) {
+    signal?.throwIfAborted();
+    logger.debug("website-photo-unavailable", { url, error: toError(error) });
+    return undefined;
+  }
+}
+
+/** Collect large photos from the official site and its newsroom. Failure leaves the brand without them. */
+async function researchWebsitePhotos(
+  request: BrandGenerationRequest,
+  official: { url: string; html?: string },
+  sources: readonly BrandResearchSource[],
+  client: BrandResearchClient,
+  onProgress?: BrandProgressReporter,
+  signal?: AbortSignal,
+): Promise<BrandResearchVisualReference | undefined> {
+  const host = new URL(official.url).hostname.replace(/^www\./, "");
+  await onProgress?.({
+    type: "progress",
+    stage: "visuals",
+    status: "running",
+    message: `Looking for photos on ${host}`,
+    url: official.url,
+  });
+  const newsroom = await client
+    .search(
+      {
+        query: `site:${host} ${brandRequestSubject(request)} newsroom photos of customers and products`,
+      },
+      signal,
+    )
+    .catch((error: unknown) => {
+      signal?.throwIfAborted();
+      logger.debug("newsroom-search-failed", { error: toError(error) });
+      return { citations: [] };
+    });
+  const pages = new Set(
+    [...sources, ...newsroom.citations]
+      .map(({ url }) => publicHttpsUrl(url))
+      .filter((url): url is string => Boolean(url && isFirstPartyAsset(url, official.url))),
+  );
+  pages.delete(official.url);
+  const found = await Promise.all([
+    official.html ? discoverPagePhotos(official.html, official.url) : [],
+    ...[...pages].slice(0, PHOTO_PAGES).map(async (url) => {
+      try {
+        const page = await client.fetchAssetPage({ url, maxLength: ASSET_HTML_MAX_LENGTH }, signal);
+        return discoverPagePhotos(page.content, page.url);
+      } catch (error) {
+        signal?.throwIfAborted();
+        logger.debug("photo-page-unavailable", { url, error: toError(error) });
+        return [];
+      }
+    }),
+  ]);
+  // Take pages in turn, so one gallery does not supply every photo.
+  const candidates = new Map<string, DiscoveredPhoto>();
+  for (let index = 0; index < Math.max(...found.map(({ length }) => length)); index += 1) {
+    for (const photos of found) {
+      const photo = photos[index];
+      if (photo && !candidates.has(photo.url)) candidates.set(photo.url, photo);
+    }
+  }
+  const images = (
+    await Promise.all(
+      [...candidates.values()]
+        .slice(0, PHOTO_CANDIDATES)
+        .map((photo) => researchPhoto(photo, client, signal)),
+    )
+  )
+    .filter((image) => image !== undefined)
+    .slice(0, PHOTO_LIMIT);
+  await onProgress?.({
+    type: "progress",
+    stage: "visuals",
+    status: "running",
+    message: `Found ${images.length} photos on ${host}`,
+    url: official.url,
+  });
+  return images.length
+    ? { platform: "web", appName: host, pageUrl: official.url, images }
+    : undefined;
 }
 
 /** Return a normalized public HTTPS URL or `undefined`. */
@@ -619,12 +742,21 @@ export async function researchBrand(
       return undefined;
     }
   };
-  const [logo, icon, favicon, officialIconReference] = await Promise.all([
+  const [logo, icon, favicon, officialIconReference, photos] = await Promise.all([
     embedded(discovered.logo.light, "logo"),
     embedded(discovered.icon.light, "icon"),
     embedded(discovered.favicon, "favicon"),
     officialIcon(),
+    researchWebsitePhotos(
+      request,
+      { url: officialPageUrl, ...(officialHtml ? { html: officialHtml.content } : {}) },
+      sources,
+      client,
+      options.onProgress,
+      signal,
+    ),
   ]);
+  if (photos) visualReferences.push(photos);
   const appIcon = visualReferences
     .flatMap((reference) => reference.images)
     .find((image) => image.role === "icon" && image.data);

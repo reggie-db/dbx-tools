@@ -13,6 +13,7 @@ const IMAGE_BOUNDS = {
   favicon: { width: 64, height: 64 },
   iconReference: { width: 1024, height: 1024 },
   reference: { width: 1024, height: 1024 },
+  photo: { width: 1600, height: 1600 },
 } as const;
 
 const ICON_SAFE_AREA = 0.78;
@@ -253,7 +254,7 @@ export async function normalizeBrandImage(
     limitInputPixels: 16 * 1024 * 1024,
     pages: 1,
   });
-  const screenshot = purpose === "reference";
+  const photographic = purpose === "reference" || purpose === "photo";
   const square = purpose === "icon" || purpose === "favicon";
   const data = square
     ? await normalizeSquareIcon(
@@ -261,7 +262,7 @@ export async function normalizeBrandImage(
         IMAGE_BOUNDS[purpose],
       )
     : await (
-        screenshot
+        photographic
           ? pipeline
               .resize({ ...IMAGE_BOUNDS[purpose], fit: "inside", withoutEnlargement: true })
               .flatten({ background: "#ffffff" })
@@ -278,7 +279,7 @@ export async function normalizeBrandImage(
   if (alpha?.max === 0) {
     throw new TypeError("Converted brand image is fully transparent");
   }
-  return { data, contentType: screenshot ? "image/jpeg" : "image/png" };
+  return { data, contentType: photographic ? "image/jpeg" : "image/png" };
 }
 
 /** Fit model-generated artwork inside a square transparent safe area. */

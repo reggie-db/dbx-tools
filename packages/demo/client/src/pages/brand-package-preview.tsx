@@ -21,6 +21,8 @@ interface BrandAssetPreviewProps {
   className?: string;
 }
 
+const PLATFORM_LABELS = { ios: "iOS", android: "Android", web: "Website" } as const;
+
 function BrandAssetPreview({ source, label, className }: BrandAssetPreviewProps) {
   const { resolveAsset } = useBrand();
   const [failedSource, setFailedSource] = useState<string>();
@@ -273,8 +275,8 @@ export function BrandPackagePreview({
                 </div>
               </section>
               {brandPackage?.visualReferences.length ? (
-                <section className="space-y-6" aria-label="Mobile app references">
-                  <h3 className="text-sm font-semibold">Mobile app references</h3>
+                <section className="space-y-6" aria-label="App and website images">
+                  <h3 className="text-sm font-semibold">App and website images</h3>
                   {brandPackage.visualReferences.map((reference) => (
                     <div key={reference.pageUrl} className="min-w-0 space-y-3">
                       <a
@@ -285,7 +287,7 @@ export function BrandPackagePreview({
                       >
                         {reference.appName}
                         <span className="text-muted-foreground">
-                          · {reference.platform === "ios" ? "iOS" : "Android"}
+                          · {PLATFORM_LABELS[reference.platform]}
                         </span>
                         <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
                       </a>
@@ -299,7 +301,7 @@ export function BrandPackagePreview({
                           <figure key={image.url} className="brand-mobile-reference">
                             <BrandAssetPreview
                               source={image.dataUrl ?? image.url}
-                              label={`${reference.appName} store reference ${index + 1}`}
+                              label={image.alt ?? `${reference.appName} image ${index + 1}`}
                               className="h-56 max-w-64 object-contain"
                             />
                           </figure>

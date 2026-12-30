@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@opencode'
 created_date: '2026-12-29T06:03:14Z'
-updated_date: '2026-12-29T13:44:52Z'
+updated_date: '2026-12-30T01:05:36Z'
 labels: []
 dependencies: []
 priority: high
@@ -39,6 +39,8 @@ Asked in the deployed demo on December 29, 2026: "now craete a net new deck with
 
 <!-- SECTION:PLAN:BEGIN -->
 Verify deployed trace and the native slides runtime, connect reusable templates and saved assets to chat, then check a newly authored deck in rendered output before closing.
+
+Use the native skill catalog and its editorial variants as design sources. Compare the same saved-brand brief in direct builds with two models, inspect the output against the corporate reference layouts, then refine template selection and visual review.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -55,4 +57,8 @@ Local rerun of the original prompt with databricks-gpt-6-astra, Code Mode auto a
 User report, live demo with dbx-slides 0.1.6: templates do not look like the designed slides in the dbx-slides repo. Cause: executive-brief, business-review and project-proposal are generated from the plain wireframe components; the 24 designed slides in decks/dbx-tools ship only as an example deck and are not offered as templates or in the skill catalog. In that run the agent also never read dbx-slides-business-value, named the deck fictional, and stopped on a gpt-5-6-terra rate limit after two of six slides, leaving raw slots. Designed layouts are being turned into templates and catalog entries from one source.
 
 Superseded direction: the user does not want slide templates added. Template work was stopped and removed. Deck creation moves to a dedicated builder agent, tracked separately.
+
+The latest request explicitly resumes template work and asks for more variety from existing dbx-slides skill resources.
+
+December 29, later: the builder now takes slides from 20 room-scale editorial layouts in dbx-slides (examples/databricks-sales-components), starter templates are built from them, and brand generation saves up to six website photos. Local direct builds with a saved Delta brand on databricks-gpt-6-luna and databricks-claude-opus-5-5, 7 and 15 slides, reviewed as contact sheets: 15 distinct-layout slides, real aircraft and staff photos, no fictional label. Before this work the same brief produced small type on white with repeated cards. Fixed in dbx-slides: JPG renders were labeled image/png and Claude rejected the request mid-run. Still weak: runs of white slides, photos that rarely show airports, and occasional overlapping labels. Criteria 2-5 stay open until verified on the deployed demo with released packages.
 <!-- SECTION:NOTES:END -->
