@@ -8,13 +8,12 @@ import { agentStorageSchemaName } from "@dbx-tools/appkit-mastra";
 import { createAuthClient } from "@dbx-tools/auth";
 import { parseArgv } from "@dbx-tools/cli-args";
 import { spawn } from "@dbx-tools/core";
+import { DEMO_AGENT_IDS } from "@dbx-tools/demo/shared/agent-ids.ts";
 import { LakebaseClient, parseAddress } from "@dbx-tools/lakebase";
 import { log, toError } from "@dbx-tools/shared-core";
 import { Client } from "pg";
 import { parse } from "yaml";
 import { z } from "zod";
-
-import { DEMO_AGENT_IDS } from "../packages/demo/shared/agent-ids.ts";
 
 const logger = log.logger("demo:deploy");
 const ROOT = process.cwd();

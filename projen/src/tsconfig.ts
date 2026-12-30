@@ -48,6 +48,9 @@ const BASE_COMPILER_OPTIONS: javascript.TypeScriptCompilerOptions = {
   tsBuildInfoFile: ".tmp/tsbuildinfo/root.tsbuildinfo",
 };
 
+/** Root-owned TypeScript sources: the projenrc entry point, root tests, and repository scripts. */
+const ROOT_INCLUDE = [".projenrc.ts", "test/**/*.ts", "test/**/*.tsx", "scripts/**/*.ts"];
+
 /**
  * Emits `tsconfig.base.json` and `tsconfig.json` for the monorepo root program.
  * Packages type-check against their own projen-generated tsconfigs via `compile`.
@@ -78,7 +81,7 @@ export class DBXToolsRootTsconfig extends Component {
         jsx: javascript.TypeScriptJsxMode.REACT_JSX,
         ...options.compilerOptions,
       },
-      include: [".projenrc.ts", "test/**/*.ts", "test/**/*.tsx", ...(options.include ?? [])],
+      include: [...new Set([...ROOT_INCLUDE, ...(options.include ?? [])])],
       exclude: ["node_modules", "**/dist", "**/node_modules"],
     });
   }

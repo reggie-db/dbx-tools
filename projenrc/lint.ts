@@ -94,6 +94,7 @@ export function configureLint(root: projectJs.DBXToolsNodeProject): void {
   lint.addLintPattern(".projenrc.ts");
   lint.addLintPattern("projenrc");
   lint.addLintPattern("test");
+  lint.addLintPattern("scripts");
 
   const formatCommand = `prettier ${FORMAT_PATHS.join(" ")}`;
   const formatTask = root.tasks.tryFind("format")!;

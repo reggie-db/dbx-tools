@@ -492,7 +492,8 @@
             "packages/demo",
             ".projenrc.ts",
             "projenrc",
-            "test"
+            "test",
+            "scripts"
           ],
           "receiveArgs": true
         }

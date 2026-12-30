@@ -30,7 +30,9 @@ runtime tags.
 Use `packageDefaults` for native options shared by every discovered package,
 such as `{ publishable: false }`; reserve `resolvePackageOptions` for genuine
 per-package differences. Use `rootTsconfig` only for repository-wide compiler
-differences; root tests, Bun/Node types, and React JSX are already included.
+differences; root tests, `scripts/**/*.ts`, Bun/Node types, and React JSX are
+already included. Root sources that import package source type-check that source
+under the root's stricter flags, such as `noImplicitOverride`.
 
 Use `DBXToolsTypeScriptProject` itself as the root when one package needs the
 same Bun workspace, repository, task, and release defaults without a separate

@@ -73,6 +73,7 @@ describe("external project roots", () => {
     assert.deepEqual(projenTsconfig.include, [".projenrc.ts", "projenrc/**/*.ts"]);
     const rootTsconfig = readProjenTsconfig(join(outdir, "tsconfig.json"));
     assert.deepEqual(rootTsconfig.compilerOptions?.types, ["node", "bun"]);
+    assert.ok(rootTsconfig.include?.includes("scripts/**/*.ts"));
   });
 
   it("reuses generated repository metadata when staged source has no Git directory", () => {
@@ -107,7 +108,7 @@ describe("external project roots", () => {
     assert.equal(manifest.repository?.url, "git+https://github.com/example-org/staged.git");
     const tsconfig = readProjenTsconfig(join(outdir, "tsconfig.json"));
     assert.equal(tsconfig.compilerOptions?.noUncheckedIndexedAccess, false);
-    assert.ok(tsconfig.include?.includes("scripts/**/*.ts"));
+    assert.equal(tsconfig.include?.filter((path) => path === "scripts/**/*.ts").length, 1);
   });
 
   it("supports a standalone compiling TypeScript workspace root", () => {

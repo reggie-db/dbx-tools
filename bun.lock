@@ -13,6 +13,7 @@
         "@dbx-tools/cli-args": "workspace:*",
         "@dbx-tools/cli-service": "workspace:*",
         "@dbx-tools/core": "workspace:*",
+        "@dbx-tools/demo": "workspace:*",
         "@dbx-tools/dev": "workspace:*",
         "@dbx-tools/lakebase": "workspace:*",
         "@dbx-tools/model": "workspace:*",

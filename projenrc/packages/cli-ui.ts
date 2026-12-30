@@ -34,7 +34,7 @@ const FEATURE_PEERS = [...new Set(Object.values(FEATURE_PACKAGES).flat())].sort(
 const WORKSPACE_PREFIX = `@${SCOPE}/`;
 
 /** CLI, UI, and demo package dependency and metadata specifications. */
-export const CLI_UI_PACKAGE_SPECS = [
+export const CLI_UI_PACKAGE_SPECS: readonly PackageSpec[] = [
   {
     identifier: "ui-slides",
     tag: "ui",
@@ -161,6 +161,8 @@ export const CLI_UI_PACKAGE_SPECS = [
   {
     identifier: "demo",
     path: "packages/demo",
+    // Root deployment scripts read the agent identifiers the demo registers.
+    exports: { "./shared/agent-ids.ts": "./shared/agent-ids.ts" },
     workspaceDeps: [
       "appkit",
       "appkit-generator",

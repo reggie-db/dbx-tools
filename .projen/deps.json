@@ -41,6 +41,11 @@
       "type": "build"
     },
     {
+      "name": "@dbx-tools/demo",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/dev",
       "version": "workspace:*",
       "type": "build"
