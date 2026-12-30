@@ -14,6 +14,7 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DataGrid } from "../src/react/data-grid.tsx";
 
+import { prettySource } from "../src/react/markdown.tsx";
 import {
   genieActivityItems,
   isEmptyToolObject,
@@ -30,7 +31,6 @@ import {
   webSearchResultLabel,
 } from "../src/react/tool-pill.tsx";
 
-import { prettySource } from "../src/react/markdown.tsx";
 import type { ToolEvent } from "../src/react/types.ts";
 
 describe("tool activity adapter", () => {

@@ -28,7 +28,8 @@ import {
 } from "./smart-router-panes.ts";
 
 const SMART_ROUTER_MODEL = "smart-router";
-const AI_DECIDE_MODEL = "ai-decide";
+/** Default AI Decide tier model; the picker offers every `ai-decide-<tier>` id the gateway lists. */
+const AI_DECIDE_DEFAULT_MODEL = "ai-decide-economy";
 const GENIE_VALUE = "__genie__";
 const COMPOSER_ICON_ACTION_CLASS =
   "size-7 shrink-0 rounded-full border border-input bg-background p-0 shadow-xs hover:bg-accent hover:text-accent-foreground";
@@ -61,12 +62,12 @@ function defaultPanes(
       }),
     );
   }
-  if (models.some((model) => model.name === AI_DECIDE_MODEL)) {
+  if (models.some((model) => model.name === AI_DECIDE_DEFAULT_MODEL)) {
     panes.push(
       createPane({
         kind: "mastra",
         title: "AI Decide",
-        initialModel: AI_DECIDE_MODEL,
+        initialModel: AI_DECIDE_DEFAULT_MODEL,
       }),
     );
   }
@@ -229,9 +230,7 @@ const SmartRouter = () => {
         title:
           initialModel === SMART_ROUTER_MODEL
             ? "Smart Router"
-            : initialModel === AI_DECIDE_MODEL
-              ? "AI Decide"
-              : (model?.displayName ?? model?.name ?? "Mastra default"),
+            : (model?.displayName ?? model?.name ?? "Mastra default"),
         initialModel,
       }),
     ]);
@@ -390,7 +389,6 @@ const ModelChatPane = ({
       : {
           agentId: "models",
           model: pane.initialModel,
-          aiDecideObjective: pane.initialModel === AI_DECIDE_MODEL ? "economy" : undefined,
           conversationHistory: "browser",
         }),
     showSelectedModel: true,

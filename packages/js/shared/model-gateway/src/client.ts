@@ -1,21 +1,39 @@
 /**
- * Browser-safe client for model discovery through the gateway.
+ * Browser-safe client for model discovery and AI Decide session state.
  *
  * @module
  */
 
+import { AiDecideObservationSchema, type AiDecideObservation } from "@dbx-tools/shared-model";
+import type { z } from "zod";
+
+import {
+  AiDecideSessionResponseSchema,
+  AiDecideUpgradeInputSchema,
+  AiDecideUpgradeSchema,
+  type AiDecideSessionResponse,
+  type AiDecideUpgrade,
+  type AiDecideUpgradeInput,
+} from "./ai-decide.ts";
 import {
   GatewayErrorResponseSchema,
   ModelListResponseSchema,
   type GatewayErrorResponse,
   type ModelListResponse,
 } from "./models.ts";
-import { MODEL_GATEWAY_ROUTES } from "./routes.ts";
+import {
+  aiDecideDecisionPath,
+  aiDecideSessionPath,
+  aiDecideUpgradePath,
+  MODEL_GATEWAY_ROUTES,
+} from "./routes.ts";
 
 /** Construction options for {@link createModelGatewayClient}. */
 export interface ModelGatewayClientOptions {
   /** Gateway base URL. Defaults to the active browser origin. */
   readonly baseUrl?: string | URL;
+  /** Headers sent with every request, such as the gateway bearer token. */
+  readonly headers?: Readonly<Record<string, string>>;
   /** Injectable fetch implementation for tests or custom browser transports. */
   readonly fetch?: (
     ...args: Parameters<typeof globalThis.fetch>
@@ -31,9 +49,19 @@ export interface ListModelsOptions {
   readonly signal?: AbortSignal;
 }
 
-/** Browser-safe model discovery client. */
+/** Browser-safe model-gateway client. */
 export interface ModelGatewayClient {
   listModels(options?: ListModelsOptions): Promise<ModelListResponse>;
+  /** Read one AI Decide decision record, including what AI Decide was shown. */
+  aiDecideDecision(decisionId: string, signal?: AbortSignal): Promise<AiDecideObservation>;
+  /** Read sticky routing, the upgrade floor and recent decisions for one session. */
+  aiDecideSession(sessionId: string, signal?: AbortSignal): Promise<AiDecideSessionResponse>;
+  /** Ask for a stronger model on the session's next routed request. */
+  requestAiDecideUpgrade(
+    sessionId: string,
+    input: AiDecideUpgradeInput,
+    signal?: AbortSignal,
+  ): Promise<AiDecideUpgrade>;
 }
 
 /** HTTP error returned by the model gateway. */
@@ -52,38 +80,71 @@ export function createModelGatewayClient(
   options: ModelGatewayClientOptions = {},
 ): ModelGatewayClient {
   const fetcher = options.fetch ?? globalThis.fetch;
+  const request = async <T extends z.ZodType>(
+    schema: T,
+    path: string,
+    init: RequestInit = {},
+    search?: URLSearchParams,
+  ): Promise<z.output<T>> => {
+    const url = gatewayUrl(options.baseUrl, path);
+    search?.forEach((value, name) => url.searchParams.set(name, value));
+    const response = await fetcher(url, {
+      ...init,
+      headers: { ...options.headers, ...(init.headers as Record<string, string> | undefined) },
+    });
+    const payload: unknown = await response.json();
+    if (!response.ok) {
+      const error = GatewayErrorResponseSchema.safeParse(payload);
+      throw new ModelGatewayClientError(response.status, error.success ? error.data : undefined);
+    }
+    return schema.parse(payload);
+  };
   return {
-    async listModels(request: ListModelsOptions = {}) {
-      const url = modelsUrl(options.baseUrl);
-      if (request.search?.trim()) url.searchParams.set("search", request.search.trim());
-      if (request.catalog === true) url.searchParams.set("catalog", "true");
-      const response = await fetcher(url, {
-        headers: request.codex ? { Originator: "codex" } : undefined,
-        signal: request.signal,
+    listModels(query: ListModelsOptions = {}) {
+      const search = new URLSearchParams();
+      if (query.search?.trim()) search.set("search", query.search.trim());
+      if (query.catalog === true) search.set("catalog", "true");
+      return request(
+        ModelListResponseSchema,
+        MODEL_GATEWAY_ROUTES.models,
+        {
+          ...(query.codex ? { headers: { Originator: "codex" } } : {}),
+          ...(query.signal ? { signal: query.signal } : {}),
+        },
+        search,
+      );
+    },
+    aiDecideDecision(decisionId, signal) {
+      return request(AiDecideObservationSchema, aiDecideDecisionPath(decisionId), {
+        ...(signal ? { signal } : {}),
       });
-      const payload: unknown = await response.json();
-      if (!response.ok) {
-        const error = GatewayErrorResponseSchema.safeParse(payload);
-        throw new ModelGatewayClientError(response.status, error.success ? error.data : undefined);
-      }
-      return ModelListResponseSchema.parse(payload);
+    },
+    aiDecideSession(sessionId, signal) {
+      return request(AiDecideSessionResponseSchema, aiDecideSessionPath(sessionId), {
+        ...(signal ? { signal } : {}),
+      });
+    },
+    requestAiDecideUpgrade(sessionId, input, signal) {
+      return request(AiDecideUpgradeSchema, aiDecideUpgradePath(sessionId), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(AiDecideUpgradeInputSchema.parse(input)),
+        ...(signal ? { signal } : {}),
+      });
     },
   };
 }
 
-function modelsUrl(baseUrl: string | URL | undefined): URL {
+function gatewayUrl(baseUrl: string | URL | undefined, path: string): URL {
   if (baseUrl !== undefined) {
     const base = new URL(baseUrl.toString());
-    return new URL(
-      MODEL_GATEWAY_ROUTES.models.slice(1),
-      base.href.endsWith("/") ? base : `${base.href}/`,
-    );
+    return new URL(path.slice(1), base.href.endsWith("/") ? base : `${base.href}/`);
   }
   const location = (globalThis as { location?: { href: string } }).location;
   if (!location) {
     throw new Error("Model gateway baseUrl is required outside a browser");
   }
-  return new URL(MODEL_GATEWAY_ROUTES.models, location.href);
+  return new URL(path, location.href);
 }
 
 function errorMessage(status: number, response: GatewayErrorResponse | undefined): string {

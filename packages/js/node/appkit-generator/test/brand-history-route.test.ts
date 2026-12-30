@@ -1,5 +1,5 @@
-import type { AddressInfo } from "node:net";
 import { once } from "node:events";
+import type { AddressInfo } from "node:net";
 import {
   CacheManager,
   type CallerContext,
@@ -15,9 +15,9 @@ import { type BrandHistoryEntry, GENERATOR_ROUTES } from "@dbx-tools/shared-gene
 import express from "express";
 import { describe, expect, it, vi } from "vitest";
 
+import { brand } from "./fixtures.ts";
 import { updateBrandHistory } from "../src/brand-history.ts";
 import { GeneratorPlugin } from "../src/plugin.ts";
-import { brand } from "./fixtures.ts";
 
 /** Write the list where a chat tool running inside `userId`'s AppKit scope put it. */
 function seedAsCaller(plugin: GeneratorPlugin, userId: string, brands: BrandHistoryEntry[]) {

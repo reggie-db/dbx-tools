@@ -1,7 +1,7 @@
 # Use the dbx CLI and local services
 
-The `dbx` CLI provides Databricks authentication, native OpenCode and Genie Code
-launchers, Lakebase proxying, model gateways, Graphiti, gated tunnels, AppKit
+The `dbx` CLI provides Databricks authentication, a Genie Code launcher, Lakebase
+proxying, model gateways, Graphiti, gated tunnels, AppKit
 environment export, and current-user services. Use it when a local process needs
 Databricks identity or a workspace-backed capability without adding that
 orchestration to the application itself.
@@ -30,29 +30,17 @@ selection, listener settings, and connection URL formatting.
 
 ## Run agent development workflows
 
-Run native OpenCode with Databricks models and AI Decide routing through
-`dbx opencode`. The launcher installs or updates the supported OpenCode CLI
-globally, then upserts the independently installable Databricks model-provider
-and AI Decide plugins in the global OpenCode configuration.
-Interactive sessions default to `databricks/auto`. OpenCode's native standalone
-mode gives each launch its own server and plugin configuration. Existing
-OpenCode arguments, configuration, tools, MCPs, instructions, permissions,
-history, subagents, and compaction remain native. Pass `--no-standalone` before
-native OpenCode arguments when an existing background service is intentional.
+Run Genie Code with an AI Decide virtual model to let the model gateway choose a
+concrete workspace model for each request:
 
-The provider plugin exposes compatible real models. One profile uses
-`databricks/<model>`; multiple profiles use explicit dash-cased model prefixes.
-The separate AI Decide plugin adds AI Decide - Auto plus one selector for every
-eligible catalog-owned objective tier and routes once per user turn by default.
-Auto considers all eligible tiers. A tier selector considers only accessible
-members of that tier and uses the catalog's definition as routing guidance.
-The catalog owns tier IDs, membership, and descriptions; dbx-tools does not
-derive them from model names, versions, or publishers. Each decision publishes
-a native durable OpenCode session metadata event with readable selection text
-and the structured routing result. See the
-[@dbx-tools/opencode guide](../packages/js/node/opencode/README.md),
-[@dbx-tools/opencode-model-provider guide](../packages/js/node/opencode-model-provider/README.md),
-and [@dbx-tools/opencode-ai-decide guide](../packages/js/node/opencode-ai-decide/README.md).
+```sh
+dbx genie --profile MY-PROFILE --model ai-decide-auto
+```
+
+The other AI Decide ids (`ai-decide-frontier`, `ai-decide-advanced`,
+`ai-decide-fast`, and `ai-decide-economy`) and `smart-router` select other
+routing policies. Routing, fallback, and rate-limit behavior belong to the
+[@dbx-tools/appkit-model-gateway guide](../packages/js/node/appkit-model-gateway/README.md).
 
 Run Genie Code with dbx-tools model discovery and authentication. Arguments
 that the wrapper does not own are forwarded to Genie Code. The CLI

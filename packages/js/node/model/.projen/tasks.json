@@ -155,6 +155,7 @@
             "./test/policy.test.ts",
             "./test/reasoning-translation.test.ts",
             "./test/resolve.test.ts",
+            "./test/selection.test.ts",
             "./test/usage.test.ts"
           ]
         }

@@ -7,7 +7,7 @@
 import { z } from "zod";
 
 /** Current operational event wire contract. */
-export const MODEL_EVENT_VERSION = 5;
+export const MODEL_EVENT_VERSION = 6;
 
 /** Normalized provider-reported token counts; omitted counts are unknown, not zero. */
 export const ModelTokenUsageSchema = z
@@ -200,6 +200,14 @@ const RequestSelectionSchema = z
   })
   .strict();
 
+/** Router that chose a model for a virtual model request. */
+const RouterSchema = z.enum(["ai-decide", "smart-router"]).describe("Router that was called.");
+
+/** How a request's candidate list was produced. */
+const RouteStrategySchema = z
+  .enum(["explicit", "chain", "ai-decide", "smart-router"])
+  .describe("Concrete model, fallback chain, AI Decide, or Smart Router.");
+
 const AttemptIdentitySchema = RequestEventBaseSchema.extend({
   requestedModel: RequestSelectionSchema.shape.requestedModel,
   actualModel: z.string().min(1).describe("Privacy-safe concrete model attempted upstream."),
@@ -318,11 +326,60 @@ export const ModelEventSchema = z.discriminatedUnion("type", [
       .describe("Successful non-429 probe status that demonstrated recovery."),
   }).strict(),
   RequestEventBaseSchema.extend({
-    type: z.literal("chain.moved"),
-    chain: z.string().min(1).describe("Configured virtual model name."),
-    from: z.number().int().nonnegative().describe("Previous zero-based chain member position."),
-    to: z.number().int().nonnegative().describe("Selected zero-based chain member position."),
-    reason: z.literal("rate-limit").describe("Reason for chain movement."),
+    type: z.literal("router.started"),
+    router: RouterSchema,
+    profileIndex: AttemptIdentitySchema.shape.profileIndex,
+    attempt: z.number().int().positive().describe("Ordered router call number for the request."),
+  }).strict(),
+  RequestEventBaseSchema.merge(ModelFailureSchema)
+    .extend({
+      type: z.literal("router.completed"),
+      router: RouterSchema,
+      profileIndex: AttemptIdentitySchema.shape.profileIndex,
+      attempt: z.number().int().positive().describe("Ordered router call number for the request."),
+      status: z
+        .number()
+        .int()
+        .min(100)
+        .max(599)
+        .optional()
+        .describe("Observed router HTTP status; omitted when the call failed before headers."),
+      durationMs: z.number().nonnegative().describe("Monotonic router call time."),
+    })
+    .strict(),
+  RequestEventBaseSchema.merge(RequestSelectionSchema)
+    .extend({
+      type: z.literal("route.selected"),
+      strategy: RouteStrategySchema,
+      tier: z.string().min(1).optional().describe("AI Decide tier, or auto, for AI Decide routes."),
+      actualModel: z.string().min(1).describe("Privacy-safe concrete model selected first."),
+      source: z
+        .enum(["router", "affinity", "cache", "replan", "upgrade", "fallback"])
+        .describe("Whether a router call, sticky reuse, an upgrade floor, or fail-open chose it."),
+      candidates: z
+        .number()
+        .int()
+        .nonnegative()
+        .describe("Eligible candidates the strategy chose from."),
+      confidence: z.number().min(0).max(1).optional().describe("Router-reported confidence."),
+      decisionId: z
+        .string()
+        .uuid()
+        .optional()
+        .describe("AI Decide decision record identifier; the record itself is never an event."),
+    })
+    .strict(),
+  RequestEventBaseSchema.extend({
+    type: z.literal("route.moved"),
+    strategy: RouteStrategySchema,
+    requestedModel: RequestSelectionSchema.shape.requestedModel,
+    from: z.number().int().nonnegative().describe("Previous zero-based candidate position."),
+    to: z.number().int().nonnegative().describe("Next zero-based candidate position."),
+    fromModel: z.string().min(1).describe("Privacy-safe model that failed."),
+    toModel: z.string().min(1).describe("Privacy-safe model tried next."),
+    reason: z
+      .enum(["rate-limit", "unavailable", "incompatible", "timeout"])
+      .describe("Failure class that moved the request to the next candidate."),
   }).strict(),
   RequestEventBaseSchema.merge(RequestSelectionSchema)
     .extend({

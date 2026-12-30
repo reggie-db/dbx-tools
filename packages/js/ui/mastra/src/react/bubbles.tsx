@@ -37,11 +37,11 @@ import {
   shouldShowAssistantResponseStatus,
 } from "./_assistant-response-status.tsx";
 import { CHAT_PROMPT_TEXT_CLASS } from "./_chat-prompt-style.ts";
+import { ChatLinkSafetyContext } from "./_link-safety.tsx";
 import { AssistantActivity } from "./assistant-activity.tsx";
 import { MarkdownWithEmbeds } from "./embed-slots.tsx";
 import { ExportMenu } from "./export-menu.tsx";
 import { FeedbackControls } from "./feedback-controls.tsx";
-import { ChatLinkSafetyContext } from "./_link-safety.tsx";
 import { ToolMarkdown } from "./markdown.tsx";
 import {
   SelectedModelPill,

@@ -42,6 +42,10 @@ import {
 import {
   aiDecideCandidates,
   AiDecideRouterService,
+  aiDecideTiersFor,
+  aiDecideVirtualEndpoint,
+  routingSession,
+  SMART_ROUTER_ENDPOINT,
   uiModelMessages,
   SmartRouterService,
   smartRouterCandidates,
@@ -63,19 +67,21 @@ import {
 import {
   createDatabricksImageModel,
   createDatabricksLanguageModel,
+  gatewayDecode,
   type DatabricksImageModel,
   type DatabricksLanguageModel,
 } from "@dbx-tools/model-protocol";
 import { isRecord, log } from "@dbx-tools/shared-core";
 import type { ModelOptimization, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import {
-  AI_DECIDE_MODEL_ID,
+  aiDecideTierFromModelId,
   SMART_ROUTER_MODEL_ID,
   SmartRouterObservationSchema,
-  isAiDecideModelId,
   isSmartRouterModelId,
+  type AiDecideUpgrade,
+  type AiDecideUpgradeInput,
 } from "@dbx-tools/shared-model-gateway";
-import { RequestContext } from "@mastra/core/request-context";
+import { MASTRA_THREAD_ID_KEY, RequestContext } from "@mastra/core/request-context";
 import { z } from "zod";
 
 import { modelFetch } from "./_model-fetch.ts";
@@ -83,7 +89,6 @@ import { recordActiveTraceAuth, recordActiveTraceModel, withMastraSpan } from ".
 import type { MastraPluginConfig } from "./config.ts";
 import { resolveIdentityMode } from "./identity.ts";
 import {
-  MASTRA_AI_DECIDE_OBJECTIVE_KEY,
   MASTRA_AI_DECIDE_REASONING_EFFORT_KEY,
   MASTRA_MODEL_OVERRIDE_KEY,
   MASTRA_MODEL_ROUTE_KEY,
@@ -173,24 +178,6 @@ interface SmartRouterModelResolution {
   readonly source: MastraModelRoute["selection"];
   readonly route?: MastraModelRoute;
 }
-
-/** Virtual endpoint shown when Smart Router is enabled for the active identity. */
-export const SMART_ROUTER_ENDPOINT: ServingEndpointSummary = {
-  name: SMART_ROUTER_MODEL_ID,
-  displayName: "Smart Router",
-  description: "Selects a Databricks system model with the task_v3 Smart Router.",
-  task: "llm/v1/chat",
-  modelSource: "foundation",
-};
-
-/** Virtual endpoint shown when Databricks ai_decide is enabled for the active identity. */
-export const AI_DECIDE_ENDPOINT: ServingEndpointSummary = {
-  name: AI_DECIDE_MODEL_ID,
-  displayName: "AI Decide",
-  description: "Selects a sufficient foundation model using Databricks ai_decide.",
-  task: "llm/v1/chat",
-  modelSource: "foundation",
-};
 
 /** Default Responses options: stateless replay plus visible reasoning summaries. */
 export const RESPONSES_PROVIDER_OPTIONS = {
@@ -619,7 +606,8 @@ export async function buildModel(
     (!internalTierOnly ? process.env.DATABRICKS_SERVING_ENDPOINT_NAME : undefined);
   const smartRouterInput = overrides.smartRouterInput ?? context.get(MASTRA_SMART_ROUTER_INPUT_KEY);
   const smartRouterRequested = isSmartRouterModelId(requested);
-  const aiDecideRequested = isAiDecideModelId(requested);
+  const aiDecideTier = aiDecideTierFromModelId(requested);
+  const aiDecideRequested = aiDecideTier !== undefined;
   if ((smartRouterRequested || aiDecideRequested) && smartRouterInput === undefined) {
     throw new Error(
       `${smartRouterRequested ? "Smart Router" : "ai_decide"} requires task input before selecting a concrete model`,
@@ -657,33 +645,40 @@ export async function buildModel(
     if (!pending) {
       pending = (async () => {
         const endpoints = await loadEligibleEndpoints();
-        const messages = await uiModelMessages(smartRouterInput);
-        const selected = await withMastraSpan(
+        const messages =
+          (await uiModelMessages(smartRouterInput)) ??
+          gatewayDecode.decodeGatewayRequest("openai-chat", smartRouterInput).messages;
+        const threadId = context.get(MASTRA_THREAD_ID_KEY);
+        const session = await routingSession(
+          "openai-chat",
+          smartRouterInput,
+          new Headers(typeof threadId === "string" ? { "x-mastra-thread-id": threadId } : {}),
+        );
+        const decision = await withMastraSpan(
           "mastra.model.ai_decide.select",
           { "appkit.mastra.model.candidate_count": endpoints.length },
           () =>
-            aiDecideRouter.select(
-              messages
-                ? { source: "messages", messages }
-                : { source: "gateway", protocol: "openai-chat", body: smartRouterInput },
-              aiDecideCandidates(
+            aiDecideRouter.route({
+              tier: aiDecideTier!,
+              clients: [client],
+              session,
+              messages,
+              candidates: aiDecideCandidates(
                 endpoints,
                 "mastra-language-model",
                 "Mastra language-model transport selected for the concrete endpoint.",
               ),
-              client,
-              {
-                objective: context.get(MASTRA_AI_DECIDE_OBJECTIVE_KEY),
-              },
-            ),
+            }),
         );
+        const selected = decision.ranked[0];
+        if (!selected) throw new Error("AI Decide selected no available model");
         return {
           modelId: selected.endpoint.name,
           source: "ai-decide" as const,
           route: {
             model: selected.endpoint.name,
             selection: "ai-decide" as const,
-            aiDecide: selected.observation,
+            aiDecide: decision.observation,
           },
         };
       })();
@@ -769,12 +764,12 @@ export async function buildModel(
       selection: source,
     };
   }
-  if (isSmartRouterModelId(modelId) || isAiDecideModelId(modelId)) {
+  if (isSmartRouterModelId(modelId) || aiDecideTierFromModelId(modelId)) {
     throw new Error("Virtual model routing did not resolve to a concrete serving endpoint");
   }
   logger.debug("model selected", { modelId, source, requested });
   if (!route) {
-    if (source === SMART_ROUTER_MODEL_ID || source === AI_DECIDE_MODEL_ID) {
+    if (source === "smart-router" || source === "ai-decide") {
       throw new Error("Virtual model selection metadata is unavailable");
     }
     route = {
@@ -940,7 +935,29 @@ export async function withModelRouterEndpoints(
   ]);
   return [
     ...(smartRouterEnabled ? [SMART_ROUTER_ENDPOINT] : []),
-    ...(aiDecideEnabled ? [AI_DECIDE_ENDPOINT] : []),
+    ...(aiDecideEnabled ? aiDecideTiersFor(endpoints).map(aiDecideVirtualEndpoint) : []),
     ...endpoints,
   ];
+}
+
+/**
+ * Reserve a stronger model for the thread's next AI Decide step. The next
+ * model step re-routes, so the upgrade applies without waiting for a new turn.
+ */
+export async function requestAiDecideUpgrade(
+  context: RequestContext,
+  config: MastraPluginConfig,
+  input: AiDecideUpgradeInput,
+): Promise<AiDecideUpgrade> {
+  const threadId = context.get(MASTRA_THREAD_ID_KEY);
+  if (typeof threadId !== "string" || !threadId) {
+    throw new Error("A model upgrade requires a chat thread.");
+  }
+  const upgrade = await aiDecideRouter.requestUpgrade(
+    [resolveModelWorkspaceClient(context, config)],
+    threadId,
+    input,
+  );
+  context.set(MASTRA_AI_DECIDE_RESOLUTION_KEY, undefined);
+  return upgrade;
 }

@@ -41,7 +41,7 @@ describe("AI Decide policy and observation contracts", () => {
       selectedModel: "opus",
       reasoningEffort: "high",
       route: "profile-b",
-      objective: "automatic",
+      tier: "auto",
       rawSelection: {
         choice: "choice_3",
         selectedModel: "glm",

@@ -58,36 +58,5 @@ describe("AiDecideActivityTracker", () => {
     const tracker = new AiDecideActivityTracker();
     assert.throws(() => tracker.record("", 200), /model identifier/);
     assert.throws(() => tracker.record("model-a", 99), /HTTP status/);
-    assert.throws(() => tracker.markUnavailable("", 100), /model identifier/);
-    assert.throws(() => tracker.markUnavailable("model-a", 0), /positive finite/);
-    assert.throws(() => tracker.markUnavailable("model-a", Infinity), /positive finite/);
-  });
-
-  it("expires exact-model cooldowns and clears them on a successful response", () => {
-    let now = 1_000;
-    const tracker = new AiDecideActivityTracker(60_000, () => now);
-    tracker.markUnavailable("primary/model-a", 500);
-    assert.equal(tracker.retryAfterMs("primary/model-a"), 500);
-    assert.equal(tracker.retryAfterMs("secondary/model-a"), 0);
-    assert.equal(tracker.retryAfterMs("primary/model-b"), 0);
-    now += 200;
-    tracker.markUnavailable("primary/model-a", 100);
-    assert.equal(tracker.retryAfterMs("primary/model-a"), 300);
-    now += 300;
-    assert.equal(tracker.retryAfterMs("primary/model-a"), 0);
-    tracker.markUnavailable("primary/model-a", 500);
-    tracker.record("primary/model-a", 503);
-    assert.equal(tracker.retryAfterMs("primary/model-a"), 500);
-    tracker.record("primary/model-a", 200);
-    assert.equal(tracker.retryAfterMs("primary/model-a"), 0);
-  });
-
-  it("replaces a long cooldown only when an upstream retry hint is applied explicitly", () => {
-    const tracker = new AiDecideActivityTracker(60_000, () => 1_000);
-    tracker.markUnavailable("primary/model-a", 5_000);
-    tracker.markUnavailable("primary/model-a", 1_000);
-    assert.equal(tracker.retryAfterMs("primary/model-a"), 5_000);
-    tracker.markUnavailable("primary/model-a", 1_000, { replace: true });
-    assert.equal(tracker.retryAfterMs("primary/model-a"), 1_000);
   });
 });

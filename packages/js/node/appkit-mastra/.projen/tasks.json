@@ -177,6 +177,7 @@
             "--no-orphans",
             "--isolate",
             "--timeout=0",
+            "./test/ai-decide-upgrade.test.ts",
             "./test/approval-summary.test.ts",
             "./test/attribution.test.ts",
             "./test/chart.test.ts",

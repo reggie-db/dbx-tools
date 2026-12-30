@@ -19,14 +19,8 @@ import {
   MODEL_OVERRIDE_QUERY,
   MODEL_OVERRIDE_BODY_FIELDS,
 } from "@dbx-tools/shared-mastra";
-import {
-  AiDecideObjectiveSchema,
-  type AiDecideObjective,
-  type AiDecideObservation,
-  type ResolvedModelSelection,
-} from "@dbx-tools/shared-model";
+import { type AiDecideObservation, type ResolvedModelSelection } from "@dbx-tools/shared-model";
 import type { SmartRouterObservation } from "@dbx-tools/shared-model-gateway";
-import { AI_DECIDE_OBJECTIVE_HEADER } from "@dbx-tools/shared-model-gateway";
 
 import type { MastraPluginConfig } from "./config.ts";
 
@@ -36,9 +30,6 @@ import type { MastraPluginConfig } from "./config.ts";
  * reads it before falling back to the agent / plugin default.
  */
 export const MASTRA_MODEL_OVERRIDE_KEY = "mastra__model_override";
-
-/** RequestContext key carrying the caller-selected ai_decide optimization objective. */
-export const MASTRA_AI_DECIDE_OBJECTIVE_KEY = "mastra__ai_decide_objective";
 
 /** RequestContext key carrying the reasoning effort selected by ai_decide. */
 export const MASTRA_AI_DECIDE_REASONING_EFFORT_KEY = "mastra__ai_decide_reasoning_effort";
@@ -113,17 +104,6 @@ export function extractModelOverride(req: ModelOverrideRequest): string | null {
     }
   }
   return null;
-}
-
-/** Read and validate the optional AI Decide optimization objective from a request. */
-export function extractAiDecideObjective(req: ModelOverrideRequest): AiDecideObjective | undefined {
-  const value = firstNonEmpty(
-    req.headers?.[AI_DECIDE_OBJECTIVE_HEADER] ??
-      req.headers?.[AI_DECIDE_OBJECTIVE_HEADER.toLowerCase()],
-  );
-  if (!value) return undefined;
-  const parsed = AiDecideObjectiveSchema.safeParse(value.toLowerCase());
-  return parsed.success ? parsed.data : undefined;
 }
 
 /**

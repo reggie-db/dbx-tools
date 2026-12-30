@@ -1,6 +1,6 @@
+import { spyOn } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { spyOn } from "bun:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { MASTRA_AUTH_MODE_KEY, MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import type { GenieMessage } from "@dbx-tools/shared-genie";

@@ -144,6 +144,7 @@
             "./test/client.test.ts",
             "./test/contracts.test.ts",
             "./test/options.test.ts",
+            "./test/smart-router.test.ts",
             "./test/upstream.test.ts"
           ]
         }

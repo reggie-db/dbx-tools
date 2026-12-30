@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type { ExecOptions, spawn } from "@dbx-tools/core";
 
@@ -18,11 +17,6 @@ describe("dbx update", () => {
     const help = buildProgram().helpInformation();
     assert.match(help, /--version <value>/);
     assert.match(help, /UPDATE_VERSION/);
-  });
-
-  it("does not import the OpenCode runtime", () => {
-    const source = readFileSync(new URL("../src/update/cli.ts", import.meta.url), "utf8");
-    assert.doesNotMatch(source, /@dbx-tools\/opencode/);
   });
 
   it("uses a strict schema for a version or dist-tag, defaulting to latest", () => {

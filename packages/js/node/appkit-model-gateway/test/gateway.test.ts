@@ -3,35 +3,46 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { WorkspaceClient } from "@databricks/appkit";
 import type { SelectionFeed, TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
+import { AiDecideObservationSchema, type AiDecideTier } from "@dbx-tools/shared-model";
 import {
   CodexModelListResponseSchema,
   OpenAIModelListResponseSchema,
   type ModelTarget,
-  RateLimitFallbackRulesSchema,
+  resolveModelGatewayOptions,
+  resolveRateLimitCooldownPolicy,
+  aiDecideModelId,
 } from "@dbx-tools/shared-model-gateway";
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
 import { AiDecideRouterService } from "../src/ai-decide.ts";
+import { adaptInferenceTemperature } from "../src/failover.ts";
 import {
-  adaptInferenceTemperature,
-  gatewayModelSelection,
   ModelGateway,
   ModelGatewayError,
-  resolveRateLimitCooldownPolicy,
+  type ModelGatewayOptions,
   sanitizeInferenceBody,
 } from "../src/gateway.ts";
 import { DatabricksModelRegistry, type ModelRegistry } from "../src/registry.ts";
 import { SmartRouterService } from "../src/smart-router.ts";
+import { gatewayModelSelection } from "../src/virtual-models.ts";
 
 const SMART_ROUTER_SETTINGS = {
-  contextTokenBudget: 1_024,
-  probeRefreshIntervalMs: 60_000,
-  probeTtlMs: 60_000,
-  routeTtlSeconds: 600,
-  routerName: "task_v3",
-  timeoutMs: 1_000,
+  smartRouterContextTokenBudget: 1_024,
+  routerProbeRefreshMs: 60_000,
+  routerProbeTtlMs: 60_000,
+  smartRouterPinTtlMs: 600_000,
+  smartRouterName: "task_v3",
+  smartRouterTimeoutMs: 1_000,
 } as const;
+
+/** 429 whose Retry-After is zero: the executor fails over without a same-model wait. */
+function limited(): Response {
+  return new Response(JSON.stringify({ message: "limited" }), {
+    status: 429,
+    headers: { "content-type": "application/json", "retry-after": "0" },
+  });
+}
 
 const previousCatalogPath = process.env.DBX_MODEL_CATALOG_PATH;
 before(() => {
@@ -259,7 +270,7 @@ describe("ModelGateway model discovery", () => {
     };
     const gateway = new ModelGateway(
       {
-        rateLimitFallbackModel: ["gpt-code:model-1,model-2"],
+        fallbackChain: ["gpt-code:model-1,model-2"],
         smartRouter: "false",
       },
       registry,
@@ -342,10 +353,7 @@ describe("ModelGateway model discovery", () => {
     );
     assert.equal(codex.default_reasoning_level, "high");
     assert.equal(openAi.task, "llm/v1/chat");
-    assert.equal(
-      openAi.description,
-      "Rate limit fallback virtual model for gpt-code: model-1, model-2.",
-    );
+    assert.equal(openAi.description, "Fallback chain gpt-code: model-1, model-2.");
     assert.equal(codex.description, openAi.description);
     // A virtual aggregate is not one concrete model's catalog record.
     assert.equal(openAi.catalog, undefined);
@@ -478,31 +486,31 @@ describe("ModelGateway model discovery", () => {
 
 describe("ModelGateway rate-limit rules", () => {
   it("resolves cooldown fields from global through exact target precedence", () => {
-    const rules = RateLimitFallbackRulesSchema.parse({
-      cooldown: {
-        defaultMs: 10_000,
-        workspaceTokenMs: 20_000,
-        maximumMs: 120_000,
-      },
-      profiles: {
-        SECONDARY: { defaultMs: 30_000, minimumMs: 5_000 },
-      },
-      models: {
-        "databricks-gpt-6-sol": { workspaceTokenMs: 40_000, maximumMs: 90_000 },
-        "gpt 5.6": { workspaceTokenMs: 45_000 },
-      },
-      targets: [
-        {
-          model: "databricks-gpt-6-sol",
-          profile: "SECONDARY",
-          cooldown: { defaultMs: 50_000 },
+    const rules = resolveModelGatewayOptions({
+      rateLimitCooldownMs: 10_000,
+      rateLimitWorkspaceTokenCooldownMs: 20_000,
+      rateLimitMaxCooldownMs: 120_000,
+      rateLimitOverrides: {
+        profiles: {
+          SECONDARY: { defaultMs: 30_000, minimumMs: 5_000 },
         },
-        {
-          model: "databricks-gpt-6-sol",
-          profile: "SECONDARY",
-          cooldown: { defaultMs: 60_000, upstreamHints: "ignore" },
+        models: {
+          "databricks-gpt-6-sol": { workspaceTokenMs: 40_000, maximumMs: 90_000 },
+          "gpt 5.6": { workspaceTokenMs: 45_000 },
         },
-      ],
+        targets: [
+          {
+            model: "databricks-gpt-6-sol",
+            profile: "SECONDARY",
+            cooldown: { defaultMs: 50_000 },
+          },
+          {
+            model: "databricks-gpt-6-sol",
+            profile: "SECONDARY",
+            cooldown: { defaultMs: 60_000, upstreamHints: "ignore" },
+          },
+        ],
+      },
     });
 
     assert.deepEqual(
@@ -522,9 +530,11 @@ describe("ModelGateway rate-limit rules", () => {
     assert.throws(
       () =>
         resolveRateLimitCooldownPolicy(
-          RateLimitFallbackRulesSchema.parse({
-            profiles: { SECONDARY: { minimumMs: 60_000 } },
-            models: { "databricks-gpt-6-sol": { maximumMs: 30_000 } },
+          resolveModelGatewayOptions({
+            rateLimitOverrides: {
+              profiles: { SECONDARY: { minimumMs: 60_000 } },
+              models: { "databricks-gpt-6-sol": { maximumMs: 30_000 } },
+            },
           }),
           "databricks-gpt-6-sol",
           "gpt 6",
@@ -537,14 +547,9 @@ describe("ModelGateway rate-limit rules", () => {
   it("can restrict chain traversal to the primary profile", async () => {
     const calls: string[] = [];
     const gateway = rulesGateway(
-      {
-        flow: { fallbackProfiles: false, fallbackModels: true, skipCooling: true },
-      },
+      { failoverProfiles: false, failoverModels: true, skipCooling: true },
       calls,
-      ({ model }) =>
-        model === "model-1"
-          ? Response.json({ message: "limited", retry_after: 1 }, { status: 429 })
-          : Response.json({ ok: true }),
+      ({ model }) => (model === "model-1" ? limited() : Response.json({ ok: true })),
     );
 
     const response = await gateway.inference(
@@ -558,26 +563,22 @@ describe("ModelGateway rate-limit rules", () => {
     assert.deepEqual(calls, ["model-1:PRIMARY", "model-2:PRIMARY"]);
   });
 
-  it("can stop traversal after the first chain member", async () => {
+  it("can stop traversal after the first chain member and return its upstream 429", async () => {
     const calls: string[] = [];
     const gateway = rulesGateway(
-      {
-        flow: { fallbackProfiles: false, fallbackModels: false, skipCooling: true },
-      },
+      { failoverProfiles: false, failoverModels: false, skipCooling: true },
       calls,
-      () => Response.json({ message: "limited", retry_after: 1 }, { status: 429 }),
+      () => limited(),
     );
 
-    await assert.rejects(
-      () =>
-        gateway.inference(
-          "openai-chat",
-          { model: "code", messages: [{ role: "user", content: "hello" }] },
-          new Headers(),
-          new AbortController().signal,
-        ),
-      (error: unknown) => error instanceof ModelGatewayError && error.status === 429,
+    const response = await gateway.inference(
+      "openai-chat",
+      { model: "code", messages: [{ role: "user", content: "hello" }] },
+      new Headers(),
+      new AbortController().signal,
     );
+
+    assert.equal(response.status, 429);
     assert.deepEqual(calls, ["model-1:PRIMARY"]);
   });
 });
@@ -586,7 +587,7 @@ describe("ModelGateway chain members missing from discovery", () => {
   it("routes through the members that still resolve", async () => {
     const calls: string[] = [];
     const gateway = rulesGateway(
-      { flow: { fallbackProfiles: false, fallbackModels: true, skipCooling: true } },
+      { failoverProfiles: false, failoverModels: true, skipCooling: true },
       calls,
       () => Response.json({ ok: true }),
       "code",
@@ -606,7 +607,7 @@ describe("ModelGateway chain members missing from discovery", () => {
 
   it("returns 404 only when no member resolves", async () => {
     const gateway = rulesGateway(
-      { flow: { fallbackProfiles: false, fallbackModels: true, skipCooling: true } },
+      { failoverProfiles: false, failoverModels: true, skipCooling: true },
       [],
       () => Response.json({ ok: true }),
       "code",
@@ -655,17 +656,30 @@ describe("ModelGateway AI Decide catalog guidance", () => {
     maximum_speed_age_days: 90,
   };
   const cases = [
-    { name: "loads and forwards all definitions for Auto", objective: "automatic", feed: "full" },
-    { name: "forwards all definitions for a tier", objective: "fast", feed: "full" },
-    { name: "routes without a selection method", objective: "automatic", feed: "absent" },
-    { name: "routes without selection metadata", objective: "fast", feed: "missing" },
-    { name: "routes with null selection metadata", objective: "automatic", feed: "null" },
-    { name: "routes without tier definitions", objective: "fast", feed: "no-definitions" },
-  ] as const;
+    { name: "loads and forwards all definitions for Auto", tier: "auto", feed: "full" },
+    { name: "forwards all definitions for a tier", tier: "fast", feed: "full" },
+    { name: "routes without a selection method", tier: "auto", feed: "absent" },
+    { name: "routes without selection metadata", tier: "fast", feed: "missing" },
+    { name: "routes with null selection metadata", tier: "auto", feed: "null" },
+    { name: "routes without tier definitions", tier: "fast", feed: "no-definitions" },
+  ] as const satisfies readonly {
+    readonly name: string;
+    readonly tier: AiDecideTier;
+    readonly feed: string;
+  }[];
 
-  for (const { name, objective, feed } of cases) {
+  for (const { name, tier, feed } of cases) {
     it(name, async () => {
-      const target = chatTarget();
+      // Tier members come from the catalog, so the fast tier needs a fast-tier endpoint.
+      const target: ModelTarget = {
+        ...chatTarget(),
+        endpoint: {
+          ...chatTarget().endpoint!,
+          catalog: fixtureCatalogRecord("databricks-gpt-oss-120b", {
+            tiers: [{ tier: "fast", basis: "measured", reason: "Fast tier.", evidence: [] }],
+          }),
+        },
+      };
       let feedCalls = 0;
       const registry: ModelRegistry = {
         async list() {
@@ -702,21 +716,22 @@ describe("ModelGateway AI Decide catalog guidance", () => {
               },
             }),
       };
-      const selectionOptions: Parameters<AiDecideRouterService["select"]>[3][] = [];
+      const routeInputs: { readonly tier: AiDecideTier; readonly tierDefinitions?: unknown }[] = [];
       const service = new AiDecideRouterService();
-      service.select = async (_input, candidates, _client, options) => {
-        selectionOptions.push(options);
-        assert.equal(candidates.length, 1);
-        const candidate = candidates[0]!;
+      service.route = async (input) => {
+        routeInputs.push(input);
+        assert.equal(input.candidates.length, 1);
+        const candidate = input.candidates[0]!;
         return {
-          ...candidate,
-          observation: {
+          ranked: [candidate],
+          observation: AiDecideObservationSchema.parse({
             selectedModel: candidate.endpoint.name,
-            objective,
+            tier: input.tier,
             route: candidate.route.id,
+            source: "router",
             preparationMs: 0,
             routerMs: 0,
-          },
+          }),
         };
       };
       const workspace = "https://gateway-guidance.example";
@@ -743,20 +758,20 @@ describe("ModelGateway AI Decide catalog guidance", () => {
       try {
         const response = await gateway.inference(
           "openai-chat",
-          { model: "ai-decide", messages: [{ role: "user", content: "Explain this function." }] },
-          new Headers({ "x-dbx-tools-ai-decide-objective": objective }),
+          {
+            model: aiDecideModelId(tier),
+            messages: [{ role: "user", content: "Explain this function." }],
+          },
+          new Headers(),
           new AbortController().signal,
         );
 
         assert.equal(response.status, 200);
         assert.equal(inferenceCalls, 1);
         assert.equal(feedCalls, feed === "absent" ? 0 : 1);
-        assert.equal(selectionOptions.length, 1);
-        assert.equal(selectionOptions[0]?.objective, objective);
-        assert.equal(
-          selectionOptions[0]?.modelTierDefinitions,
-          feed === "full" ? definitions : undefined,
-        );
+        assert.equal(routeInputs.length, 1);
+        assert.equal(routeInputs[0]?.tier, tier);
+        assert.equal(routeInputs[0]?.tierDefinitions, feed === "full" ? definitions : undefined);
         await response.body?.cancel();
       } finally {
         globalThis.fetch = originalFetch;
@@ -790,14 +805,27 @@ describe("ModelGateway inference resolution", () => {
       },
       async refresh() {},
     };
-    const gateway = new ModelGateway({ smartRouter: "false" }, registry);
+    const gateway = new ModelGateway(
+      {
+        smartRouter: "false",
+        profiles: [
+          {
+            profile: "PRIMARY",
+            workspace: "https://primary.example",
+            client: {
+              getHost: async () => "https://primary.example",
+            } as unknown as WorkspaceClient,
+          },
+        ],
+      },
+      registry,
+    );
 
     for (const request of [
       { body: { model: "databricks-gpt-5-6-sol", input: "hello" }, headers: new Headers() },
       { body: { input: "hello" }, headers: new Headers({ "x-dbx-tools-model-tier": "fast" }) },
       { body: { input: "hello" }, headers: new Headers() },
     ]) {
-      request.headers.set("x-dbx-tools-ai-decide-objective", "fast");
       await assert.rejects(
         () =>
           gateway.inference(
@@ -819,21 +847,33 @@ describe("ModelGateway inference resolution", () => {
 
 describe("ModelGateway request sanitization", () => {
   it("selects by explicit model, tier header, configured default, or empty best-chat input", () => {
-    assert.deepEqual(gatewayModelSelection({}, new Headers()), {});
+    const chain = { name: "gpt-code", members: ["model-1", "model-2"] };
+    assert.deepEqual(gatewayModelSelection({}, new Headers()), { kind: "default" });
     assert.deepEqual(gatewayModelSelection({}, new Headers({ "x-dbx-tools-model-tier": "fast" })), {
+      kind: "tier",
       modelTier: "fast",
     });
     assert.deepEqual(gatewayModelSelection({}, new Headers(), { modelTier: "advanced" }), {
+      kind: "tier",
       modelTier: "advanced",
     });
     assert.deepEqual(gatewayModelSelection({ model: "gpt" }, new Headers()), {
+      kind: "model",
       model: "gpt",
     });
     assert.deepEqual(gatewayModelSelection({ model: "smart-router" }, new Headers()), {
-      smartRouter: true,
+      kind: "smart-router",
     });
     assert.deepEqual(gatewayModelSelection({ model: "databricks/smart-router" }, new Headers()), {
-      smartRouter: true,
+      kind: "smart-router",
+    });
+    assert.deepEqual(gatewayModelSelection({ model: "ai-decide-fast" }, new Headers()), {
+      kind: "ai-decide",
+      tier: "fast",
+    });
+    assert.deepEqual(gatewayModelSelection({ model: "gpt-code" }, new Headers(), {}, [chain]), {
+      kind: "chain",
+      chain,
     });
     assert.throws(
       () =>
@@ -970,9 +1010,7 @@ function chatTarget(): ModelTarget {
 }
 
 function rulesGateway(
-  rateLimitFallbackRules: NonNullable<
-    ConstructorParameters<typeof ModelGateway>[0]
-  >["rateLimitFallbackRules"],
+  options: Partial<ModelGatewayOptions>,
   calls: string[],
   respond: (attempt: { readonly model: string; readonly profile: string }) => Response,
   name = "code",
@@ -998,27 +1036,30 @@ function rulesGateway(
         { profile: "PRIMARY", workspace: "https://primary.example", client },
         { profile: "SECONDARY", workspace: "https://secondary.example", client },
       ],
-      rateLimitFallbackModel: [`${name}:${members.join(",")}`],
-      rateLimitFallbackRules,
+      fallbackChain: [`${name}:${members.join(",")}`],
       smartRouter: "false",
+      ...options,
     },
     registry,
   );
-  const mutable = gateway as unknown as {
-    forwardChainAttempt(
-      route: { readonly upstreamModel: string },
-      body: Readonly<Record<string, unknown>>,
-      headers: Headers,
-      signal: AbortSignal,
-      profile?: { readonly profile?: string },
-    ): Promise<Response>;
-  };
-  mutable.forwardChainAttempt = async (route, _body, _headers, _signal, profile) => {
-    const profileName = profile?.profile ?? "default";
-    calls.push(`${route.upstreamModel}:${profileName}`);
-    return respond({ model: route.upstreamModel, profile: profileName });
+  executorOf(gateway).forward = async (route, _body, profile) => {
+    const upstream = route as { readonly upstreamModel: string };
+    const profileName = (profile as { readonly profile?: string }).profile ?? "default";
+    calls.push(`${upstream.upstreamModel}:${profileName}`);
+    return respond({ model: upstream.upstreamModel, profile: profileName });
   };
   return gateway;
+}
+
+/** The executor's upstream send, replaced per test; the profile fallback still runs around it. */
+function executorOf(gateway: ModelGateway): {
+  forward: (...args: readonly unknown[]) => Promise<Response>;
+} {
+  return (
+    gateway as unknown as {
+      executor: { forward: (...args: readonly unknown[]) => Promise<Response> };
+    }
+  ).executor;
 }
 
 function chainTarget(id: string): ModelTarget {
@@ -1037,7 +1078,7 @@ function chainTarget(id: string): ModelTarget {
 function discoveryChainGateway(members: ModelTarget[], name = "gpt-code"): ModelGateway {
   return new ModelGateway(
     {
-      rateLimitFallbackModel: [`${name}:${members.map((member) => member.id).join(",")}`],
+      fallbackChain: [`${name}:${members.map((member) => member.id).join(",")}`],
       smartRouter: "false",
     },
     {

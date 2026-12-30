@@ -1,0 +1,268 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import type { WorkspaceClient } from "@databricks/appkit";
+import {
+  MODEL_GATEWAY_DEFAULTS,
+  resolveRateLimitCooldownPolicy,
+  type ModelTarget,
+} from "@dbx-tools/shared-model-gateway";
+
+import {
+  FailoverExecutor,
+  FailoverExhaustedError,
+  type FailoverObserver,
+  type FailoverSettings,
+  type RoutePlan,
+} from "../src/failover.ts";
+import { ProfileFallback, type ModelGatewayProfile } from "../src/profile-fallback.ts";
+import { requestedFeatures } from "../src/router.ts";
+
+const WORKSPACE = "https://failover.example.com";
+
+/** Scripted upstream: each model answers with its queued responses, then 200. */
+let script: Map<string, Array<() => Response>>;
+let sent: string[];
+let originalFetch: typeof globalThis.fetch;
+
+beforeEach(() => {
+  script = new Map();
+  sent = [];
+  originalFetch = globalThis.fetch;
+  globalThis.fetch = Object.assign(async (_input: string | URL | Request, init?: RequestInit) => {
+    const { model } = JSON.parse(String(init?.body)) as { model: string };
+    sent.push(model);
+    return script.get(model)?.shift()?.() ?? Response.json({ id: "ok", object: "response" });
+  }, originalFetch);
+});
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+describe("FailoverExecutor", () => {
+  it("returns a successful explicit response", async () => {
+    const { executor, request } = setup();
+    const result = await executor.execute(plan("explicit", "model-1"), request());
+    assert.equal(result.response.status, 200);
+    assert.deepEqual(sent, ["model-1"]);
+  });
+
+  it("waits out a short rate limit on the same model to keep the prompt cache", async () => {
+    const { executor, request, waits } = setup();
+    queue("model-1", () => limited(2));
+    const result = await executor.execute(plan("chain", "model-1", "model-2"), request());
+    assert.equal(result.candidate.target.id, "model-1");
+    assert.deepEqual(sent, ["model-1", "model-1"]);
+    assert.deepEqual(waits, [2_000]);
+  });
+
+  it("returns an explicit server failure as-is without cooling the model", async () => {
+    const { executor, request } = setup();
+    queue("model-1", () => new Response("down", { status: 503 }));
+    const first = await executor.execute(plan("explicit", "model-1"), request());
+    assert.equal(first.response.status, 503);
+    const second = await executor.execute(plan("explicit", "model-1"), request());
+    assert.equal(second.response.status, 200);
+    assert.deepEqual(sent, ["model-1", "model-1"]);
+  });
+
+  it("moves a routed request to the next candidate and cools the failed model", async () => {
+    const { executor, request } = setup();
+    const moves: string[] = [];
+    queue("model-1", () => new Response("down", { status: 503 }));
+    const observer: FailoverObserver = {
+      moved: ({ fromTarget, toTarget, reason }) =>
+        moves.push(`${fromTarget.id}->${toTarget.id}:${reason}`),
+    };
+    const result = await executor.execute(
+      plan("chain", "model-1", "model-2"),
+      request({ observer }),
+    );
+    assert.equal(result.candidate.target.id, "model-2");
+    assert.deepEqual(moves, ["model-1->model-2:unavailable"]);
+    sent.length = 0;
+    await executor.execute(plan("chain", "model-1", "model-2"), request());
+    assert.deepEqual(sent, ["model-2"], "the cooling model is skipped by routed requests");
+  });
+
+  it("asks the strategy for one fresh plan that excludes failed models", async () => {
+    const { executor, request } = setup();
+    queue("model-1", () => new Response("down", { status: 502 }));
+    const excluded: string[][] = [];
+    const routed: RoutePlan = {
+      ...plan("ai-decide", "model-1"),
+      replan: async (failed) => {
+        excluded.push([...failed]);
+        return plan("ai-decide", "model-2");
+      },
+    };
+    const result = await executor.execute(routed, request());
+    assert.equal(result.candidate.target.id, "model-2");
+    assert.deepEqual(excluded, [["model-1"]]);
+  });
+
+  it("stops after the retry limit and returns the last upstream failure", async () => {
+    const { executor, request } = setup({ retryMax: 2 });
+    for (const model of ["model-1", "model-2", "model-3", "model-4"]) {
+      queue(model, () => new Response(model, { status: 503 }));
+    }
+    const result = await executor.execute(
+      plan("chain", "model-1", "model-2", "model-3", "model-4"),
+      request(),
+    );
+    assert.equal(result.response.status, 503);
+    assert.equal(await result.response.text(), "model-3");
+    assert.deepEqual(sent, ["model-1", "model-2", "model-3"]);
+  });
+
+  it("waits once for the earliest cooling candidate when every candidate is limited", async () => {
+    const { executor, request, waits } = setup();
+    queue("model-1", () => limited(20));
+    queue("model-2", () => limited(25));
+    const result = await executor.execute(plan("chain", "model-1", "model-2"), request());
+    assert.equal(result.response.status, 200);
+    assert.deepEqual(waits, [20_000]);
+    assert.deepEqual(sent, ["model-1", "model-2", "model-1"]);
+  });
+
+  it("surfaces a long rate limit instead of waiting past the budget", async () => {
+    const { executor, request, waits } = setup();
+    queue("model-1", () => limited(120));
+    const result = await executor.execute(plan("explicit", "model-1"), request());
+    assert.equal(result.response.status, 429);
+    assert.deepEqual(waits, []);
+    await assert.rejects(
+      executor.execute(plan("explicit", "model-1"), request()),
+      (error: unknown) =>
+        error instanceof FailoverExhaustedError &&
+        error.status === 429 &&
+        (error.retryAfterMs ?? 0) > 60_000,
+    );
+  });
+
+  it("fails over on a request-scoped schema rejection without cooling the model", async () => {
+    const { executor, request } = setup();
+    queue(
+      "model-1",
+      () =>
+        new Response(
+          JSON.stringify({ message: "input_schema does not support anyOf at the top level" }),
+          { status: 400 },
+        ),
+    );
+    const result = await executor.execute(plan("chain", "model-1", "model-2"), request());
+    assert.equal(result.candidate.target.id, "model-2");
+    sent.length = 0;
+    await executor.execute(plan("chain", "model-1", "model-2"), request());
+    assert.deepEqual(sent, ["model-1"]);
+  });
+
+  it("returns an unclassified client error without failing over", async () => {
+    const { executor, request } = setup();
+    queue("model-1", () => new Response("bad request", { status: 400 }));
+    const result = await executor.execute(plan("chain", "model-1", "model-2"), request());
+    assert.equal(result.response.status, 400);
+    assert.deepEqual(sent, ["model-1"]);
+  });
+
+  it("stops when the request is aborted", async () => {
+    const { executor, request } = setup();
+    const controller = new AbortController();
+    controller.abort(new Error("cancelled"));
+    await assert.rejects(
+      executor.execute(plan("chain", "model-1"), request({ signal: controller.signal })),
+      /cancelled/,
+    );
+    assert.deepEqual(sent, []);
+  });
+});
+
+function setup(overrides: Partial<FailoverSettings> = {}) {
+  let now = 1_000_000;
+  const waits: number[] = [];
+  const clock = () => now;
+  const sleep = async (ms: number) => {
+    waits.push(ms);
+    now += ms;
+  };
+  const settings: FailoverSettings = { ...MODEL_GATEWAY_DEFAULTS, ...overrides };
+  const profile = testProfile();
+  const profileFallback = new ProfileFallback<ModelGatewayProfile>([profile], {
+    now: clock,
+    sleep,
+    monotonicNow: clock,
+  });
+  const executor = new FailoverExecutor(settings, profileFallback, {
+    now: clock,
+    sleep,
+    cooldownPolicy: (model, memberQuery, selected) =>
+      resolveRateLimitCooldownPolicy(MODEL_GATEWAY_DEFAULTS, model, memberQuery, selected.profile),
+  });
+  const request = (
+    extra: Partial<Parameters<FailoverExecutor["execute"]>[1]> = {},
+  ): Parameters<FailoverExecutor["execute"]>[1] => ({
+    protocol: "openai-responses",
+    body: { input: "Hello" },
+    headers: new Headers(),
+    signal: new AbortController().signal,
+    features: requestedFeatures({ input: "Hello" }),
+    profiles: [profile],
+    ...extra,
+  });
+  return { executor, request, waits };
+}
+
+function plan(strategy: RoutePlan["strategy"], ...models: string[]): RoutePlan {
+  return { strategy, candidates: models.map((id) => ({ target: target(id) })) };
+}
+
+function queue(model: string, response: () => Response): void {
+  script.set(model, [...(script.get(model) ?? []), response]);
+}
+
+function limited(seconds: number): Response {
+  return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+    status: 429,
+    headers: { "retry-after": String(seconds) },
+  });
+}
+
+function testProfile(): ModelGatewayProfile {
+  return {
+    workspace: WORKSPACE,
+    profile: "PRIMARY",
+    client: {
+      getHost: async () => WORKSPACE,
+      authenticate: async (headers: Headers) => {
+        headers.set("authorization", "Bearer token");
+      },
+    } as unknown as WorkspaceClient,
+  };
+}
+
+function target(id: string): ModelTarget {
+  return {
+    id,
+    aliases: [id],
+    displayName: id,
+    endpoint: { name: id, task: "llm/v1/chat", modelSource: "foundation" },
+    capabilities: {
+      responses: true,
+      openResponses: true,
+      chat: true,
+      anthropic: false,
+      embeddings: false,
+      aiGatewayCodex: false,
+      tools: true,
+      reasoning: false,
+      streaming: true,
+      parallelTools: true,
+      customTools: false,
+      structuredOutput: true,
+      webSearch: false,
+      imageInput: false,
+      applyPatch: false,
+    },
+    reasoningEfforts: [],
+  };
+}

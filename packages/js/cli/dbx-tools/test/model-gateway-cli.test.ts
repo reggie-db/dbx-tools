@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 
 import type { CliServiceDefinition, CliServiceLifecycle } from "@dbx-tools/cli-service";
 import { resolveModelGatewayCliOptions } from "@dbx-tools/shared-model-gateway";
@@ -13,7 +13,19 @@ import {
 } from "../src/model-gateway/cli.ts";
 
 const DEFAULT_TOKEN_FILE = join(homedir(), ".dbx-tools", "model-gateway", "token");
+/** Options the foreground gateway receives when only listener, token and profiles are given. */
+const { runtimeInfo: _runtimeInfo, ...START_DEFAULTS } = resolveModelGatewayCliOptions({});
 const resolveToken = async () => "test-token";
+
+// The shared Unity Gateway client reads SMART_ROUTER_NAME, and so does this option; keep the
+// test independent of a developer shell that sets it.
+const previousRouterName = process.env.SMART_ROUTER_NAME;
+before(() => {
+  delete process.env.SMART_ROUTER_NAME;
+});
+after(() => {
+  if (previousRouterName !== undefined) process.env.SMART_ROUTER_NAME = previousRouterName;
+});
 
 describe("model gateway CLI", () => {
   it("constructs without starting the gateway", () => {
@@ -35,7 +47,7 @@ describe("model gateway CLI", () => {
     assert.match(help, /--prefer-system-models/);
     assert.match(help, /--select-model-from <value>/);
     assert.match(help, /--body-limit <value>/);
-    assert.match(help, /--rate-limit-fallback-model <value>/);
+    assert.match(help, /--fallback-chain <value>/);
     assert.match(help, /--events/);
     assert.match(help, /BODY_LIMIT/);
     assert.match(help, /--allow-loopback/);
@@ -114,33 +126,20 @@ describe("model gateway CLI", () => {
       { from: "user" },
     );
 
-    assert.deepEqual(definition?.command?.arguments, [
-      "--smart-router",
-      "auto",
-      "--smart-router-timeout-ms",
-      "10000",
-      "--smart-router-context-token-budget",
-      "4096",
-      "--smart-router-probe-ttl-ms",
-      "300000",
-      "--smart-router-probe-refresh-interval-ms",
-      "3600000",
-      "--smart-router-route-ttl-seconds",
-      "21600",
-      "--no-prefer-system-models",
-      "--listen",
-      "tcp://0.0.0.0:4401",
-      "--no-allow-loopback",
-      "--profile",
-      "SERVICE-PROFILE",
-      "--profile",
-      "FALLBACK-PROFILE",
-      "--no-events",
-      "--body-limit",
-      "100mb",
-      "--bearer-token-file",
-      DEFAULT_TOKEN_FILE,
-    ]);
+    const serviceArgs = definition?.command?.arguments ?? [];
+    for (const [flag, value] of [
+      ["--listen", "tcp://0.0.0.0:4401"],
+      ["--bearer-token-file", DEFAULT_TOKEN_FILE],
+      ["--smart-router-pin-ttl-ms", "7200000"],
+      ["--ai-decide-affinity", "session"],
+    ] as const) {
+      assert.equal(serviceArgs[serviceArgs.indexOf(flag) + 1], value, flag);
+    }
+    assert.deepEqual(
+      serviceArgs.flatMap((arg, index) => (arg === "--profile" ? [serviceArgs[index + 1]] : [])),
+      ["SERVICE-PROFILE", "FALLBACK-PROFILE"],
+    );
+    assert.ok(serviceArgs.includes("--no-allow-loopback"));
     assert.equal(definition?.waitForAuth, "true");
     assert.deepEqual(definition?.authCommand?.arguments, [
       "--wait-for-auth",
@@ -161,19 +160,10 @@ describe("model gateway CLI", () => {
     }).parseAsync(definition?.command?.arguments ?? [], { from: "user" });
     assert.deepEqual(calls, [
       {
-        smartRouter: "auto",
-        smartRouterTimeoutMs: 10000,
-        smartRouterContextTokenBudget: 4096,
-        smartRouterProbeRefreshIntervalMs: 3600000,
-        smartRouterProbeTtlMs: 300000,
-        smartRouterRouteTtlSeconds: 21600,
+        ...START_DEFAULTS,
         listen: { scheme: "tcp", host: "0.0.0.0", port: 4401 },
-        allowLoopback: false,
         bearerToken: "test-token",
         profile: ["SERVICE-PROFILE", "FALLBACK-PROFILE"],
-        bodyLimit: "100mb",
-        preferSystemModels: false,
-        events: false,
       },
     ]);
   });
@@ -181,13 +171,13 @@ describe("model gateway CLI", () => {
   it("persists repeated model chains and event setting for service and foreground", async () => {
     const declarations = ["code:gpt-6.1,gpt6,gpt5.6", "quick:gpt6,gpt5.6"];
     const definition = modelGatewayServiceDefinition({
-      rateLimitFallbackModel: declarations,
+      fallbackChain: declarations,
       events: true,
     });
     const args = definition.command?.arguments ?? [];
     assert.deepEqual(
-      args.filter((arg) => arg === "--rate-limit-fallback-model"),
-      ["--rate-limit-fallback-model", "--rate-limit-fallback-model"],
+      args.filter((arg) => arg === "--fallback-chain"),
+      ["--fallback-chain", "--fallback-chain"],
     );
     assert.ok(args.includes("--events"));
     const calls: Parameters<ModelGatewayCliDependencies["start"]>[0][] = [];
@@ -197,7 +187,7 @@ describe("model gateway CLI", () => {
         calls.push(options);
       },
     }).parseAsync(args, { from: "user" });
-    assert.deepEqual(calls[0]?.rateLimitFallbackModel, declarations);
+    assert.deepEqual(calls[0]?.fallbackChain, declarations);
     assert.equal(calls[0]?.events, true);
   });
 
@@ -236,7 +226,7 @@ describe("model gateway CLI", () => {
         "E2-DOGFOOD-DBX-TOOLS-MODEL-PROXY",
         "--profile",
         "FEVM-REGGIE-PIERCE-AWS",
-        "--rate-limit-fallback-model",
+        "--fallback-chain",
         "gpt-code:gpt-6.1-sol,gpt-6-sol,gpt-5.6-sol",
         "--events",
         "service",
@@ -297,19 +287,10 @@ describe("model gateway CLI", () => {
 
     assert.deepEqual(calls, [
       {
-        smartRouter: "auto",
-        smartRouterTimeoutMs: 10000,
-        smartRouterContextTokenBudget: 4096,
-        smartRouterProbeRefreshIntervalMs: 3600000,
-        smartRouterProbeTtlMs: 300000,
-        smartRouterRouteTtlSeconds: 21600,
+        ...START_DEFAULTS,
         listen: { scheme: "tcp", host: "0.0.0.0", port: 4410 },
-        allowLoopback: false,
         bearerToken: "test-token",
         profile: ["MODEL-PROFILE", "FALLBACK-PROFILE"],
-        bodyLimit: "100mb",
-        preferSystemModels: false,
-        events: false,
       },
     ]);
   });

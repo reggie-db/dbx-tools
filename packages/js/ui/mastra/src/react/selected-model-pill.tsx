@@ -7,7 +7,7 @@ import {
   type ModelRoutePartData,
   type ModelUsagePartData,
 } from "@dbx-tools/shared-mastra";
-import { toModelDisplayName } from "@dbx-tools/shared-model";
+import { type AiDecideObservation, toModelDisplayName } from "@dbx-tools/shared-model";
 import type { UIMessage } from "ai";
 import { RouteIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -171,6 +171,25 @@ function metricValues(
 const metricLabel = (metric: ChatMetric): string =>
   ({ tokens: "Tokens", time: "Time", dbu: "DBU", usd: "USD" })[metric];
 
+/** AI Decide tier, confidence and explanation for a routed selection. */
+const AiDecideDetails = ({ decision }: { decision: AiDecideObservation }) => (
+  <dl className="mt-1 grid max-w-72 gap-0.5 text-xs">
+    <div className="flex gap-2">
+      <dt className="text-muted-foreground">Tier</dt>
+      <dd>{decision.tier}</dd>
+    </div>
+    {decision.confidence !== undefined ? (
+      <div className="flex gap-2">
+        <dt className="text-muted-foreground">Confidence</dt>
+        <dd className="font-mono tabular-nums">{Math.round(decision.confidence * 100)}%</dd>
+      </div>
+    ) : null}
+    {decision.explanation ? (
+      <dd className="pt-1 text-muted-foreground">{decision.explanation}</dd>
+    ) : null}
+  </dl>
+);
+
 const MetricsTooltip = ({ values }: { values: MetricValues }) => (
   <TooltipContent>
     <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-xs">
@@ -234,6 +253,7 @@ export const SelectedModelPill = ({
           </TooltipTrigger>
           <TooltipContent>
             <span className="font-mono text-xs">{route.model}</span>
+            {route.aiDecide ? <AiDecideDetails decision={route.aiDecide} /> : null}
           </TooltipContent>
         </Tooltip>
       ) : null}

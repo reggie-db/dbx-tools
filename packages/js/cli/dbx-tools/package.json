@@ -46,7 +46,6 @@
     "@dbx-tools/email": "workspace:*",
     "@dbx-tools/genie-code": "workspace:*",
     "@dbx-tools/lakebase": "workspace:*",
-    "@dbx-tools/opencode": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-graphiti": "workspace:*",
@@ -74,7 +73,6 @@
     "@dbx-tools/email": "workspace:*",
     "@dbx-tools/genie-code": "workspace:*",
     "@dbx-tools/lakebase": "workspace:*",
-    "@dbx-tools/opencode": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/shared-graphiti": "workspace:*",
     "@dbx-tools/shared-model-gateway": "workspace:*",
@@ -125,9 +123,6 @@
       "optional": true
     },
     "@dbx-tools/lakebase": {
-      "optional": true
-    },
-    "@dbx-tools/opencode": {
       "optional": true
     },
     "@dbx-tools/postgres": {
@@ -227,10 +222,6 @@
         "types": "./lib/index.model-gateway.d.ts",
         "default": "./lib/index.model-gateway.js"
       },
-      "./opencode": {
-        "types": "./lib/index.opencode.d.ts",
-        "default": "./lib/index.opencode.js"
-      },
       "./slides": {
         "types": "./lib/index.slides.d.ts",
         "default": "./lib/index.slides.js"
@@ -267,7 +258,6 @@
     "./graphiti": "./index.graphiti.ts",
     "./lakebase-proxy": "./index.lakebase-proxy.ts",
     "./model-gateway": "./index.model-gateway.ts",
-    "./opencode": "./index.opencode.ts",
     "./slides": "./index.slides.ts",
     "./tunnel": "./index.tunnel.ts",
     "./update": "./index.update.ts",

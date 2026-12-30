@@ -1,10 +1,10 @@
-import { slidesDeckLink } from "@dbx-tools/shared-slides";
 import { describe, expect, it } from "bun:test";
+import { slidesDeckLink } from "@dbx-tools/shared-slides";
 import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
-import { deckBuilder } from "../src/deck-builder.ts";
 import { deckCompletion, type DeckReview, lastDeckId } from "../src/_deck-completion.ts";
+import { deckBuilder } from "../src/deck-builder.ts";
 
 const PIXEL =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";

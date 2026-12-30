@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 import { isLoopbackHost, MAX_TCP_PORT, urlBuilder } from "./net.ts";
-import { isRecord, sequence, toBoolean, toNumber } from "./object.ts";
+import { isRecord, sequence, toBoolean, toDuration, toNumber } from "./object.ts";
 import { parseList, tokenize, toSlug, trimToNull } from "./string-utils.ts";
 
 const environmentName = <T extends string>(name: T, description: string) =>
@@ -128,6 +128,34 @@ export const positiveIntSchema = z.coerce
   .int()
   .positive()
   .describe("Positive integer.");
+
+/** Zero or a positive integer, coerced from numeric text. */
+export const nonNegativeIntSchema = z.coerce
+  .number<number>()
+  .int()
+  .nonnegative()
+  .describe("Non-negative integer.");
+
+/** Inclusive millisecond bounds for {@link durationSchema}. */
+export interface DurationBounds {
+  readonly min?: number;
+  readonly max?: number;
+}
+
+/**
+ * Duration in integer milliseconds. A bare number or numeric text is already
+ * milliseconds; shorthand such as `1s`, `5m` or `2h 30m` is converted by
+ * {@link toDuration}, the single parser for every option that holds a length of time.
+ */
+export function durationSchema({ min = 0, max = Number.MAX_SAFE_INTEGER }: DurationBounds = {}) {
+  return z
+    .preprocess(
+      (value) =>
+        typeof value === "string" ? (toDuration(value, { parseDate: false }) ?? value) : value,
+      z.number().int().min(min).max(max),
+    )
+    .describe("Duration in milliseconds, or shorthand such as 30s, 5m or 2h.");
+}
 
 /** Positive finite number, coerced from numeric text. */
 export const positiveNumberSchema = z.coerce

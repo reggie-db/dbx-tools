@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import {
+  AI_DECIDE_AUTO_TIER,
+  AiDecideObservationSchema,
   MODEL_EVENT_VERSION,
   ModelEventSchema,
   ModelRequestTerminalSchema,
@@ -10,20 +12,21 @@ import {
 } from "@dbx-tools/shared-model";
 import { type ModelTarget } from "@dbx-tools/shared-model-gateway";
 
-import { ModelGateway } from "../src/gateway.ts";
-import {
-  ProfileFallback,
-  type ModelGatewayProfile,
-  type ProfileAvailableOptions,
-} from "../src/profile-fallback.ts";
+import { AiDecideRouterService } from "../src/ai-decide.ts";
+import { ModelGateway, type ModelGatewayOptions } from "../src/gateway.ts";
+import { ProfileFallback, type ModelGatewayProfile } from "../src/profile-fallback.ts";
 import type { ModelRegistry } from "../src/registry.ts";
+import { SmartRouterService, type SmartRouterHttpResponse } from "../src/smart-router.ts";
 
 const SIGNAL = new AbortController().signal;
+const PROMPT = "private prompt sentinel";
+/** Retry-After of zero keeps a 429 from scheduling a same-model wait in these tests. */
+const NO_WAIT = { "content-type": "application/json", "retry-after": "0" };
 
 describe("ModelGateway gateway-wide events", () => {
   it("correlates first output, visible text, finish reason, and usage without reading ahead", async () => {
     const target = chatTarget("databricks-gpt-output");
-    const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
+    const gateway = gatewayFor({ smartRouter: "false" }, registry(target));
     stubForward(
       gateway,
       () =>
@@ -71,7 +74,7 @@ describe("ModelGateway gateway-wide events", () => {
 
   it("classifies an in-band provider error once even when HTTP delivery finishes with 200", async () => {
     const target = chatTarget("databricks-gpt-error");
-    const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
+    const gateway = gatewayFor({ smartRouter: "false" }, registry(target));
     stubForward(
       gateway,
       () =>
@@ -109,7 +112,7 @@ describe("ModelGateway gateway-wide events", () => {
 
   it("correlates terminal HTTP timing with the existing request without exposing caller identities", async () => {
     const target = chatTarget("databricks-gpt-terminal");
-    const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
+    const gateway = gatewayFor({ smartRouter: "false" }, registry(target));
     stubForward(gateway, () => Response.json({ choices: [] }));
     const observed = observeRequest(gateway);
     let publish!: Parameters<NonNullable<Parameters<ModelGateway["inference"]>[4]>>[0];
@@ -211,7 +214,7 @@ describe("ModelGateway gateway-wide events", () => {
 
   it("emits usage after dispatch and body consumption without reading the body itself", async () => {
     const target = chatTarget("databricks-gpt-usage");
-    const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
+    const gateway = gatewayFor({ smartRouter: "false" }, registry(target));
     stubForward(gateway, () =>
       Response.json({
         choices: [{ message: { role: "assistant", content: "hello" } }],
@@ -246,25 +249,20 @@ describe("ModelGateway gateway-wide events", () => {
   it("reports only the returned member's counts for a rate-limit chain", async () => {
     const first = chatTarget("model-1");
     const second = chatTarget("model-2");
-    const gateway = new ModelGateway(
+    const gateway = gatewayFor(
       {
-        events: true,
-        rateLimitFallbackModel: ["gpt-sol:model-1,model-2"],
+        fallbackChain: ["gpt-sol:model-1,model-2"],
         smartRouter: "false",
       },
       registry(first, second),
     );
     let attempts = 0;
-    (
-      gateway as unknown as {
-        forwardChainAttempt(...args: readonly unknown[]): Promise<Response>;
-      }
-    ).forwardChainAttempt = async () => {
+    stubForward(gateway, () => {
       attempts += 1;
       return attempts === 1
-        ? Response.json({ message: "limited" }, { status: 429 })
+        ? new Response(JSON.stringify({ message: "limited" }), { status: 429, headers: NO_WAIT })
         : Response.json({ usage: { prompt_tokens: 6, completion_tokens: 2 } });
-    };
+    });
     const observed = observeRequest(gateway);
     const response = await gateway.inference(
       "openai-chat",
@@ -284,7 +282,7 @@ describe("ModelGateway gateway-wide events", () => {
 
   it("emits one lifecycle and attempt for every concrete protocol without consuming the body", async () => {
     for (const [protocol, target, body] of concreteCases()) {
-      const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
+      const gateway = gatewayFor({ smartRouter: "false" }, registry(target));
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
           controller.enqueue(new TextEncoder().encode("stream-body"));
@@ -300,6 +298,7 @@ describe("ModelGateway gateway-wide events", () => {
       assert.equal(response.body?.locked, false, protocol);
       assert.deepEqual(requestTypes(events), [
         "request.started",
+        "attempt.started",
         "attempt.completed",
         "request.completed",
       ]);
@@ -341,7 +340,7 @@ describe("ModelGateway gateway-wide events", () => {
     ] as const;
 
     for (const expected of cases) {
-      const gateway = new ModelGateway({ events: true, ...expected.options }, registry(target));
+      const gateway = gatewayFor(expected.options, registry(target));
       stubForward(gateway, () => Response.json({ ok: true }));
       const observed = observeRequest(gateway);
 
@@ -459,8 +458,16 @@ describe("ModelGateway gateway-wide events", () => {
         { events: true, profiles, smartRouter: "false" },
         registry(target),
       );
-      (gateway as unknown as { profileFallback: ProfileFallback }).profileFallback =
-        new ProfileFallback(profiles as readonly ModelGatewayProfile[], { now: () => now });
+      // The executor holds its own profile fallback, so the injected clock must reach both.
+      const fallback = new ProfileFallback(profiles as readonly ModelGatewayProfile[], {
+        now: () => now,
+      });
+      const internals = gateway as unknown as {
+        profileFallback: ProfileFallback;
+        executor: { profileFallback: ProfileFallback };
+      };
+      internals.profileFallback = fallback;
+      internals.executor.profileFallback = fallback;
 
       const first = observeRequest(gateway);
       await gateway.inference(
@@ -497,9 +504,9 @@ describe("ModelGateway gateway-wide events", () => {
   });
 
   it("covers Smart Router and AI Decide with the same lifecycle", async () => {
-    for (const virtual of ["smart-router", "ai-decide"] as const) {
+    for (const virtual of ["smart-router", "ai-decide-auto"] as const) {
       const target = chatTarget(`databricks-${virtual}-selected`);
-      const gateway = new ModelGateway({ events: true }, registry(target));
+      const gateway = gatewayFor({}, registry(target));
       const internals = gateway as unknown as {
         smartRouter?: {
           resolve(input: unknown): Promise<{
@@ -515,16 +522,12 @@ describe("ModelGateway gateway-wide events", () => {
           }>;
         };
         aiDecide: {
-          select(): Promise<{
-            endpoint: NonNullable<ModelTarget["endpoint"]>;
-            route: { id: string; description: string };
-            observation: {
-              selectedModel: string;
-              objective: "automatic";
-              route: string;
-              preparationMs: number;
-              routerMs: number;
-            };
+          route(input: unknown): Promise<{
+            ranked: {
+              endpoint: NonNullable<ModelTarget["endpoint"]>;
+              route: { id: string; description: string };
+            }[];
+            observation: ReturnType<typeof aiDecideObservation>;
           }>;
         };
       };
@@ -541,16 +544,14 @@ describe("ModelGateway gateway-wide events", () => {
           },
         });
       } else {
-        internals.aiDecide.select = async () => ({
-          endpoint: target.endpoint!,
-          route: { id: "databricks-chat", description: "Direct Databricks Chat transport." },
-          observation: {
-            selectedModel: target.id,
-            objective: "automatic",
-            route: "databricks-chat",
-            preparationMs: 1,
-            routerMs: 1,
-          },
+        internals.aiDecide.route = async () => ({
+          ranked: [
+            {
+              endpoint: target.endpoint!,
+              route: { id: "databricks-chat", description: "Direct Databricks Chat transport." },
+            },
+          ],
+          observation: aiDecideObservation(target.id),
         });
       }
       stubForward(gateway, () => Response.json({ ok: true }));
@@ -564,11 +565,18 @@ describe("ModelGateway gateway-wide events", () => {
       );
       const events = await observed.completed;
 
+      // The router calls are stubbed here, so only the selection and attempt lifecycle publish.
       assert.deepEqual(requestTypes(events), [
         "request.started",
+        "route.selected",
+        "attempt.started",
         "attempt.completed",
         "request.completed",
       ]);
+      assert.equal(
+        events.find((event) => event.type === "route.selected")?.strategy,
+        virtual === "smart-router" ? "smart-router" : "ai-decide",
+      );
       const started = events.find((event) => event.type === "request.started");
       assert.equal(started?.requestedModel, virtual);
       const completed = events.find((event) => event.type === "request.completed");
@@ -581,96 +589,59 @@ describe("ModelGateway gateway-wide events", () => {
 
   it("forwards the original AI Decide request body on a direct route", async () => {
     const target = chatTarget("databricks-ai-decide-selected");
-    const gateway = new ModelGateway({ events: true }, registry(target));
-    const internals = gateway as unknown as {
-      aiDecide: {
-        select(input: unknown): Promise<{
-          endpoint: NonNullable<ModelTarget["endpoint"]>;
-          route: { id: string; description: string };
-          observation: {
-            selectedModel: string;
-            objective: "automatic";
-            route: string;
-            preparationMs: number;
-            routerMs: number;
-          };
-        }>;
-      };
-      forward(
-        route: unknown,
-        body: Readonly<Record<string, unknown>>,
-        headers: Headers,
-        signal: AbortSignal,
-        observations?: ProfileAvailableOptions,
-      ): Promise<Response>;
-    };
-    let selectionInput: unknown;
-    internals.aiDecide.select = async (input) => {
-      selectionInput = input;
-      return {
-        endpoint: target.endpoint!,
-        route: { id: "databricks-chat", description: "Direct Databricks Chat transport." },
-        observation: {
-          selectedModel: target.id,
-          objective: "automatic",
-          route: "databricks-chat",
-          preparationMs: 1,
-          routerMs: 1,
-        },
-      };
-    };
+    const aiDecide = aiDecideService();
+    const gateway = gatewayFor(
+      { aiDecideService: aiDecide, smartRouter: "false" },
+      registry(target),
+    );
     const body = {
-      model: "ai-decide",
+      model: "ai-decide-auto",
       messages: [{ role: "user", content: "route this" }],
       metadata: { retained: true },
     };
     const before = structuredClone(body);
     let forwarded: Readonly<Record<string, unknown>> | undefined;
-    internals.forward = async (_route, value, _headers, _signal, observations) => {
-      forwarded = value;
-      observations?.onAttempt?.({ model: target.id, profileIndex: 0, status: 200 });
+    executorOf(gateway).forward = async (_route, value) => {
+      forwarded = value as Readonly<Record<string, unknown>>;
       return Response.json({ ok: true });
     };
 
-    await gateway.inference("openai-chat", body, new Headers(), SIGNAL);
+    const response = await gateway.inference("openai-chat", body, new Headers(), SIGNAL);
+    await response.text();
 
+    assert.equal(response.headers.get("x-dbx-tools-route-strategy"), "ai-decide");
     assert.deepEqual(body, before);
     assert.deepEqual(forwarded, before);
-    assert.deepEqual(selectionInput, {
-      source: "messages",
-      messages: [{ role: "user", content: "route this" }],
-    });
+    aiDecide.dispose();
     await gateway.close();
   });
 
   it("keeps a named chain to one logical lifecycle", async () => {
     const first = chatTarget("model-1");
     const second = chatTarget("model-2");
-    const gateway = new ModelGateway(
+    const gateway = gatewayFor(
       {
-        events: true,
-        rateLimitFallbackModel: ["gpt-sol:model-1,model-2"],
+        fallbackChain: ["gpt-sol:model-1,model-2"],
         smartRouter: "false",
       },
       registry(first, second),
     );
-    const mutable = gateway as unknown as {
-      forwardChainAttempt(...input: readonly unknown[]): Promise<Response>;
-    };
     let attempts = 0;
-    mutable.forwardChainAttempt = async () => {
+    stubForward(gateway, () => {
       attempts += 1;
-      return new Response(null, { status: attempts === 1 ? 429 : 200 });
-    };
+      return new Response(null, { status: attempts === 1 ? 429 : 200, headers: NO_WAIT });
+    });
     const observed = observeRequest(gateway);
 
-    await gateway.inference(
+    const response = await gateway.inference(
       "openai-chat",
-      { model: "databricks/gpt-sol", messages: [{ role: "user", content: "hello" }] },
+      { model: "databricks/gpt-sol", messages: [{ role: "user", content: PROMPT }] },
       new Headers(),
       SIGNAL,
     );
-    const events = await observed.completed;
+    await response.text();
+    await observed.usage.catch(() => undefined);
+    const events = observed.events;
 
     const started = events.find((event) => event.type === "request.started");
     const completed = events.find((event) => event.type === "request.completed");
@@ -679,7 +650,7 @@ describe("ModelGateway gateway-wide events", () => {
     assert.equal(events.filter(({ type }) => type === "request.started").length, 1);
     assert.equal(events.filter(({ type }) => type === "request.completed").length, 1);
     assert.equal(events.filter(({ type }) => type === "attempt.completed").length, 2);
-    assert.equal(events.filter(({ type }) => type === "chain.moved").length, 1);
+    assert.equal(events.filter(({ type }) => type === "route.moved").length, 1);
     assert.deepEqual(
       events
         .filter((event) => event.type === "attempt.completed")
@@ -695,12 +666,9 @@ describe("ModelGateway gateway-wide events", () => {
 
   it("emits one aborted terminal lifecycle when routing is cancelled", async () => {
     const target = chatTarget("databricks-gpt-abort");
-    const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry(target));
+    const gateway = gatewayFor({ smartRouter: "false" }, registry(target));
     const controller = new AbortController();
-    const mutable = gateway as unknown as {
-      forward(...input: readonly unknown[]): Promise<Response>;
-    };
-    mutable.forward = async () => {
+    executorOf(gateway).forward = async () => {
       controller.abort(new Error("client disconnected"));
       throw controller.signal.reason;
     };
@@ -725,7 +693,7 @@ describe("ModelGateway gateway-wide events", () => {
   });
 
   it("emits a privacy-safe terminal lifecycle for validation errors", async () => {
-    const gateway = new ModelGateway({ events: true, smartRouter: "false" }, registry());
+    const gateway = gatewayFor({ smartRouter: "false" }, registry());
     const observed = observeRequest(gateway);
 
     await assert.rejects(() =>
@@ -752,22 +720,8 @@ describe("ModelGateway gateway-wide events", () => {
   it("keeps disabled and enabled-without-subscriber paths allocation-light", async () => {
     const target = chatTarget("databricks-gpt-counters");
     for (const enabled of [false, true]) {
-      const gateway = new ModelGateway({ events: enabled, smartRouter: "false" }, registry(target));
-      let receivedObservations: ProfileAvailableOptions | undefined;
-      const mutable = gateway as unknown as {
-        forward(
-          route: unknown,
-          body: unknown,
-          headers: Headers,
-          signal: AbortSignal,
-          observations?: ProfileAvailableOptions,
-        ): Promise<Response>;
-      };
-      mutable.forward = async (_route, _body, _headers, _signal, observations) => {
-        receivedObservations = observations;
-        observations?.onAttempt?.({ model: target.id, profileIndex: 0, status: 200 });
-        return Response.json({ ok: true });
-      };
+      const gateway = gatewayFor({ events: enabled, smartRouter: "false" }, registry(target));
+      stubForward(gateway, () => Response.json({ ok: true }));
 
       await gateway.inference(
         "openai-chat",
@@ -776,7 +730,7 @@ describe("ModelGateway gateway-wide events", () => {
         SIGNAL,
       );
 
-      assert.equal(receivedObservations === undefined, !enabled);
+      assert.equal(gateway.eventsEnabled, enabled);
       if (enabled) {
         const snapshot = await firstSnapshot(gateway);
         assert.equal(snapshot.requests, 1);
@@ -786,9 +740,200 @@ describe("ModelGateway gateway-wide events", () => {
       await gateway.close();
     }
   });
+  describe("one lifecycle per routing strategy", () => {
+    it("explicit model: start, attempt, completion, then usage after the body is read", async () => {
+      const target = chatTarget("databricks-gpt-explicit");
+      const gateway = gatewayFor({ smartRouter: "false" }, registry(target));
+      stubForward(gateway, () =>
+        Response.json({ choices: [], usage: { prompt_tokens: 3, completion_tokens: 1 } }),
+      );
+      const observed = observeRequest(gateway);
+
+      const response = await gateway.inference(
+        "openai-chat",
+        { model: target.id, messages: [{ role: "user", content: PROMPT }] },
+        new Headers(),
+        SIGNAL,
+      );
+      await response.text();
+      await observed.usage;
+
+      assert.deepEqual(requestTypes(observed.events), [
+        "request.started",
+        "attempt.started",
+        "attempt.completed",
+        "request.completed",
+        "request.usage",
+      ]);
+      assertStrategyEvents(observed.events);
+      assert.equal(
+        observed.events.find((event) => event.type === "request.started")?.selectionSource,
+        "explicit",
+      );
+      observed.unsubscribe();
+      await gateway.close();
+    });
+
+    it("chain with a failover: the rate-limited member moves the route to the next member", async () => {
+      const gateway = gatewayFor(
+        { fallbackChain: ["gpt-strategy:model-1,model-2"], smartRouter: "false" },
+        registry(chatTarget("model-1"), chatTarget("model-2")),
+      );
+      let attempts = 0;
+      stubForward(gateway, () => {
+        attempts += 1;
+        return attempts === 1
+          ? new Response(JSON.stringify({ message: "limited" }), { status: 429, headers: NO_WAIT })
+          : Response.json({ choices: [] });
+      });
+      const observed = observeRequest(gateway);
+
+      const response = await gateway.inference(
+        "openai-chat",
+        { model: "gpt-strategy", messages: [{ role: "user", content: PROMPT }] },
+        new Headers(),
+        SIGNAL,
+      );
+      await response.text();
+      await observed.usage;
+
+      assert.equal(response.headers.get("x-dbx-tools-route-strategy"), "chain");
+      assert.deepEqual(requestTypes(observed.events), [
+        "request.started",
+        "attempt.started",
+        "attempt.completed",
+        "rate-limit.activated",
+        "route.moved",
+        "attempt.started",
+        "attempt.completed",
+        "request.completed",
+        "request.usage",
+      ]);
+      assertStrategyEvents(observed.events);
+      const moved = observed.events.find((event) => event.type === "route.moved");
+      assert.equal(moved?.type === "route.moved" && moved.fromModel, "model-1");
+      assert.equal(moved?.type === "route.moved" && moved.toModel, "model-2");
+      observed.unsubscribe();
+      await gateway.close();
+    });
+
+    it("ai-decide-auto: the router call selects one route before the attempt", async () => {
+      const target = chatTarget("databricks-ai-decide-strategy");
+      const aiDecide = aiDecideService();
+      const gateway = gatewayFor(
+        { aiDecideService: aiDecide, smartRouter: "false" },
+        registry(target),
+      );
+      stubForward(gateway, () => Response.json({ choices: [] }));
+      const observed = observeRequest(gateway);
+
+      const response = await gateway.inference(
+        "openai-chat",
+        {
+          model: "ai-decide-auto",
+          messages: [{ role: "user", content: PROMPT }],
+        },
+        new Headers({ "x-dbx-tools-session-id": "strategy-session" }),
+        SIGNAL,
+      );
+      await response.text();
+      await observed.usage;
+
+      assert.deepEqual(requestTypes(observed.events), [
+        "request.started",
+        "router.started",
+        "router.completed",
+        "route.selected",
+        "attempt.started",
+        "attempt.completed",
+        "request.completed",
+        "request.usage",
+      ]);
+      assertStrategyEvents(observed.events);
+      const selected = observed.events.find((event) => event.type === "route.selected");
+      assert.equal(selected?.type === "route.selected" && selected.strategy, "ai-decide");
+      assert.equal(selected?.type === "route.selected" && selected.tier, "auto");
+      assert.equal(selected?.type === "route.selected" && selected.actualModel, target.id);
+      assert.equal(selected?.type === "route.selected" && selected.source, "router");
+      aiDecide.dispose();
+      observed.unsubscribe();
+      await gateway.close();
+    });
+
+    it("smart-router: the Smart Router call selects one route before the attempt", async () => {
+      const target = {
+        ...chatTarget("databricks-smart-strategy"),
+        modelServiceName: "system.ai.smart-strategy",
+      };
+      const smartRouter = smartRouterService("system.ai.smart-strategy");
+      const gateway = gatewayFor(
+        { smartRouterService: smartRouter, smartRouterStore: memoryStore },
+        registry(target),
+      );
+      stubForward(gateway, () => Response.json({ choices: [] }));
+      const observed = observeRequest(gateway);
+
+      const response = await gateway.inference(
+        "openai-chat",
+        { model: "smart-router", messages: [{ role: "user", content: PROMPT }] },
+        new Headers(),
+        SIGNAL,
+      );
+      await response.text();
+      await observed.usage;
+
+      assert.deepEqual(requestTypes(observed.events), [
+        "request.started",
+        "router.started",
+        "router.completed",
+        "route.selected",
+        "attempt.started",
+        "attempt.completed",
+        "request.completed",
+        "request.usage",
+      ]);
+      assertStrategyEvents(observed.events);
+      const selected = observed.events.find((event) => event.type === "route.selected");
+      assert.equal(selected?.type === "route.selected" && selected.strategy, "smart-router");
+      assert.equal(selected?.type === "route.selected" && selected.actualModel, target.id);
+      smartRouter.dispose();
+      observed.unsubscribe();
+      await gateway.close();
+    });
+  });
 });
 
+/** Every published event parses against the wire schema and none carries prompt text. */
+function assertStrategyEvents(events: readonly ModelEvent[]): void {
+  for (const event of events) ModelEventSchema.parse(event);
+  assert.doesNotMatch(JSON.stringify(events), new RegExp(PROMPT));
+}
+
+/** Gateway with events on and one PRIMARY profile, so routed requests never reach the ambient context. */
+function gatewayFor(options: Partial<ModelGatewayOptions>, registry: ModelRegistry): ModelGateway {
+  return new ModelGateway(
+    {
+      events: true,
+      profiles: [profile("PRIMARY", "https://primary.example")],
+      ...options,
+    },
+    registry,
+  );
+}
+
+/** Executor that performs every upstream attempt; tests replace its forward step. */
+function executorOf(gateway: ModelGateway): {
+  forward: (...args: readonly unknown[]) => Promise<Response>;
+} {
+  return (
+    gateway as unknown as {
+      executor: { forward: (...args: readonly unknown[]) => Promise<Response> };
+    }
+  ).executor;
+}
+
 function observeRequest(gateway: ModelGateway): {
+  readonly events: ModelEvent[];
   readonly completed: Promise<ModelEvent[]>;
   readonly usage: Promise<Extract<ModelEvent, { readonly type: "request.usage" }>>;
   readonly terminal: Promise<Extract<ModelEvent, { readonly type: "request.terminal" }>>;
@@ -818,7 +963,7 @@ function observeRequest(gateway: ModelGateway): {
     if (event.type === "request.usage") resolveUsage(event);
     if (event.type === "request.terminal") resolveTerminal(event);
   });
-  return { completed, usage, terminal, unsubscribe };
+  return { events, completed, usage, terminal, unsubscribe };
 }
 
 function requestTypes(events: readonly ModelEvent[]): string[] {
@@ -837,22 +982,56 @@ function firstSnapshot(
   });
 }
 
+/** Replace the upstream send; the profile fallback still observes each attempt. */
 function stubForward(gateway: ModelGateway, response: () => Response): void {
-  const mutable = gateway as unknown as {
-    forward(
-      route: unknown,
-      body: unknown,
-      headers: Headers,
-      signal: AbortSignal,
-      observations?: ProfileAvailableOptions,
-    ): Promise<Response>;
-  };
-  mutable.forward = async (_route, _body, _headers, _signal, observations) => {
-    const value = response();
-    observations?.onAttempt?.({ model: "model", profileIndex: 0, status: value.status });
-    return value;
+  executorOf(gateway).forward = async () => response();
+}
+
+/** AI Decide service whose router always chooses the first offered candidate. */
+function aiDecideService(): AiDecideRouterService {
+  return new AiDecideRouterService(
+    {},
+    { invoke: () => Promise.resolve(routerResponse("choice_1")) },
+  );
+}
+
+function routerResponse(choice: string) {
+  return {
+    response: { answers: { selection: { type: "choice", choice, confidence: 1 } } },
+    metadata: { version: "2.0" },
+    error_message: null,
   };
 }
+
+/** Observation the stubbed AI Decide router returns, with the fields the route reports. */
+function aiDecideObservation(selectedModel: string) {
+  return AiDecideObservationSchema.parse({
+    selectedModel,
+    tier: AI_DECIDE_AUTO_TIER,
+    route: "databricks-chat",
+    source: "router",
+    decisionId: crypto.randomUUID(),
+    preparationMs: 1,
+    routerMs: 1,
+  });
+}
+
+/** Smart Router invoker that selects one system model on the first call. */
+function smartRouterService(model: string): SmartRouterService {
+  const invoke = async (): Promise<SmartRouterHttpResponse> => ({
+    status: 200,
+    headers: new Headers(),
+    body: { route_selection: [{ route_option: { model } }] },
+  });
+  return new SmartRouterService({}, invoke);
+}
+
+const memoryStore = {
+  async get(): Promise<unknown> {
+    return undefined;
+  },
+  async set(): Promise<void> {},
+};
 
 function concreteCases(): Array<
   readonly [ClientProtocol, ModelTarget, Readonly<Record<string, unknown>>]

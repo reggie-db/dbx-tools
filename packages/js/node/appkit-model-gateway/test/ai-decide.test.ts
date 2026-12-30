@@ -1,209 +1,403 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
-import type { TierDefinition } from "@dbx-tools/dbx-model-catalog/browser";
-import type { AiDecideRequest } from "@dbx-tools/model";
-import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
+import { AiDecideError } from "@dbx-tools/model";
+import type { AiDecideRequest, ServingEndpointSummary } from "@dbx-tools/shared-model";
 
 import type { ProbeStore } from "../src/_probe-cache.ts";
 import { aiDecideCandidates, AiDecideRouterService } from "../src/ai-decide.ts";
+import type { RoutingSession } from "../src/route-affinity.ts";
+
+const MESSAGES = [
+  { role: "user" as const, content: "Design a safe migration." },
+  { role: "assistant" as const, content: "I will inspect the implementation." },
+  { role: "user" as const, content: "Implement it with rollback tests." },
+];
+
+function session(key: string, turn: string): RoutingSession {
+  return { key, addressable: true, turn };
+}
+
+function candidates(endpoints: ServingEndpointSummary[]) {
+  return aiDecideCandidates(endpoints, "gateway", "Gateway transport.");
+}
+
+function requestState(request: AiDecideRequest): Record<string, unknown> {
+  const state = request.state[0]?.type === "json" ? request.state[0].data : undefined;
+  assert.ok(state && !Array.isArray(state));
+  return state;
+}
 
 describe("AiDecideRouterService", () => {
-  it("normalizes gateway context and delegates exactly one shared selector call", async () => {
+  it("delegates one decision, returns ranked routes and records the presented context", async () => {
     const requests: AiDecideRequest[] = [];
-    const service = new AiDecideRouterService((_client, request) => {
-      requests.push(request);
-      return Promise.resolve(responseFor("choice_1"));
-    });
-
-    const result = await service.select(
+    const service = new AiDecideRouterService(
+      {},
       {
-        source: "gateway",
-        protocol: "openai-chat",
-        body: {
-          messages: [
-            { role: "system", content: "Answer accurately." },
-            { role: "user", content: "Design a safe migration." },
-            { role: "assistant", content: "I will inspect the current implementation." },
-            { role: "user", content: "Implement it with rollback tests." },
-          ],
-          authorization: "do-not-send",
-          tools: [{ function: { arguments: "do-not-send" } }],
-          max_output_tokens: 2_000,
+        invoke: (_client, request) => {
+          requests.push(request);
+          return Promise.resolve(responseFor("choice_1"));
         },
       },
-      aiDecideCandidates(
-        [endpoint("fast", "advanced"), endpoint("thinking", "advanced")],
-        "gateway",
-        "Gateway transport.",
-      ),
-      {} as WorkspaceClient,
-      { objective: "advanced", requirements: { requiresTools: true } },
     );
+    const client = {} as WorkspaceClient;
+    const result = await service.route({
+      tier: "auto",
+      clients: [client],
+      messages: MESSAGES,
+      candidates: candidates([endpoint("fast", "fast"), endpoint("thinking", "advanced")]),
+      requirements: { requiresTools: true },
+    });
 
     assert.equal(requests.length, 1);
-    const request = requests[0]!;
-    const state = request.state[0]?.type === "json" ? request.state[0].data : undefined;
-    assert.ok(state && !Array.isArray(state));
-    assert.equal(state.current_request, "Implement it with rollback tests.");
-    assert.equal(JSON.stringify(state).includes("do-not-send"), false);
-    assert.equal(state.objective, "advanced");
+    assert.equal(requestState(requests[0]!).current_request, "Implement it with rollback tests.");
+    assert.equal(result.ranked[0]?.endpoint.name, "fast");
+    assert.equal(result.observation.source, "router");
+    assert.ok(result.observation.decisionId);
+    assert.ok(result.observation.presented);
+    const record = await service.decision([client], result.observation.decisionId!);
+    assert.equal(record?.decisionId, result.observation.decisionId);
+    assert.ok(record?.presented);
     assert.equal(
-      (state.requirements as { expected_output_tokens?: number }).expected_output_tokens,
-      2_000,
+      await service.decision([{} as WorkspaceClient], result.observation.decisionId!),
+      undefined,
     );
-    assert.equal(result.endpoint.name, "fast");
-    assert.equal(result.observation.objective, "advanced");
+    service.dispose();
   });
 
-  for (const objective of ["automatic", "fast"] as const) {
-    it(`forwards catalog task guidance and use cases for ${objective} selection`, async () => {
-      const definitions: readonly TierDefinition[] = [
-        {
-          id: "fast",
-          kind: "objective",
-          description: "Low-latency tasks with straightforward requirements.",
-          use_cases: ["Answer a short factual question."],
-          rule: "Published speed evidence qualifies this tier.",
+  it("reuses session affinity without a router call in session mode and renews it", async () => {
+    let calls = 0;
+    const service = new AiDecideRouterService(
+      { aiDecideAffinity: "session" },
+      {
+        invoke: () => {
+          calls += 1;
+          return Promise.resolve(responseFor("choice_1"));
         },
+      },
+    );
+    const client = {} as WorkspaceClient;
+    const endpoints = candidates([endpoint("fast", "fast"), endpoint("thinking", "advanced")]);
+    await service.route({
+      tier: "auto",
+      clients: [client],
+      session: session("s1", "t1"),
+      messages: MESSAGES,
+      candidates: endpoints,
+    });
+    const reused = await service.route({
+      tier: "auto",
+      clients: [client],
+      session: session("s1", "t2"),
+      messages: MESSAGES,
+      candidates: endpoints,
+    });
+    assert.equal(calls, 1);
+    assert.equal(reused.observation.source, "affinity");
+    assert.equal(reused.ranked[0]?.endpoint.name, "fast");
+    service.dispose();
+  });
+
+  it("re-decides on a new turn in turn mode and never reuses in request mode", async () => {
+    for (const [mode, expectedCalls] of [
+      ["turn", 2],
+      ["request", 2],
+    ] as const) {
+      let calls = 0;
+      const service = new AiDecideRouterService(
+        { aiDecideAffinity: mode },
         {
-          id: "frontier",
-          kind: "objective",
-          description: "Tasks requiring the strongest applicable reasoning evidence.",
-          use_cases: ["Review a cross-package security migration."],
-          rule: "Published capability evidence qualifies this tier.",
-        },
-      ];
-      const requests: AiDecideRequest[] = [];
-      const service = new AiDecideRouterService((_client, request) => {
-        requests.push(request);
-        return Promise.resolve(responseFor("choice_1"));
-      });
-      try {
-        await service.select(
-          {
-            source: "messages",
-            messages: [{ role: "user", content: "Explain this function." }],
+          invoke: () => {
+            calls += 1;
+            return Promise.resolve(responseFor("choice_1"));
           },
-          aiDecideCandidates(
-            [endpoint("fast", "fast"), endpoint("thinking", "frontier")],
-            "gateway",
-            "Gateway transport.",
-          ),
-          {} as WorkspaceClient,
-          { objective, modelTierDefinitions: definitions },
-        );
-
-        assert.equal(requests.length, 1);
-        const request = JSON.stringify(requests[0]);
-        const expected = definitions.filter(
-          (definition) => objective === "automatic" || definition.id === objective,
-        );
-        for (const definition of expected) {
-          assert.ok(request.includes(definition.description));
-          for (const useCase of definition.use_cases ?? []) assert.ok(request.includes(useCase));
-        }
-      } finally {
-        service.dispose();
-      }
-    });
-  }
-
-  it("uses protocol decoders only for the disposable projection and preserves source bodies", async () => {
-    const observed: string[] = [];
-    const service = new AiDecideRouterService((_client, request) => {
-      const state = request.state[0]?.type === "json" ? request.state[0].data : undefined;
-      assert.ok(state && !Array.isArray(state));
-      observed.push(String(state.current_request));
-      return Promise.resolve(responseFor("choice_1"));
-    });
-    const cases = [
-      {
-        protocol: "openai-chat" as const,
-        body: {
-          messages: [{ role: "user", content: "Chat request" }],
-          metadata: { retained: true },
         },
-      },
-      {
-        protocol: "anthropic-messages" as const,
-        body: {
-          system: [{ type: "text", text: "Use the repository conventions." }],
-          messages: [
-            {
-              role: "assistant",
-              content: [
-                {
-                  type: "tool_use",
-                  id: "tool-1",
-                  name: "inspect",
-                  input: { path: "src/index.ts" },
-                },
-              ],
-            },
-            {
-              role: "user",
-              content: [
-                {
-                  type: "tool_result",
-                  tool_use_id: "tool-1",
-                  content: [{ type: "text", text: "export const value = 1;" }],
-                },
-                { type: "text", text: "Claude request" },
-              ],
-            },
-          ],
-          metadata: { retained: true },
-        },
-      },
-      {
-        protocol: "openai-responses" as const,
-        body: {
-          instructions: "Use the repository conventions.",
-          input: [
-            { type: "reasoning", summary: [{ type: "summary_text", text: "Plan" }] },
-            {
-              type: "message",
-              role: "user",
-              content: [{ type: "input_text", text: "Responses request" }],
-            },
-          ],
-          metadata: { retained: true },
-        },
-      },
-    ];
-    for (const value of cases) {
-      const before = structuredClone(value.body);
-      await service.select(
-        { source: "gateway", protocol: value.protocol, body: value.body },
-        aiDecideCandidates([endpoint("fast", "fast")], "gateway", "Gateway transport."),
-        {} as WorkspaceClient,
       );
-      assert.deepEqual(value.body, before);
+      const client = {} as WorkspaceClient;
+      const endpoints = candidates([endpoint("fast", "fast"), endpoint("thinking", "advanced")]);
+      await service.route({
+        tier: "auto",
+        clients: [client],
+        session: session("s1", "t1"),
+        messages: MESSAGES,
+        candidates: endpoints,
+      });
+      await service.route({
+        tier: "auto",
+        clients: [client],
+        session: session("s1", "t2"),
+        messages: MESSAGES,
+        candidates: endpoints,
+      });
+      assert.equal(calls, expectedCalls, mode);
+      service.dispose();
     }
-    assert.deepEqual(observed, ["Chat request", "Claude request", "Responses request"]);
   });
 
-  it("accepts already-decoded AI SDK messages without protocol conversion", async () => {
-    let currentRequest = "";
-    const service = new AiDecideRouterService((_client, request) => {
-      const state = request.state[0]?.type === "json" ? request.state[0].data : undefined;
-      assert.ok(state && !Array.isArray(state));
-      currentRequest = String(state.current_request);
-      return Promise.resolve(responseFor("choice_1"));
-    });
-    await service.select(
+  it("excludes cooling and failed endpoints and ranks context-misfits last", async () => {
+    const service = new AiDecideRouterService(
+      {},
       {
-        source: "messages",
-        messages: [{ role: "user", content: "OpenCode request" }],
+        invoke: () => Promise.resolve(responseFor("choice_1")),
       },
-      aiDecideCandidates([endpoint("fast", "fast")], "opencode", "Native OpenCode route."),
-      {} as WorkspaceClient,
     );
-    assert.equal(currentRequest, "OpenCode request");
+    const small = endpoint("small", "fast", undefined, 8_000);
+    const large = endpoint("large", "advanced", undefined, 200_000);
+    const cooling = endpoint("cooling", "advanced", undefined, 200_000);
+    const failed = endpoint("failed", "advanced", undefined, 200_000);
+    const result = await service.route({
+      tier: "auto",
+      clients: [{} as WorkspaceClient],
+      messages: MESSAGES,
+      contextTokens: 50_000,
+      candidates: candidates([small, large, cooling, failed]),
+      available: (name) => name !== "cooling",
+      exclude: ["failed"],
+    });
+    const names = result.ranked.map(({ endpoint: item }) => item.name);
+    assert.ok(!names.includes("cooling"));
+    assert.ok(!names.includes("failed"));
+    assert.equal(names.at(-1), "small");
+    service.dispose();
   });
 
-  it("reuses an identity-scoped successful availability probe", async () => {
+  it("rotates profiles under one deadline and starts later decisions on the healthy profile", async () => {
+    const seen: string[] = [];
+    const first = { id: "first" } as unknown as WorkspaceClient;
+    const second = { id: "second" } as unknown as WorkspaceClient;
+    const service = new AiDecideRouterService(
+      { aiDecideAffinity: "request" },
+      {
+        invoke: (client) => {
+          seen.push((client as unknown as { id: string }).id);
+          if (client === first) return Promise.reject(new AiDecideError(429, "limited", true));
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+    const endpoints = candidates([endpoint("fast", "fast"), endpoint("thinking", "advanced")]);
+    await service.route({
+      tier: "auto",
+      clients: [first, second],
+      messages: MESSAGES,
+      candidates: endpoints,
+    });
+    await service.route({
+      tier: "auto",
+      clients: [first, second],
+      messages: MESSAGES,
+      candidates: endpoints,
+    });
+    assert.deepEqual(seen, ["first", "second", "second"]);
+    service.dispose();
+  });
+
+  it("applies an upgrade floor once per turn and never reuses the excluded model", async () => {
+    const service = new AiDecideRouterService(
+      {},
+      {
+        invoke: () => Promise.resolve(responseFor("choice_1")),
+      },
+    );
+    const client = {} as WorkspaceClient;
+    const low = endpoint("low", "fast", 1);
+    const high = endpoint("high", "frontier", 3);
+    const endpoints = candidates([low, high]);
+    await assert.rejects(
+      service.requestUpgrade([client], "s1", { reason: "needs planning" }),
+      (error: unknown) => error instanceof AiDecideError && error.status === 409,
+    );
+    await service.route({
+      tier: "auto",
+      clients: [client],
+      session: session("s1", "t1"),
+      messages: MESSAGES,
+      candidates: endpoints,
+      available: (name) => name === "low",
+    });
+    const upgrade = await service.requestUpgrade([client], "s1", { reason: "needs planning" });
+    assert.equal(upgrade.fromModel, "low");
+    assert.equal(upgrade.minimumLevel, 3);
+    await assert.rejects(
+      service.requestUpgrade([client], "s1", { reason: "again" }),
+      (error: unknown) => error instanceof AiDecideError && error.status === 409,
+    );
+    const routed = await service.route({
+      tier: "auto",
+      clients: [client],
+      session: session("s1", "t2"),
+      messages: MESSAGES,
+      candidates: endpoints,
+    });
+    assert.equal(routed.observation.source, "upgrade");
+    assert.equal(routed.ranked[0]?.endpoint.name, "high");
+    const next = await service.route({
+      tier: "auto",
+      clients: [client],
+      session: session("s1", "t3"),
+      messages: MESSAGES,
+      candidates: endpoints,
+    });
+    assert.equal(next.ranked[0]?.endpoint.name, "high");
+    assert.equal(next.observation.source, "affinity");
+    service.dispose();
+  });
+
+  it("rejects an upgrade when no measured stronger model exists", async () => {
+    const service = new AiDecideRouterService(
+      {},
+      {
+        invoke: () => Promise.resolve(responseFor("choice_1")),
+      },
+    );
+    const client = {} as WorkspaceClient;
+    await service.route({
+      tier: "auto",
+      clients: [client],
+      session: session("s1", "t1"),
+      messages: MESSAGES,
+      candidates: candidates([endpoint("top", "frontier", 3), endpoint("low", "fast", 1)]),
+      available: (name) => name === "top",
+    });
+    await assert.rejects(
+      service.requestUpgrade([client], "s1", { reason: "need more" }),
+      (error: unknown) => error instanceof AiDecideError && error.status === 409,
+    );
+    service.dispose();
+  });
+
+  it("fails open to the fallback candidate when the decision fails", async () => {
+    const service = new AiDecideRouterService(
+      {},
+      {
+        invoke: () => Promise.reject(new AiDecideError(400, "bad request")),
+      },
+    );
+    const fallback = endpoint("default", "fast");
+    const result = await service.route({
+      tier: "auto",
+      clients: [{} as WorkspaceClient],
+      messages: MESSAGES,
+      candidates: candidates([endpoint("fast", "fast"), endpoint("thinking", "advanced")]),
+      fallback: () =>
+        Promise.resolve({
+          endpoint: fallback,
+          route: { id: "gateway", description: "Gateway transport." },
+        }),
+    });
+    assert.equal(result.observation.source, "fallback");
+    assert.equal(result.ranked[0]?.endpoint.name, "default");
+    service.dispose();
+  });
+
+  it("keeps decision records owner-scoped and bounded per session", async () => {
+    const service = new AiDecideRouterService(
+      { aiDecideAffinity: "request", aiDecideDecisionsPerSession: 2 },
+      {
+        invoke: () => Promise.resolve(responseFor("choice_1")),
+      },
+    );
+    const owner = {} as WorkspaceClient;
+    const other = {} as WorkspaceClient;
+    const endpoints = candidates([endpoint("fast", "fast")]);
+    const ids: string[] = [];
+    for (let index = 0; index < 3; index += 1) {
+      const result = await service.route({
+        tier: "auto",
+        clients: [owner],
+        session: session("s1", `t${index}`),
+        messages: MESSAGES,
+        candidates: endpoints,
+      });
+      ids.push(result.observation.decisionId!);
+    }
+    const retained = await service.session([owner], "s1");
+    assert.deepEqual(
+      retained?.decisions.map(({ decisionId }) => decisionId),
+      ids.slice(1).reverse(),
+    );
+    assert.equal(await service.session([other], "s1"), undefined);
+    assert.equal(await service.decision([other], ids[2]!), undefined);
+    service.dispose();
+  });
+
+  it("keeps decision records out of the shared session store", async () => {
+    const keys: string[] = [];
+    const service = new AiDecideRouterService(
+      {},
+      {
+        invoke: () => Promise.resolve(responseFor("choice_1")),
+        stores: {
+          session: {
+            get: () => Promise.resolve(undefined),
+            set: (key) => {
+              keys.push(key);
+              return Promise.resolve();
+            },
+          },
+        },
+      },
+    );
+    const result = await service.route({
+      tier: "auto",
+      clients: [{} as WorkspaceClient],
+      session: session("s1", "t1"),
+      messages: MESSAGES,
+      candidates: candidates([endpoint("fast", "fast")]),
+    });
+    assert.ok(keys.length > 0);
+    assert.ok(keys.every((key) => !key.includes(result.observation.decisionId!)));
+    service.dispose();
+  });
+
+  it("expires affinity after the idle session TTL", async () => {
+    let now = 0;
+    const service = new AiDecideRouterService(
+      { aiDecideAffinity: "session", aiDecideSessionTtlMs: 60_000 },
+      {
+        invoke: () => Promise.resolve(responseFor("choice_1")),
+        now: () => now,
+      },
+    );
+    const client = {} as WorkspaceClient;
+    const endpoints = candidates([endpoint("fast", "fast"), endpoint("thinking", "advanced")]);
+    await service.route({
+      tier: "auto",
+      clients: [client],
+      session: session("s1", "t1"),
+      messages: MESSAGES,
+      candidates: endpoints,
+    });
+    now += 30_000;
+    assert.equal(
+      (
+        await service.route({
+          tier: "auto",
+          clients: [client],
+          session: session("s1", "t2"),
+          messages: MESSAGES,
+          candidates: endpoints,
+        })
+      ).observation.source,
+      "affinity",
+    );
+    now += 61_000;
+    assert.equal(
+      (
+        await service.route({
+          tier: "auto",
+          clients: [client],
+          session: session("s1", "t3"),
+          messages: MESSAGES,
+          candidates: endpoints,
+        })
+      ).observation.source,
+      "router",
+    );
+    service.dispose();
+  });
+
+  it("reuses the same routing for a probe and memoizes the identity-scoped result", async () => {
     const values = new Map<string, unknown>();
     const probeStore: ProbeStore = {
       get: (key) => Promise.resolve(values.get(key)),
@@ -217,17 +411,13 @@ describe("AiDecideRouterService", () => {
       calls += 1;
       return Promise.resolve(responseFor("choice_1"));
     };
-    const candidates = aiDecideCandidates(
-      [endpoint("fast", "fast"), endpoint("thinking", "frontier")],
-      "gateway",
-      "Gateway transport.",
-    );
+    const endpoints = candidates([endpoint("fast", "fast"), endpoint("thinking", "frontier")]);
     const client = {} as WorkspaceClient;
-    const first = new AiDecideRouterService(invoke, probeStore);
-    const second = new AiDecideRouterService(invoke, probeStore);
+    const first = new AiDecideRouterService({}, { invoke, stores: { probe: probeStore } });
+    const second = new AiDecideRouterService({}, { invoke, stores: { probe: probeStore } });
 
-    assert.equal(await first.isEnabled(candidates, client), true);
-    assert.equal(await second.isEnabled(candidates, client), true);
+    assert.equal(await first.isEnabled(endpoints, client), true);
+    assert.equal(await second.isEnabled(endpoints, client), true);
     assert.equal(calls, 1);
     first.dispose();
     second.dispose();
@@ -237,6 +427,8 @@ describe("AiDecideRouterService", () => {
 function endpoint(
   name: string,
   modelTier: "frontier" | "advanced" | "fast" | "economy",
+  level?: number,
+  contextLimit = 200_000,
 ): ServingEndpointSummary {
   return {
     name,
@@ -271,6 +463,24 @@ function endpoint(
       rankings: [],
       benchmarks: [],
       sources: {},
+      limits: { input: contextLimit, output: 8_192, context: contextLimit },
+      evidence:
+        level === undefined
+          ? []
+          : [
+              {
+                id: `${name}-intelligence`,
+                source: "artificial-analysis",
+                dataset: "artificial-analysis",
+                name: "intelligence_index",
+                source_model: name,
+                sources: [],
+                score: level,
+                fetched_at: "2026-12-01T00:00:00Z",
+                usable: true,
+                metadata: { capability_revision: 1, capability_level: level },
+              },
+            ],
       tiers: [
         {
           tier: modelTier,

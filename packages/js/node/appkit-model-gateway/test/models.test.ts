@@ -5,6 +5,7 @@ import type { ModelCapabilities, ModelTarget } from "@dbx-tools/shared-model-gat
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
 import { codexModelSlug, gatewayModelTokenLimits, listModelsPayload } from "../src/models.ts";
+import { aiDecideModels, smartRouterModel } from "../src/virtual-models.ts";
 
 const CAPABILITIES: ModelCapabilities = {
   responses: false,
@@ -25,47 +26,57 @@ const CAPABILITIES: ModelCapabilities = {
 };
 
 describe("model gateway catalogue", () => {
-  it("publishes one virtual smart-router model for OpenAI and Codex discovery", () => {
-    const openAi = listModelsPayload([target("gpt")], false, false, false, true);
-    const codex = listModelsPayload([target("gpt")], true, false, false, true);
+  it("lists leading virtual router models first with their own Codex priorities", () => {
+    const members = [target("gpt")];
+    const leading = [
+      smartRouterModel(members).target,
+      ...aiDecideModels(members).map((v) => v.target),
+    ];
+    const openAi = listModelsPayload(members, { codex: false, leading });
+    const codex = listModelsPayload(members, { codex: true, leading });
 
     assert.equal(openAi.data[0]?.id, "smart-router");
     assert.equal(openAi.data[0]?.capabilities.smart_router, true);
-    assert.equal(openAi.data[0]?.capabilities.web_search, false);
-    assert.equal(openAi.data[0]?.capabilities.image_input, false);
-    assert.equal(openAi.data[0]?.capabilities.apply_patch, false);
+    assert.equal(openAi.data[1]?.id, "ai-decide-auto");
+    assert.equal(openAi.data[1]?.capabilities.ai_decide, true);
+    assert.equal(openAi.data[1]?.model_source, "foundation");
+    assert.equal(openAi.data.at(-1)?.capabilities.ai_decide, false);
     assert.equal(codex.models[0]?.slug, "databricks/smart-router");
     assert.equal(codex.models[0]?.display_name, "Smart Router");
     assert.equal(codex.models[0]?.priority, 9000);
-    assert.equal(codex.models[1]?.priority, 10000);
+    assert.equal(codex.models[1]?.slug, "databricks/ai-decide-auto");
+    assert.equal(codex.models[1]?.priority, 9001);
+    assert.equal(codex.models.at(-1)?.priority, 10000);
   });
 
-  it("aggregates Smart Router capabilities from the live chat candidate pool", () => {
-    const payload = listModelsPayload(
-      [
-        target("gpt", { webSearch: true, applyPatch: true, customTools: true }),
-        target("gemini", { imageInput: true }),
-      ],
-      false,
-      false,
-      false,
-      true,
-    );
+  it("aggregates router capabilities from the live chat candidate pool", () => {
+    const members = [
+      target("gpt", { webSearch: true, applyPatch: true, customTools: true }),
+      target("gemini", { imageInput: true }),
+    ];
+    const payload = listModelsPayload(members, {
+      codex: false,
+      leading: [smartRouterModel(members).target],
+    });
 
     assert.equal(payload.data[0]?.capabilities.web_search, true);
     assert.equal(payload.data[0]?.capabilities.image_input, true);
     assert.equal(payload.data[0]?.capabilities.apply_patch, true);
   });
 
-  it("publishes ai-decide only when its live capability probe enables it", () => {
-    const openAi = listModelsPayload([target("gpt")], false, false, false, false, true);
-    const codex = listModelsPayload([target("gpt")], true, false, false, false, true);
-
-    assert.equal(openAi.data[0]?.id, "ai-decide");
-    assert.equal(openAi.data[0]?.model_source, "foundation");
-    assert.equal(openAi.data[0]?.capabilities.ai_decide, true);
-    assert.equal(codex.models[0]?.slug, "databricks/ai-decide");
-    assert.equal(codex.models[0]?.priority, 9001);
+  it("lists an AI Decide tier only when a member belongs to it", () => {
+    const frontier = target("gpt");
+    const tiered = {
+      ...frontier,
+      endpoint: {
+        ...frontier.endpoint!,
+        catalog: { tiers: [{ tier: "frontier" }] },
+      },
+    } as unknown as ModelTarget;
+    assert.deepEqual(
+      aiDecideModels([tiered]).map(({ target: value }) => value.id),
+      ["ai-decide-auto", "ai-decide-frontier"],
+    );
   });
 
   it("derives Codex slugs from the model-service name when AI Gateway Codex is available", () => {
@@ -86,7 +97,7 @@ describe("model gateway catalogue", () => {
       const model = { ...target("gpt"), id };
       assert.equal(codexModelSlug(model, false), id);
       assert.equal(codexModelSlug(model, true), id);
-      const payload = listModelsPayload([model], true);
+      const payload = listModelsPayload([model], { codex: true });
       assert.equal(payload.models[0]?.slug, id);
       if (id.startsWith("openai/") || id.startsWith("custom/")) {
         assert.equal(payload.models[0]?.display_name, model.displayName);
@@ -97,9 +108,9 @@ describe("model gateway catalogue", () => {
   it("publishes exact efforts and only documented defaults", () => {
     const withoutDefault = target("gpt");
     const withDefault = { ...target("gpt"), defaultReasoningEffort: "medium" as const };
-    const openAi = listModelsPayload([withDefault], false);
-    const codexWithoutDefault = listModelsPayload([withoutDefault], true);
-    const codexWithDefault = listModelsPayload([withDefault], true);
+    const openAi = listModelsPayload([withDefault], { codex: false });
+    const codexWithoutDefault = listModelsPayload([withoutDefault], { codex: true });
+    const codexWithDefault = listModelsPayload([withDefault], { codex: true });
 
     assert.deepEqual(openAi.data[0]?.reasoning_efforts, ["medium"]);
     assert.equal(openAi.data[0]?.default_reasoning_effort, "medium");
@@ -115,7 +126,7 @@ describe("model gateway catalogue", () => {
       unnamed("Address Matching Embed"),
       unnamed("Agents Ann Default Final Langgraph Mcp"),
     ];
-    const payload = listModelsPayload(targets, true);
+    const payload = listModelsPayload(targets, { codex: true });
     const codex = payload.models as Array<{ slug: string; priority: number }>;
 
     assert.deepEqual(
@@ -144,7 +155,7 @@ describe("model gateway catalogue", () => {
         named("gpt-3.5-turbo-0125", "gpt"),
         { ...named("GPT OSS 120B", "gpt"), id: "databricks-gpt-oss-120b" },
       ],
-      true,
+      { codex: true },
     );
 
     assert.deepEqual(
@@ -163,8 +174,8 @@ describe("model gateway catalogue", () => {
   it("publishes discovered web search on OpenAI and Codex catalogues", () => {
     const gpt = target("gpt", { webSearch: true });
     const gemini = target("gemini", { webSearch: false });
-    const openAiPayload = listModelsPayload([gpt, gemini], false);
-    const codexPayload = listModelsPayload([gpt, gemini], true);
+    const openAiPayload = listModelsPayload([gpt, gemini], { codex: false });
+    const codexPayload = listModelsPayload([gpt, gemini], { codex: true });
 
     assert.equal(openAiPayload.data[0]?.capabilities.web_search, true);
     assert.equal(openAiPayload.data[1]?.capabilities.web_search, false);
@@ -174,10 +185,10 @@ describe("model gateway catalogue", () => {
 
   it("keeps direct catalog records opt-in for standard and Codex clients", () => {
     const model = catalogTarget("databricks-gpt-5-4");
-    const standard = listModelsPayload([model], false);
-    const standardWithCatalog = listModelsPayload([model], false, false, false, false, false, true);
-    const codex = listModelsPayload([model], true);
-    const codexWithCatalog = listModelsPayload([model], true, false, false, false, false, true);
+    const standard = listModelsPayload([model], { codex: false });
+    const standardWithCatalog = listModelsPayload([model], { codex: false, includeCatalog: true });
+    const codex = listModelsPayload([model], { codex: true });
+    const codexWithCatalog = listModelsPayload([model], { codex: true, includeCatalog: true });
 
     assert.equal(standard.data[0]?.catalog, undefined);
     assert.equal(codex.models[0]?.catalog, undefined);
@@ -192,8 +203,8 @@ describe("model gateway catalogue", () => {
     assert.ok(limits.input);
     assert.ok(limits.output);
 
-    const standard = listModelsPayload([catalog], false).data[0];
-    const codex = listModelsPayload([catalog], true).models[0];
+    const standard = listModelsPayload([catalog], { codex: false }).data[0];
+    const codex = listModelsPayload([catalog], { codex: true }).models[0];
     assert.equal(standard?.context_window, limits.context);
     assert.equal(standard?.max_input_tokens, limits.input);
     assert.equal(standard?.max_output_tokens, limits.output);
@@ -201,8 +212,8 @@ describe("model gateway catalogue", () => {
     assert.equal(codex?.auto_compact_token_limit, limits.input);
     assert.deepEqual(codex?.truncation_policy, { mode: "tokens", limit: 10_000 });
 
-    const undocumentedStandard = listModelsPayload([target("gpt")], false).data[0];
-    const undocumentedCodex = listModelsPayload([target("gpt")], true).models[0];
+    const undocumentedStandard = listModelsPayload([target("gpt")], { codex: false }).data[0];
+    const undocumentedCodex = listModelsPayload([target("gpt")], { codex: true }).models[0];
     assert.equal(undocumentedStandard?.context_window, undefined);
     assert.equal(undocumentedStandard?.max_input_tokens, undefined);
     assert.equal(undocumentedStandard?.max_output_tokens, undefined);
@@ -221,7 +232,8 @@ describe("model gateway catalogue", () => {
   });
 
   it("publishes only Codex-supported input modalities", () => {
-    const codex = listModelsPayload([catalogTarget("databricks-gpt-5-4")], true).models[0];
+    const codex = listModelsPayload([catalogTarget("databricks-gpt-5-4")], { codex: true })
+      .models[0];
     assert.ok(codex);
     assert.ok(
       codex.input_modalities.every((modality) => ["text", "image", "audio"].includes(modality)),
@@ -242,7 +254,7 @@ describe("model gateway catalogue", () => {
         unnamed("Ada"),
         named("GPT Alpha", "gpt"),
       ],
-      false,
+      { codex: false },
     );
 
     assert.deepEqual(
@@ -265,8 +277,7 @@ describe("model gateway catalogue", () => {
   it("preserves model-owner ranking for searched catalogues", () => {
     const payload = listModelsPayload(
       [named("GPT 6.1", "gpt"), named("GPT 5.6 Sol", "gpt"), named("GPT 5.5 Pro", "gpt")],
-      false,
-      true,
+      { codex: false, preserveOrder: true },
     );
 
     assert.deepEqual(
@@ -287,8 +298,8 @@ describe("model gateway catalogue", () => {
         catalog,
       },
     } satisfies ModelTarget;
-    const openAiPayload = listModelsPayload([deprecated], false);
-    const codexPayload = listModelsPayload([deprecated], true);
+    const openAiPayload = listModelsPayload([deprecated], { codex: false });
+    const codexPayload = listModelsPayload([deprecated], { codex: true });
 
     assert.deepEqual(openAiPayload.data, []);
     assert.deepEqual(codexPayload.models, []);

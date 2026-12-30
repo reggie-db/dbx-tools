@@ -76,11 +76,6 @@
       "type": "build"
     },
     {
-      "name": "@dbx-tools/opencode",
-      "version": "workspace:*",
-      "type": "build"
-    },
-    {
       "name": "@dbx-tools/postgres",
       "version": "workspace:*",
       "type": "build"
@@ -202,11 +197,6 @@
     },
     {
       "name": "@dbx-tools/lakebase",
-      "version": "workspace:*",
-      "type": "peer"
-    },
-    {
-      "name": "@dbx-tools/opencode",
       "version": "workspace:*",
       "type": "peer"
     },

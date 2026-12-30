@@ -2,8 +2,9 @@
 
 Expose models in a Databricks workspace through OpenAI Responses, OpenAI Chat
 Completions, Anthropic Messages, embeddings, and Codex-compatible APIs. The
-gateway discovers the workspace catalogue and selects a compatible Databricks
-route for each request.
+gateway discovers the workspace catalogue, resolves each request to a concrete
+model, and owns every routing decision: virtual models, AI Decide, Smart
+Router, fallback chains, failover, and rate-limit cooldowns.
 
 ## Choose embedded, foreground, or service mode
 
@@ -39,14 +40,10 @@ dbx model-gateway \
 ```
 
 Discovery merges models from every configured profile, including Unity Gateway
-services that have no legacy Model Serving endpoint. Requests try profiles that
-advertise the selected model in declaration order. A model available only in a
-fallback profile routes directly to that profile. When an inference request
-receives HTTP 429, the gateway retries the same model through the next eligible
-profile.
-Cooldowns are shared by workspace and model id, so two profiles for the same
-workspace do not bypass the same limit. After the reported retry interval
-expires, requests return to the first profile automatically.
+services that have no legacy Model Serving endpoint. A model available only in
+a fallback profile routes directly to that profile. Requests try the profiles
+that advertise the selected model in declaration order; see
+[Failover and rate limits](#failover-and-rate-limits).
 
 The model list refreshes in the background every five minutes while the gateway
 is in use. Requests keep receiving the current list during a refresh, so a slow
@@ -64,7 +61,7 @@ A scoped personal access token for a gateway profile needs these scopes:
 | `model-serving`           | Read + Write | Model discovery (`GET /api/2.0/serving-endpoints`) and the shared inference routes `/serving-endpoints/responses`, `/serving-endpoints/chat/completions`, and the other OpenAI- and Anthropic-compatible `/serving-endpoints/...` paths. |
 | `ai-gateway`              | Read + Write | `system.ai.*` Responses traffic, including Codex, through `/ai-gateway/codex/v1/responses`, plus Smart Router selection.                                                                                                                 |
 | `model-serving-inference` | Read + Write | Only embeddings, which use `/serving-endpoints/{name}/invocations`.                                                                                                                                                                      |
-| `ai-functions`            | Read + Write | Only the AI Decide virtual model (`/api/2.0/ai-functions/ai-decide`).                                                                                                                                                                    |
+| `ai-functions`            | Read + Write | Only AI Decide (`/api/2.0/ai-functions/ai-decide`).                                                                                                                                                                                      |
 
 Inference is a `POST`, and a `Read` scope rejects every `POST` with HTTP 403
 (`Provided access token has scope(s) [model-serving:read] that cannot send a
@@ -73,20 +70,16 @@ Databricks checks the shared `/serving-endpoints/...` routes against
 `model-serving`, not `model-serving-inference`. `model-serving` with write
 access also allows endpoint management; no narrower scope covers those routes.
 Fallback profiles contribute to discovery and inference, so they need the same
-`model-serving` and `ai-gateway` access. Scope changes on an
-existing token can take a few minutes to take effect.
+`model-serving` and `ai-gateway` access. Scope changes on an existing token can
+take a few minutes to take effect.
 
-`Retry-After` takes precedence over a JSON `retry_after` value. When Databricks
-reports a workspace tokens-per-minute limit without either value, the gateway
-uses a 60-second cooldown; other 429 responses use 15 seconds.
-
-The system-model preference routes non-exact Responses requests, including
-Codex traffic, through `system.ai.*` AI Gateway services instead of workspace
-serving endpoints. Codex model slugs follow the same choice. An exact endpoint
-id or `system.ai.*` name always wins. Models available only through Unity Gateway
-always use `/ai-gateway/mlflow/v1/responses`, with protocol translation for Chat
-Completions and Anthropic clients. Their discovery names retain the
-`databricks-` prefix; the upstream request uses the canonical `system.ai.*` name.
+Model naming follows these rules. `system.ai.*` services are preferred for
+Responses requests, including Codex traffic, when the request does not name an
+exact model and `preferSystemModels` is enabled. An exact endpoint id or
+`system.ai.*` name always wins. Models available only through Unity Gateway use
+`/ai-gateway/mlflow/v1/responses`, with protocol translation for Chat
+Completions and Anthropic clients. Their discovery names keep the `databricks-`
+prefix; the upstream request uses the canonical `system.ai.*` name.
 
 Configure the client with
 [http://127.0.0.1:4000/v1](http://127.0.0.1:4000/v1). For an embedded AppKit
@@ -114,99 +107,275 @@ import { startModelGateway } from "@dbx-tools/appkit-model-gateway/standalone";
 await startModelGateway({ profile: ["DEVELOPER"], listen: "127.0.0.1:4000", allowLoopback: true });
 ```
 
-## Select through AI Decide
+## Virtual models
 
-Choose the virtual model `ai-decide` to select a concrete workspace endpoint,
-supported reasoning effort, and compatible gateway route through one Databricks
-AI Decide v2 request. The gateway builds candidates from the live model
-registry, rejects request-incompatible models, validates the returned selection
-against a fresh registry read, and applies the selected effort before inference.
-For OpenAI Chat, Anthropic Messages, and OpenAI Responses requests, the gateway
-uses `decodeGatewayRequest()` once to build canonical AI SDK `ModelMessage[]`.
-AI Decide receives a bounded disposable projection of those messages. The
-projection is discarded after selection and never becomes inference input.
+The gateway lists virtual models next to concrete endpoints. A request names a
+virtual model in its `model` field; the gateway resolves it to one or more
+concrete candidates.
 
-A direct selected route continues from the request body. An AI SDK translation
-route reuses the already-decoded messages and translates only when the selected
-upstream requires it.
+| Model id                                                                          | Routing                                                                | Listed when                                                                           |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `smart-router`                                                                    | Databricks Smart Router chooses one chat model for each subagent task. | Smart Router mode is `auto` and its capability probe succeeds, or the mode is `true`. |
+| `ai-decide-auto`                                                                  | AI Decide chooses across every eligible catalog tier.                  | AI Decide mode is not `false` and at least two compatible endpoints exist.            |
+| `ai-decide-frontier`, `ai-decide-advanced`, `ai-decide-fast`, `ai-decide-economy` | AI Decide chooses only among members of that catalog tier.             | The tier has at least one eligible member.                                            |
+| Each name from `fallbackChain`                                                    | Tries the ordered members, moving on after a failure.                  | Always, when configured.                                                              |
 
-AI SDK-native consumers can pass already-decoded messages through the router's
-`source: "messages"` input. This avoids a wire-protocol decode and is the
-preferred path for native OpenCode integration.
+Select a virtual model by setting `model` to its id. Ids are case-insensitive,
+and `dbx/` or `databricks/` may prefix them. Omit `model` and send the
+`x-dbx-tools-model-tier` header with a catalog tier (`frontier`, `advanced`,
+`fast`, or `economy`) to choose the best concrete model in that tier without
+AI Decide. Sending both a model and a tier header is a 400 error.
 
-The optional `x-dbx-tools-ai-decide-objective` request header accepts
-`automatic` or a catalog model tier, such as `frontier`, `advanced`, `fast`, or
-`economy`. The default is `automatic`. Auto and tier selectors receive all
-available catalog tier definitions, including task descriptions and
-`use_cases`. The shared selector restricts tier objectives to matching models
-and keeps eligible task guidance within the AI Decide request budget. Custom
-registries may omit the selection feed or its metadata; routing still works
-without that guidance. Only AI Decide inference loads the selection feed.
-
-Responses identify the concrete model through `x-dbx-tools-ai-decide-model`,
-repeat the objective through `x-dbx-tools-ai-decide-objective`, and include
-`x-dbx-tools-ai-decide-confidence` when the service returns confidence.
-
-AI Decide availability is scoped to the active workspace identity and requires
-at least two compatible candidates. The gateway preserves Smart Router,
-rate-limit fallback chains, cooldown behavior, and operational event ownership
-as separate routing layers.
-
-## Configure rate-limit fallback models
-
-Declare each named chain with a repeated option. Member names use the same
-exact and fuzzy model selection as ordinary requests:
+Fallback chains are declared with the repeatable `--fallback-chain` option. Each
+declaration is `name:member1,member2`. Members use the same fuzzy matching as
+ordinary model names, and a chain needs at least two members:
 
 ```sh
 dbx model-gateway \
   --profile PRIMARY-PROFILE \
   --profile FALLBACK-PROFILE \
-  --rate-limit-fallback-model code:gpt-6.1,gpt6,gpt5.6 \
-  --rate-limit-fallback-model quick:gpt6,gpt5.6
+  --fallback-chain code:gpt-6.1,gpt6,gpt5.6 \
+  --fallback-chain quick:gpt6,gpt5.6
 ```
 
-Clients select `code` or `quick` as a normal model id. For each member, the
-gateway tries profiles in declaration order. It moves to the next member only
-after every eligible profile for the current member returns HTTP 429 or remains
-in cooldown. Non-429 responses stop the chain. A member that cannot preserve
-required request features is skipped without sending a degraded request.
-
-Configured chains are included in both discovery formats. The configured name
-remains the selectable OpenAI model id and is humanized for display. For
-example, `gpt-code` is returned as OpenAI id `gpt-code` with name `GPT Code`,
-and as Codex slug `databricks/gpt-code` with display name
-`Databricks GPT Code`.
-
-Virtual names may include a provider, such as
-`databricks/gpt-code:model-1,model-2` or `openai/gpt-code:model-1,model-2`.
-Codex discovery adds `databricks/` only to unqualified names; an explicit
-provider is preserved without double-prefixing. OpenAI discovery retains the
-configured name. Provider qualification names the virtual model; it does not
-change the configured upstream members or workspace profiles.
-
 Discovery advertises only capabilities, input modalities, and reasoning efforts
-shared by every member. Context, input, and output token limits use the minimum
-documented value across the chain; a field is omitted when any member's value
-is unknown. A default reasoning effort is advertised only when every member
-agrees and the effort is shared. OpenAI and Codex entries describe the virtual
-model and its ordered members rather than borrowing one member's catalog record.
+that every chain member supports. Context and token limits use the smallest
+documented value; a field is omitted when any member does not document it.
+Chain names may carry a provider, such as `databricks/gpt-code:model-1,model-2`.
+The provider names the virtual model only. It does not change the members or
+the profiles. Chain responses identify the concrete model in
+`x-dbx-tools-selected-model` and the chain name in `x-dbx-tools-fallback-chain`.
 
-Every member attempt starts from the original request. Temperature, route, and
-reasoning effort are adapted independently for the selected concrete model, so
-an explicit `xhigh` request becomes `high` when that is the nearest supported
-effort at or below the request. The gateway never replays a successful stream
-on another model.
+## AI Decide
 
-Cooling attempts are skipped rather than awaited while another member is
-available. After the preferred member's cooldown expires, the next request
-probes it again. If all compatible attempts are limited, the gateway returns
-HTTP 429 with the earliest known `Retry-After` interval. Successful chain
-responses identify the selected concrete model and zero-based chain rung in
-`x-dbx-tools-selected-model` and `x-dbx-tools-chain-rung`.
+Select `ai-decide-*` to let the Databricks AI Decide service choose a concrete
+endpoint and a reasoning effort for each decision. The gateway:
 
-Embedded callers can tune traversal and cooldowns with the programmatic
-`rateLimitFallbackRules` option. This object is intentionally not exposed as
-CLI flags:
+1. Builds candidates from the live model registry and removes models that
+   cannot serve the request.
+2. Sends one AI Decide request. Chat, Anthropic, and Responses requests are
+   decoded once into AI SDK messages. AI Decide receives a bounded projection of
+   those messages, which is discarded after selection and never sent as
+   inference input.
+3. Checks the returned choice against a fresh registry read.
+4. Applies the selected reasoning effort and sends the original request to the
+   selected model.
+
+AI Decide routes only when at least two distinct compatible endpoints are
+available. The tier restricts which members may be chosen. Catalog tier
+descriptions and use cases are part of the AI Decide request, within its budget.
+Only AI Decide inference loads the selection feed.
+
+### Affinity
+
+`aiDecideAffinity` controls how long a decision is reused.
+
+| Mode      | Behavior                                                                                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `session` | Default. Reuse the model and effort until the model is unavailable, an upgrade floor applies, or the session expires after `aiDecideSessionTtlMs` (2 hours) without use. |
+| `turn`    | Decide again when a new logical user message starts. Reuse the decision for requests within the same turn.                                                               |
+| `request` | Decide on every request.                                                                                                                                                 |
+
+A session is identified by the first of these values present: the
+`x-dbx-tools-session-id`, `x-claude-code-session-id`, `session-id`, or
+`session_id` headers; the turn session in `x-codex-turn-metadata`; the
+`x-mastra-thread-id` header; the Responses `prompt_cache_key` field; or the
+Anthropic `metadata.user_id` field. Without any of these, the gateway derives a
+hash from the system prompt and first user message. Hashed sessions are not
+addressable through the session routes, so the response omits
+`x-dbx-tools-ai-decide-session` for them.
+
+### Upgrades
+
+An upgrade raises the minimum capability for the rest of a session. It never
+lowers it. The upgrade can be requested in either of two ways:
+
+- The `request_model_upgrade` client tool, which takes `{ "reason": "..." }`.
+  Mastra offers it on AI Decide-routed runs.
+- `POST /v1/ai-decide/sessions/:sessionId/upgrade` with the same body, for other
+  clients.
+
+The next routed request in the session must use a model with a strictly higher
+measured capability level on the catalog scale. The model that requested the
+upgrade is excluded from that pool. One upgrade applies per turn; a second
+request in the same turn returns HTTP 409. The floor persists for later turns of
+the session. Its status is `pending` until a routed request uses it, then
+`applied`. A request for a session without an AI Decide route is rejected.
+
+### Decision records
+
+Each new decision, replan, and upgrade-driven decision has an identifier in the
+`x-dbx-tools-ai-decide-decision` response header. Read the record from
+`GET /v1/ai-decide/decisions/:decisionId`. The record is scoped to the calling
+principal and contains:
+
+- `tier`, `source` (`router`, `affinity`, `replan`, `upgrade`, or `fallback`),
+  and the selected endpoint and effort.
+- `rawSelection`, the unmodified choice from the service. When the choice
+  differs from the selected model, `uncertaintyReason` and `probabilities`
+  explain the change. The uncertainty policy then uses the highest aggregate
+  probability model.
+- `confidence`, `explanation`, and `alternatives` when the service returns them.
+- `presented`, the exact context sent to AI Decide.
+
+Records are held in process memory and are not shared between replicas. They
+expire after `aiDecideDecisionTtlMs` (24 hours by default), and each session keeps
+its most recent `aiDecideDecisionsPerSession` (50) records. An unknown or expired
+id returns HTTP 404. `GET /v1/ai-decide/sessions/:sessionId` returns the
+session's affinities, upgrade floor, and retained decisions, newest first.
+
+### Failures and fail-open
+
+Each request may make up to `aiDecideMaxDecisions` (2) decisions. The second
+decision follows a failure of the first decision's alternatives. Every
+decision shares the `aiDecideTimeoutMs` (10 seconds) budget across the profiles
+it tries.
+
+When AI Decide fails and `aiDecideFailOpen` is `true` (default), the request uses
+the tier's default model, and `x-dbx-tools-ai-decide-source` is `fallback`. With
+`false`, the request fails.
+
+AI Decide responses carry `x-dbx-tools-ai-decide-model` (the concrete model),
+`x-dbx-tools-ai-decide-source`, `x-dbx-tools-ai-decide-decision`, and, when the
+service returns one, `x-dbx-tools-ai-decide-confidence`.
+
+## Smart Router
+
+Select the virtual `smart-router` model from any supported chat protocol:
+
+```json
+{
+  "model": "smart-router",
+  "input": "Refactor the authorization layer across the repository"
+}
+```
+
+Each selection sends bounded task context to Databricks
+`/ai-gateway/routing/v1/routes:select`. The context comes from the latest user
+instruction, which is capped at `smartRouterInstructionMaxChars` (8,192
+characters), and is limited to `smartRouterContextTokenBudget` (4,096 `o200k_base`
+tokens). Credentials, tool schemas, and tool arguments are excluded. OpenAI-shaped
+requests use the `codex` harness policy, and Anthropic Messages use `claude`.
+The selected model must be one of the offered, protocol-compatible live models.
+The gateway has no local classifier and no fallback selector of its own.
+
+The router name is `smartRouterName` (default `stable`), sent as
+`route_selector.router_name`. `smartRouterPolicyVersion` adds a policy version
+when set.
+
+Explicit concrete models and model-tier headers always win over Smart Router.
+The same `smart-router` id works with Responses, Chat Completions, Anthropic
+Messages, and Codex-compatible Responses traffic. Embeddings require an explicit
+model.
+
+### Subagent pinning
+
+A subagent task keeps the model it was given for `smartRouterPinTtlMs` (2 hours
+of idle time). The pin key combines the routing session and agent attribution:
+`x-claude-code-session-id` and `x-claude-code-agent-id` for Claude, and
+`session-id` and `thread-id` for Codex. A request without attribution headers
+pins to its logical user turn instead.
+
+Pins are stored through AppKit `CacheManager` by default, so configured
+Lakebase or PostgreSQL persistence is shared across replicas. Supply
+`smartRouterStore`, an object with `get` and `set`, to use another backend. Only
+the selected model and bounded route metadata are stored. Prompts and responses
+are not.
+
+### Retries and fail-open
+
+A 429 or 503 from Smart Router is retried up to `smartRouterRetries` (2) times.
+All attempts share one `smartRouterTimeoutMs` (10 seconds) deadline. A
+`Retry-After` value is honored up to `smartRouterRetryAfterMaxMs` (60 seconds). A
+retry that would leave less than `smartRouterMinAttemptMs` (5 seconds) before the
+deadline is skipped.
+
+When selection fails and `smartRouterFailOpen` is `true` (default), the request
+uses the default model. With `false`, the request fails. A failed selection
+invalidates the positive availability probe.
+
+The availability probe controls whether `smart-router` is listed.
+`routerProbeTtlMs` (5 minutes) caches a success, `routerProbeNegativeTtlMs` (30
+seconds) caches a failure, and `routerProbeRefreshMs` (1 hour) sets the
+background refresh interval. `smartRouter: "true"` fails discovery when the
+router is unavailable.
+
+Responses carry `x-dbx-tools-smart-router-model` (selected model),
+`x-dbx-tools-smart-router-route-model` (model returned by the route),
+`x-dbx-tools-smart-router-harness`, `x-dbx-tools-smart-router-source`,
+`x-dbx-tools-smart-router-task-tier`, `x-dbx-tools-smart-router-served-tier`,
+`x-dbx-tools-smart-router-profiler-status`, `x-dbx-tools-smart-router-explanation`,
+and `x-dbx-tools-smart-router-canonical-model`. The upstream response body keeps
+its own model identity.
+
+To select a model without starting the server, pass a JSON or text file, or `-`
+for standard input:
+
+```sh
+dbx model-gateway --profile PROFILE --select-model-from request.json
+```
+
+## Failover and rate limits
+
+One failover executor handles concrete models, fallback chains, AI Decide, and
+Smart Router. A strategy turns a request into an ordered list of candidates. The
+executor then works through that list within two limits per request:
+`retryMax` (3) retries, and `retryBudgetMs` (30 seconds) of total recovery time
+measured from the first failure.
+
+For each failure, the executor takes the first applicable step:
+
+1. **Same-model wait.** A 429 with a retry hint no longer than
+   `retrySameModelWaitMs` (15 seconds) waits on the same model. This happens up
+   to `retrySameModelWaits` (2) times per request and keeps the prompt cache warm.
+2. **Other profiles.** With `failoverProfiles` (default `true`), the executor
+   tries later profiles that advertise the same model, in declaration order.
+3. **Next candidate.** With `failoverModels` (default `true`), the executor moves
+   to the next chain member or AI Decide alternative. A non-429 availability
+   failure cools that model for `failureCooldownMs` (60 seconds). A credential or
+   connection failure cools the profile for `profileFailureCooldownMs` (30
+   seconds).
+4. **AI Decide replan.** When the alternatives of a decision fail, AI Decide makes
+   one fresh decision, within `aiDecideMaxDecisions`.
+5. **Pool wait.** When every candidate is cooling, the executor waits once
+   (`retryPoolWaits`, default 1) for the earliest cooldown to end. The wait counts
+   against the budget.
+
+When no candidate can serve the request, the gateway returns HTTP 429 with the
+earliest known `Retry-After` interval. With `skipCooling` (default `true`),
+cooling targets are skipped instead of waited on. Retryable failures that carry
+no upstream hint use `retryBackoffMs` (1 second) with exponential growth, capped
+at `retryBackoffMaxMs` (5 seconds).
+
+Retries happen only before response headers are returned. A streamed response is
+never replayed on another model.
+
+An explicit model that the client names does not move to another candidate. It
+returns the upstream failure, except for the same-model wait. A non-429 error does
+not cool an explicit model.
+
+### Cooldown rules
+
+Cooldowns are keyed by workspace and model id, so two profiles that point at the
+same workspace share one limit. A cooldown ends after the reported interval, and
+the next request probes the target again. Finishing a wait does not prove that
+the limit has cleared.
+
+Cooldown duration resolves in this order:
+
+1. `Retry-After` header, then the JSON `retry_after` value, when
+   `rateLimitUpstreamHints` is `prefer` (default). `ignore` skips both.
+2. `rateLimitWorkspaceTokenCooldownMs` (60 seconds) when the response reports a
+   workspace tokens-per-minute limit without a hint.
+3. `rateLimitCooldownMs` (15 seconds) for other 429 responses without a hint.
+
+The result is clamped to `rateLimitMinCooldownMs` (0) and
+`rateLimitMaxCooldownMs` (1 hour).
+
+Embedded callers can tune cooldowns for a profile, a model, or one exact
+model and profile pair with `rateLimitOverrides`. The resolved policy merges the
+global options, then the profile, then the model, then the last matching target.
+This option is not exposed as a CLI flag:
 
 ```ts
 import { modelGateway } from "@dbx-tools/appkit-model-gateway";
@@ -216,20 +385,8 @@ modelGateway({
     { profile: "<PRIMARY_PROFILE>", workspace: primaryWorkspace, client: primaryClient },
     { profile: "<FALLBACK_PROFILE>", workspace: fallbackWorkspace, client: fallbackClient },
   ],
-  rateLimitFallbackModel: ["code:gpt-6.1-sol,gpt-6-sol,gpt-5.6-sol"],
-  rateLimitFallbackRules: {
-    flow: {
-      fallbackProfiles: true,
-      fallbackModels: true,
-      skipCooling: true,
-    },
-    cooldown: {
-      defaultMs: 15_000,
-      workspaceTokenMs: 60_000,
-      minimumMs: 0,
-      maximumMs: 3_600_000,
-      upstreamHints: "prefer",
-    },
+  fallbackChain: ["code:gpt-6.1-sol,gpt-6-sol,gpt-5.6-sol"],
+  rateLimitOverrides: {
     profiles: {
       "<FALLBACK_PROFILE>": { defaultMs: 30_000 },
     },
@@ -247,243 +404,40 @@ modelGateway({
 });
 ```
 
-Cooldown fields merge from the global policy, configured profile name, resolved
-model id (falling back to the configured fuzzy member query), and the last
-matching exact target. Later scopes override only the fields they provide. Use
-`default` as the profile key for an unnamed profile. A resolved
-`minimumMs > maximumMs` is rejected. With `upstreamHints: "prefer"`, a valid
-`Retry-After` header wins over JSON `retry_after`; both are clamped to the
-resolved bounds. `"ignore"` uses the local workspace-token or generic duration.
+Cooldown fields are `defaultMs`, `workspaceTokenMs`, `minimumMs`, `maximumMs`,
+and `upstreamHints`. Use `default` as the profile key for an unnamed profile.
 
-The flow defaults preserve normal chain behavior. `fallbackProfiles: false`
-restricts each member to the first profile. `fallbackModels: false` restricts
-the request to the first member. `skipCooling: false` waits for a cooling
-eligible target instead of skipping it. These controls do not enable fallback
-for non-429 responses, mid-stream replay, or retries beyond the existing
-same-model compatibility retry.
+## Configuration
 
-## Subscribe to operational events
+The CLI and the plugin share one set of flat options. Each option name is the
+camel-case form of its flag: `--ai-decide-affinity` is `aiDecideAffinity`, and
+`--fallback-chain` is `fallbackChain`. Each option's default, environment
+variable, and accepted values are listed in the generated `dbx model-gateway`
+reference in the [CLI package](../../cli/dbx-tools). This README does not
+repeat that table.
 
-Add `--events` to expose the authenticated `GET /v1/events` SSE route and
-enable the typed in-process `gateway.subscribe()` hook. Events are disabled by
-default. Subscribers receive an instance-local counter snapshot followed by
-named request, attempt, rate-limit, chain-movement, completion, usage, and
-terminal HTTP events.
-The lifecycle covers every inference route: concrete Chat, Responses,
-Anthropic Messages, and embeddings requests, Smart Router and AI Decide
-selection, and configured rate-limit fallback chains.
+Durations accept milliseconds or a shorthand such as `30s` or `2h`.
 
-Request events distinguish the privacy-safe client or configured selection from
-the concrete model actually attempted. For example, a request for `gpt-sol`
-can produce an attempt with `requestedModel: "gpt-sol"` and
-`actualModel: "databricks-gpt-6-1-sol"`. Smart Router, AI Decide, and named
-chains keep their virtual alias as `requestedModel` while each attempt reports
-its concrete `actualModel`. Recognized public identifiers preserve the spelling
-actually supplied by the client, including a namespace such as
-`databricks/gpt-sol`; matching may normalize that identifier internally, but
-the event does not rewrite it to `gpt-sol`. Requests selected only by catalog
-tier or automatic selection omit `requestedModel` and report
-`selectionSource` plus `requestedModelTier` when applicable. Custom or
-unresolved raw identifiers are replaced by a process-local opaque label.
-
-`rate-limit.activated` records an observed HTTP 429 with the effective cooldown
-interval and whether it came from a `Retry-After` header, JSON body, recognized
-workspace token window, or the configured default. `rate-limit.recovered` is
-emitted only after a later non-429 probe actually demonstrates recovery for the
-same model/profile identity. Cooldown expiry by itself emits nothing; the feed
-does not claim quota capacity or remaining requests.
-
-Both the strict wire schema and its inferred discriminated-union type are
-available from the browser-safe shared package. The requested/actual and
-rate-limit, token-usage, and latency contract is wire version `4`:
+`model` and `modelTier` set the default selection for requests that name no
+model. `preferSystemModels` selects `system.ai.*` services for non-exact
+selection. Use `overrides` when workspace metadata must be corrected for a
+specific model. For example, disable an advertised capability that the selected
+gateway route cannot use:
 
 ```ts
-import { ModelEventSchema, type ModelEvent } from "@dbx-tools/shared-model";
+import { modelGateway } from "@dbx-tools/appkit-model-gateway";
 
-const event: ModelEvent = ModelEventSchema.parse(JSON.parse(data));
+modelGateway({
+  overrides: [
+    {
+      model: "databricks-gpt-example",
+      capabilities: { webSearch: false },
+    },
+  ],
+});
 ```
 
-The allowlisted event schema excludes prompts, responses, tool content,
-credentials, headers, profile names, workspace URLs, upstream request ids, and
-unrestricted error bodies. Custom endpoint names use process-local opaque
-labels. Publication is best effort and memory only: it does not write routine
-telemetry to disk, does not replay events after restart, and subscriber failure
-cannot change an inference outcome. Existing rate-limit and upstream-error
-warnings remain in operational logs.
-
-The publisher does not filter or store events for consumers. Subscribers own
-their filtering, aggregation, and any persistence. When events are disabled,
-the gateway does not allocate an instance id, event envelopes, timestamps, or
-dispatch work. When enabled without subscribers, it retains only bounded
-process-local request, attempt, and HTTP-status counters for the next snapshot;
-it does not construct detailed events. With subscribers, each subscriber has a
-32-event queue, at most one scheduled dispatch, and at most one callback promise
-in flight. A pending callback promise pauses only that subscriber's delivery;
-it does not pause inference. A full queue is replaced by one `gap` event and
-that subscriber is removed after the gap is delivered.
-
-Subscriber callbacks and SSE writes run after the inference publisher returns.
-The gateway never awaits a callback, a returned promise, network drain,
-filtering, storage, or external I/O. SSE serialization happens only in the
-subscriber dispatch, and a response that reports backpressure receives a final
-gap indication and is closed rather than awaited. Disconnect and gateway
-shutdown clear queued events. There is no history buffer, replay store,
-heartbeat, polling loop, or persistence.
-
-`request.completed` means that gateway routing and dispatch finished and the
-response status and headers are available, or that a pre-header error or abort
-was classified. It does not mean that a streaming response body reached its
-final chunk. The gateway does not tee or drain response bodies for telemetry,
-and does not wait for body completion before returning headers.
-
-`request.first-output` reports the first meaningful streamed output as `text`,
-`reasoning`, or `tool-call`. `request.first-text` separately reports the first
-visible-text delta, including when reasoning or a tool call arrived first.
-Each is emitted at most once per returned response. Their monotonic `durationMs`
-starts at gateway inference entry and ends when the existing body reader
-observes the complete output frame. It includes routing, fallback, cooldowns,
-and downstream consumption delay. Headers, heartbeats, role-only frames, empty
-deltas, usage-only frames, and buffered nonstreaming responses do not produce
-these events. This measures first observed output, not the provider's internal
-first token or the client's rendered text.
-
-`generation.finished` reports normalized provider finish reasons separately
-from HTTP response delivery: `stop`, `length`, `tool-calls`, `content-filter`,
-`error`, `other`, or `unknown`. A terminal marker without a documented reason
-uses `unknown`; unrestricted provider reason strings are never published.
-The event is emitted once when a terminal provider marker is consumed, or after
-a buffered response's explicit finish reason is parsed. Cancellation or an
-unmarked truncated stream does not invent a successful generation completion.
-
-Every upstream dispatch has correlated `attempt.started` and
-`attempt.completed` events. Completion includes monotonic `durationMs` until
-headers or failure, excluding preceding cooldown waits. Its HTTP `status` is
-omitted if no headers arrived; a bounded `errorCategory` explains the failure.
-Compatibility retries and profile/model fallback retain one logical request
-and distinct attempt numbers.
-
-`cooldown.wait.started` and `cooldown.wait.ended` are emitted only when the
-gateway actually waits, with `plannedWaitMs`, the model/profile identity, and
-actual monotonic `durationMs` plus a completed, aborted, or error outcome.
-Skipping a cooling target emits no wait events. Finishing a wait does not
-demonstrate rate-limit recovery.
-
-For responses returned to a subscriber, `request.usage` follows body
-consumption (or cancellation) and carries the same `requestId`, privacy-safe
-model labels, reported `inputTokens`, `outputTokens`, and `totalTokens`, plus a
-`complete`, `partial`, or `unavailable` state. Omitted counts are unknown, not
-zero. A `reason` explains missing or partial data; direct requests use
-`source: "upstream"` and translated requests use `source: "ai-sdk"`. Anthropic
-input includes cache read/write tokens, and cumulative streaming usage is not
-summed across frames. Only the returned model's usage is reported for fallback
-chains; rejected attempts do not count toward it. A client that never consumes
-or cancels the body does not trigger `request.usage`.
-
-When reported, `cacheReadTokens` and `cacheWriteTokens` are included in input
-tokens, and `reasoningTokens` are included in output tokens. These detail counts
-are not added again to totals. Missing detail counts remain unknown.
-
-The observer copies at most 1 MiB of JSON bytes or 1 Mi characters of an SSE
-event for inspection and
-leaves the response bytes and backpressure unchanged. Direct Chat streams
-without upstream usage are reported as unavailable rather than estimated from
-text.
-
-The HTTP adapter also emits `request.terminal`, correlated by `requestId`.
-Its monotonic `durationMs` starts at HTTP handler entry and ends at the native
-response `finish` or premature `close`, not upstream headers or the last
-model token. `outcome: "completed"` identifies successful, fully written
-responses; `"aborted"` identifies client cancellation, and `"error"` covers
-HTTP failures and post-header transport errors. Keep those denominators
-separate when calculating round-trip latency. `status` preserves the HTTP
-status even when a stream fails after returning 200; pre-header cancellation
-uses 499. In-process inference without the HTTP adapter does not emit this
-HTTP-only measurement. Token availability and terminal HTTP timing are
-independent: a response can complete successfully without reported usage.
-
-Failed terminal events include bounded `errorCategory` and `failureStage`
-diagnostics when observed, distinguishing validation, upstream headers/body,
-and downstream delivery without publishing exception messages or response
-content. An explicit in-band provider failure also produces an error terminal
-outcome even when the HTTP response finishes with status 200.
-
-These are sparse lifecycle observations, not per-token events. Subscribers
-calculate rates, latency distributions, throughput, costs, and persistence.
-
-This is same-process best-effort isolation, not preemption. A synchronous
-in-process callback can still block the JavaScript event loop when its scheduled
-turn runs. Callbacks should enqueue minimal work and return; CPU-heavy or
-blocking consumers should move that work to their own process or worker.
-
-## Use Smart Router
-
-Select the virtual `smart-router` model from any supported chat protocol:
-
-```json
-{
-  "model": "smart-router",
-  "input": "Refactor the authorization layer across the repository"
-}
-```
-
-Before returning `GET /v1/models`, the gateway makes one memoized
-`task_v3` capability request to Databricks
-`/ai-gateway/routing/v1/routes:select`. The virtual model is listed only when
-that request succeeds for the active identity and live `system.ai.*`
-candidates. Positive probes are shared for five minutes and concurrent probes
-coalesce into one request. Stale values are returned immediately while
-`@dbx-tools/cache` `refreshAfterWrite` coalesces one access-triggered background
-refresh. An explicit inference request skips this synthetic preflight because
-its real route selection is already the availability check.
-
-For inference, the gateway extracts bounded task context from Responses input,
-Chat Completions or Anthropic messages, plain text, or generic JSON objects. It
-excludes credentials, tool schemas, and tool arguments. OpenAI-shaped requests
-use the `codex` Smart Router harness policy; Anthropic Messages uses `claude`.
-The selected route must match one of the offered, protocol-compatible live
-models. There is no local tier classifier or fallback selector.
-
-The same `smart-router` id works with Responses, Chat Completions, Anthropic
-Messages, and Codex-compatible Responses traffic. Embeddings require an
-explicit model. Explicit concrete models and model-tier headers continue to
-win.
-
-Smart Router selections are pinned for the logical user turn. The default store
-uses AppKit `CacheManager`, so configured Lakebase/PostgreSQL persistence is
-reused across app replicas. Supply `smartRouterStore` to use another storage
-implementation with the same `get`/`set` contract, including a SQLite-backed
-adapter. Only the selected model and bounded route metadata are stored; prompts
-and responses are not.
-
-This state is a TTL route pin, not conversation history. The gateway does not
-read Mastra `PostgresStore`: supported chat requests already carry the portable
-transcript, and coupling routing to Mastra would exclude other chat clients.
-AppKit cache persistence is also preferable to a gateway-owned file or a second
-expiring table because it already handles process-local reuse, project-scoped
-disk fallback, and configured Lakebase/PostgreSQL storage. A consumer can still
-inject a different store when its deployment needs another backend.
-
-Response headers expose the selected concrete model, returned route model,
-harness, cache source, and any `task_v3` task tier, served tier, or profiler
-status without rewriting the upstream response body's model identity.
-
-Select a model without starting the server by passing a JSON or text file, or
-`-` for standard input:
-
-```sh
-dbx model-gateway --profile PROFILE --select-model-from request.json
-```
-
-## Discover models
-
-```ts
-import { createModelGatewayClient } from "@dbx-tools/shared-model-gateway";
-
-const client = createModelGatewayClient({ baseUrl: "http://127.0.0.1:4000/" });
-const models = await client.listModels({ search: "sonnet" });
-```
-
-Use `{ codex: true }` when a Codex client needs its native catalogue shape.
+Overrides affect routing and the OpenAI and Codex model catalogues.
 
 ## Request compatibility
 
@@ -505,6 +459,10 @@ Web-search and custom-tool requests use a direct route only when the discovered
 model advertises the required capability. OpenAI model-list
 `capabilities.web_search` and Codex `supports_search_tool` use that same
 discovered value.
+
+Reasoning effort is adapted to the selected concrete model on every attempt. An
+explicit `xhigh` request becomes `high` when that is the nearest supported effort
+at or below the request. Every attempt starts from the original request.
 
 ## Manage request size
 
@@ -558,40 +516,93 @@ command = "/bin/cat"
 args = ["/Users/me/.dbx-tools/model-gateway/token"]
 ```
 
-## Configure model policy
-
-`model` and `modelTier` set the default selection. `preferSystemModels` selects
-`system.ai.*` AI Gateway services for non-exact eligible requests. An exact
-serving endpoint or `system.ai.*` name still wins.
-
-Smart Router defaults to `smartRouter: "auto"` and is advertised only after its
-capability probe succeeds. Set `smartRouter: "true"` to make model discovery
-fail when the router is unavailable, or `smartRouter: "false"` to disable it.
-Configure `smartRouterTimeoutMs`,
-`smartRouterContextTokenBudget`, `smartRouterProbeTtlMs`,
-`smartRouterProbeRefreshIntervalMs`, and `smartRouterRouteTtlSeconds` to tune
-transport, context, request-driven probe expiry, background probe refresh, and
-turn-pinning behavior. A failed real selection immediately invalidates the
-positive probe.
-
-Use `overrides` when workspace metadata must be corrected for a specific model.
-For example, disable an advertised capability that the selected gateway route
-cannot use:
+## Discover models
 
 ```ts
-import { modelGateway } from "@dbx-tools/appkit-model-gateway";
+import { createModelGatewayClient } from "@dbx-tools/shared-model-gateway";
 
-modelGateway({
-  overrides: [
-    {
-      model: "databricks-gpt-example",
-      capabilities: { webSearch: false },
-    },
-  ],
-});
+const client = createModelGatewayClient({ baseUrl: "http://127.0.0.1:4000/" });
+const models = await client.listModels({ search: "sonnet" });
 ```
 
-Overrides affect routing and the OpenAI and Codex model catalogues.
+Use `{ codex: true }` when a Codex client needs its native catalogue shape.
+
+## Subscribe to operational events
+
+Add `--events` to expose the authenticated `GET /v1/events` SSE route and enable
+the typed in-process `gateway.subscribe()` hook. Events are disabled by default.
+Subscribers receive an instance-local counter snapshot followed by named events.
+The lifecycle covers every inference route: concrete Chat, Responses, Anthropic
+Messages, and embeddings requests; Smart Router and AI Decide selection; and
+fallback chains.
+
+The wire contract is `MODEL_EVENT_VERSION` 6. Parse events with the browser-safe
+schema from the shared model package:
+
+```ts
+import { ModelEventSchema, type ModelEvent } from "@dbx-tools/shared-model";
+
+const event: ModelEvent = ModelEventSchema.parse(JSON.parse(data));
+```
+
+Event types:
+
+| Group          | Types                                                                                          | Notes                                                                                                                                                     |
+| -------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Request        | `request.started`, `request.completed`, `request.usage`, `request.terminal`                    | `request.completed` means routing and dispatch finished and headers or a classified failure are known. `request.terminal` is emitted by the HTTP adapter. |
+| Output         | `request.first-output`, `request.first-text`, `generation.finished`                            | First meaningful output, first visible text, and the normalized finish reason. Each first-output event is emitted at most once per response.              |
+| Routing        | `router.started`, `router.completed`, `route.selected`, `route.moved`                          | `route.moved` replaces `chain.moved`. Its `reason` is `rate-limit`, `unavailable`, `incompatible`, or `timeout`.                                          |
+| Attempts       | `attempt.started`, `attempt.completed`                                                         | One pair per upstream dispatch. Compatibility retries and fallback retries keep one logical request and distinct attempt numbers.                         |
+| Rate limits    | `rate-limit.activated`, `rate-limit.recovered`, `cooldown.wait.started`, `cooldown.wait.ended` | `recovered` is emitted only after a later non-429 probe succeeds. Expiry of a cooldown emits nothing. Wait events appear only when the gateway waits.     |
+| Stream control | `snapshot`, `gap`                                                                              | A full subscriber queue is replaced by one `gap` event, and that subscriber is then removed.                                                              |
+
+Request events separate the requested identity from the attempted one. A request
+for `gpt-sol` can produce an attempt with `requestedModel: "gpt-sol"` and
+`actualModel: "databricks-gpt-6-1-sol"`. Virtual routes keep their virtual id as
+`requestedModel`. Each attempt reports its concrete `actualModel`. Requests
+selected only by tier or by automatic selection omit `requestedModel` and report
+`selectionSource`, plus `requestedModelTier` when applicable.
+
+The allowlisted event schema excludes prompts, responses, tool content,
+credentials, headers, profile names, workspace URLs, upstream request ids, and
+unrestricted error bodies. Custom endpoint names use process-local opaque labels.
+
+Publication is best effort and memory only. Events are not written to disk and
+are not replayed after a restart. A subscriber failure cannot change an
+inference outcome. The gateway does not filter, store, or aggregate events for
+consumers. Subscribers own those tasks.
+
+When events are disabled, the gateway allocates no event envelopes or dispatch
+work. When enabled without subscribers, it keeps only bounded counters for the
+next snapshot. With subscribers, each one has a 32-event queue and at most one
+callback in flight. Callbacks run after the publisher returns, and the gateway
+never awaits them. A synchronous callback can still block the event loop when its
+turn runs, so callbacks should enqueue work and return.
+
+`request.completed` does not mean that a streaming body reached its final chunk.
+The gateway does not tee or drain response bodies for telemetry. `request.usage`
+follows body consumption or cancellation. Omitted token counts are unknown, not
+zero. Direct requests report `source: "upstream"`, and translated requests report
+`source: "ai-sdk"`. Only the returned model's usage is reported for fallback
+chains.
+
+Operational warnings for rate limits and upstream errors remain in the
+operational logs.
+
+## Response headers
+
+Every gateway response carries these headers when the route applies:
+
+| Header                              | Meaning                                                                                                                                                          |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `x-dbx-tools-upstream`              | Upstream protocol used for the response, such as `ai-sdk` when translation was needed.                                                                           |
+| `x-dbx-tools-route-strategy`        | `explicit`, `chain`, `ai-decide`, or `smart-router`.                                                                                                             |
+| `x-dbx-tools-selected-model`        | Concrete model that produced the response. Set for routed (not explicit) requests.                                                                               |
+| `x-dbx-tools-route-candidate`       | Zero-based position of the returned candidate in the route plan. Set for routed requests.                                                                        |
+| `x-dbx-tools-fallback-chain`        | Name of the fallback chain that served the request.                                                                                                              |
+| `x-dbx-tools-request-normalization` | Chat responses only: normalization applied to the request. Duplicate counts use `x-dbx-tools-request-duplicate-items` and `x-dbx-tools-request-duplicate-tools`. |
+
+AI Decide and Smart Router headers are listed in their sections above.
 
 ## Package API
 
@@ -599,5 +610,5 @@ Overrides affect routing and the OpenAI and Codex model catalogues.
 - `gateway` handles protocol-neutral gateway requests.
 - `registry` discovers and resolves workspace models.
 - `router` selects a compatible route from model capabilities.
-- `smartRouter` builds task context, probes availability, and calls `task_v3`.
+- `smartRouter` builds task context, probes availability, and calls the Smart Router route API.
 - `transport` sends requests to Databricks model APIs.

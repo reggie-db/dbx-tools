@@ -20,6 +20,7 @@ import {
   type CliServiceInstallOptions,
 } from "@dbx-tools/cli-service";
 import { defineDatabricksService } from "@dbx-tools/cli-service/databricks";
+import { listenClientUrl } from "@dbx-tools/shared-core";
 import {
   MODEL_GATEWAY_ROUTES,
   ModelGatewayCliOptionsSchema,
@@ -28,7 +29,6 @@ import {
   type ModelGatewayCliOptions,
   type ModelGatewayOptions,
 } from "@dbx-tools/shared-model-gateway";
-import { listenClientUrl } from "@dbx-tools/shared-core";
 import { Command } from "commander";
 import { z } from "zod";
 

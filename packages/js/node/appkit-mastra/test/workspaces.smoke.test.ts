@@ -44,6 +44,7 @@ import {
 } from "@mastra/core/workspace";
 import { z } from "zod";
 
+import { CREDENTIAL_PAUSE_TOOL_ID } from "../src/_credential-pause.ts";
 import {
   databricksWorkspace,
   databricksWorkspaceConfig,
@@ -52,7 +53,6 @@ import {
   resolveDatabricksWorkspacePaths,
   type DatabricksWorkspacePathOptions,
 } from "../src/_workspaces.ts";
-import { CREDENTIAL_PAUSE_TOOL_ID } from "../src/_credential-pause.ts";
 import { backgroundTurnsAvailable, buildAgents } from "../src/agents.ts";
 import { DATABRICKS_OAUTH_SCOPES_KEY, MASTRA_USER_EMAIL_KEY } from "../src/config.ts";
 import { filesystems } from "../src/filesystems.ts";

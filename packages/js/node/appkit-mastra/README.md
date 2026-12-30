@@ -65,18 +65,21 @@ by response ID alongside the existing Genie space tools.
 
 ## Use AI Decide model selection
 
-Set an agent or request model to `ai-decide` to select a concrete endpoint
-through the shared `@dbx-tools/model` AI Decide implementation. The server uses
-the current turn as routing context, decodes it once into AI SDK messages for
-the disposable routing projection, and retains the original provider request
-for inference. It accepts the optional
-`x-dbx-tools-ai-decide-objective` header with `automatic`, `maximum`,
-`advanced`, `fast`, or `economy`.
+Set an agent or request model to an AI Decide virtual model: `ai-decide-auto`
+chooses across every eligible catalog tier, and `ai-decide-frontier`,
+`ai-decide-advanced`, `ai-decide-fast`, or `ai-decide-economy` restrict the
+choice to that tier. The routing is owned by the gateway's AI Decide router in
+[@dbx-tools/appkit-model-gateway](../appkit-model-gateway). The server uses the
+current turn as routing context, decodes it once into AI SDK messages for the
+disposable routing projection, and retains the original provider request for
+inference.
 
 Mastra applies the returned model and supported reasoning effort to the native
-provider request. The selected model, route, objective, confidence, optional
-explanation, and preparation and router timings remain available in the
-model-route metadata used by chat diagnostics and usage events.
+provider request. It also offers the `request_model_upgrade` tool on
+AI Decide-routed runs. The selected model, route, tier, decision record
+identifier, confidence, optional explanation, and preparation and router timings
+remain available in the model-route metadata used by chat diagnostics and usage
+events.
 
 ## Tool routing
 

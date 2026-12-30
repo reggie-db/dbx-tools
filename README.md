@@ -146,8 +146,7 @@ selection guide.
 - [Give each app user a Lakebox](docs/lakebox.md) with a terminal, desktop,
   persistent home, OCI services, and a Mastra workspace sandbox.
 - [Use the dbx CLI and local services](docs/cli-and-local-services.md) for
-  authentication, native OpenCode, Lakebase proxying, Genie Code, model
-  gateways, and tunnels.
+  authentication, Lakebase proxying, Genie Code, model gateways, and tunnels.
 - [Use shared cross-runtime utilities](docs/shared-core.md) for parsing,
   schemas, async control, hashing, networking, and logging that run in a
   browser, Node, or Bun.
@@ -233,25 +232,20 @@ Point the client at `http://127.0.0.1:4000/v1` and use the output of
 [@dbx-tools/appkit-model-gateway](packages/js/node/appkit-model-gateway) instead
 when the protocol routes belong inside a Databricks App.
 
-### Run native OpenCode with Databricks routing
+### Route Genie Code through AI Decide
 
-The CLI installs or updates the supported OpenCode CLI globally, then upserts
-the independent Databricks model-provider and AI Decide plugins in the global
-OpenCode configuration.
+Select an AI Decide virtual model when Genie Code should let the gateway choose
+a concrete Databricks model for each request:
 
 ```bash
-dbx opencode --profile MY-PROFILE
-dbx opencode --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
+dbx genie --profile MY-PROFILE --model ai-decide-auto
 ```
 
-The model-provider plugin exposes compatible real workspace models. The
-separate AI Decide plugin adds Auto plus one selector for each eligible
-catalog-owned objective tier. Selector IDs, names, guidance, and membership
-follow the live model catalog. OpenCode retains its native tools, MCPs,
-permissions, history, subagents, and compaction.
-See [@dbx-tools/opencode](packages/js/node/opencode),
-[@dbx-tools/opencode-model-provider](packages/js/node/opencode-model-provider),
-and [@dbx-tools/opencode-ai-decide](packages/js/node/opencode-ai-decide).
+The other AI Decide ids (`ai-decide-frontier`, `ai-decide-advanced`,
+`ai-decide-fast`, and `ai-decide-economy`) and `smart-router` select other
+routing policies over the same gateway. See
+[@dbx-tools/appkit-model-gateway](packages/js/node/appkit-model-gateway) for
+routing, fallback, and rate-limit behavior.
 
 ### Resolve Databricks authentication for local tools
 
@@ -323,7 +317,6 @@ Browser code can consume the same validated shape through
 | Per-user Lakebox workloads                | [@dbx-tools/lakebox](packages/js/node/lakebox), [@dbx-tools/appkit-lakebox](packages/js/node/appkit-lakebox), [@dbx-tools/shared-lakebox](packages/js/shared/lakebox), [@dbx-tools/ui-lakebox](packages/js/ui/lakebox)                                       |
 | Workspace model discovery and policy      | [@dbx-tools/model](packages/js/node/model), [@dbx-tools/model-protocol](packages/js/node/model-protocol), [@dbx-tools/shared-model](packages/js/shared/model)                                                                                                |
 | Model protocol gateway                    | [@dbx-tools/appkit-model-gateway](packages/js/node/appkit-model-gateway), [@dbx-tools/shared-model-gateway](packages/js/shared/model-gateway), [@dbx-tools/cli](packages/js/cli/dbx-tools)                                                                   |
-| Native OpenCode with AI Decide routing    | [@dbx-tools/opencode](packages/js/node/opencode), [@dbx-tools/opencode-model-provider](packages/js/node/opencode-model-provider), [@dbx-tools/opencode-ai-decide](packages/js/node/opencode-ai-decide), [@dbx-tools/cli](packages/js/cli/dbx-tools)          |
 | Managed Genie Code                        | [@dbx-tools/genie-code](packages/js/node/genie-code), [@dbx-tools/cli](packages/js/cli/dbx-tools)                                                                                                                                                            |
 | Databricks authentication                 | [@dbx-tools/auth](packages/js/node/auth), [@dbx-tools/shared-auth](packages/js/shared/auth), [@dbx-tools/cli](packages/js/cli/dbx-tools)                                                                                                                     |
 | Durable memory and Graphiti               | [@dbx-tools/appkit-memory](packages/js/node/appkit-memory), [dbx-tools-graphiti](packages/py/graphiti)                                                                                                                                                       |

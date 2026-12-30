@@ -1,40 +1,69 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  FallbackChainsSchema,
   ModelGatewayOptionsSchema,
-  parseRateLimitFallbackModels,
   MODEL_GATEWAY_DEFAULTS,
   resolveModelGatewayCliOptions,
   resolveModelGatewayOptions,
 } from "../src/options.ts";
 
+const RUNTIME_DEFAULTS = {
+  smartRouter: "auto",
+  smartRouterName: "stable",
+  smartRouterTimeoutMs: 10_000,
+  smartRouterRetries: 2,
+  smartRouterRetryAfterMaxMs: 60_000,
+  smartRouterMinAttemptMs: 5_000,
+  smartRouterMaxRouteOptions: 128,
+  smartRouterInstructionMaxChars: 8_192,
+  smartRouterContextTokenBudget: 4_096,
+  smartRouterAcceptEffort: false,
+  smartRouterFailOpen: true,
+  smartRouterPinTtlMs: 7_200_000,
+  aiDecide: "auto",
+  aiDecideAffinity: "session",
+  aiDecideTimeoutMs: 10_000,
+  aiDecideMaxCandidates: 24,
+  aiDecideMaxDecisions: 2,
+  aiDecideFailOpen: true,
+  aiDecideProbabilityMargin: 0.1,
+  aiDecideConfidenceThreshold: 0.6,
+  aiDecideSessionTtlMs: 7_200_000,
+  aiDecideDecisionTtlMs: 86_400_000,
+  aiDecideDecisionsPerSession: 50,
+  routerProbeTtlMs: 300_000,
+  routerProbeRefreshMs: 3_600_000,
+  routerProbeNegativeTtlMs: 30_000,
+  retryMax: 3,
+  retryBudgetMs: 30_000,
+  retrySameModelWaitMs: 15_000,
+  retrySameModelWaits: 2,
+  retryPoolWaits: 1,
+  retryBackoffMs: 1_000,
+  retryBackoffMaxMs: 5_000,
+  failureCooldownMs: 60_000,
+  profileFailureCooldownMs: 30_000,
+  failoverProfiles: true,
+  failoverModels: true,
+  skipCooling: true,
+  rateLimitCooldownMs: 15_000,
+  rateLimitWorkspaceTokenCooldownMs: 60_000,
+  rateLimitMinCooldownMs: 0,
+  rateLimitMaxCooldownMs: 3_600_000,
+  rateLimitUpstreamHints: "prefer",
+  preferSystemModels: false,
+  events: false,
+  listen: { scheme: "tcp", host: "0.0.0.0", port: 4000 },
+  allowLoopback: false,
+  bodyLimit: "100mb",
+} as const;
+
 describe("model-gateway options", () => {
   it("owns shared server defaults", () => {
     assert.deepEqual(MODEL_GATEWAY_DEFAULTS, {
-      smartRouter: "auto",
-      smartRouterContextTokenBudget: 4096,
-      smartRouterTimeoutMs: 10000,
-      smartRouterProbeRefreshIntervalMs: 3600000,
-      smartRouterProbeTtlMs: 300000,
-      smartRouterRouteTtlSeconds: 21600,
-      preferSystemModels: false,
-      events: false,
-      rateLimitFallbackRules: {
-        flow: { fallbackProfiles: true, fallbackModels: true, skipCooling: true },
-        cooldown: {
-          defaultMs: 15000,
-          workspaceTokenMs: 60000,
-          minimumMs: 0,
-          maximumMs: 3600000,
-          upstreamHints: "prefer",
-        },
-        profiles: {},
-        models: {},
-        targets: [],
-      },
-      listen: { scheme: "tcp", host: "0.0.0.0", port: 4000 },
-      allowLoopback: false,
-      bodyLimit: "100mb",
+      ...RUNTIME_DEFAULTS,
+      rateLimitOverrides: { profiles: {}, models: {}, targets: [] },
     });
     assert.deepEqual(resolveModelGatewayOptions(), MODEL_GATEWAY_DEFAULTS);
   });
@@ -44,20 +73,13 @@ describe("model-gateway options", () => {
       resolveModelGatewayCliOptions({
         listen: " LOCALHOST:4400 ",
         profile: [" PROFILE ", " FALLBACK "],
+        retryMax: "4",
       }),
       {
-        smartRouter: "auto",
-        smartRouterContextTokenBudget: 4096,
-        smartRouterTimeoutMs: 10000,
-        smartRouterProbeRefreshIntervalMs: 3600000,
-        smartRouterProbeTtlMs: 300000,
-        smartRouterRouteTtlSeconds: 21600,
-        preferSystemModels: false,
-        events: false,
+        ...RUNTIME_DEFAULTS,
+        retryMax: 4,
         listen: { scheme: "tcp", host: "localhost", port: 4400 },
-        allowLoopback: false,
         profile: ["PROFILE", "FALLBACK"],
-        bodyLimit: "100mb",
         runtimeInfo: false,
       },
     );
@@ -93,15 +115,14 @@ describe("model-gateway options", () => {
   it("parses named repeated model chains and rejects malformed declarations", () => {
     const declarations = ["code:gpt-6.1,gpt6,gpt5.6", "quick:gpt6,gpt5.6"];
     assert.deepEqual(
-      resolveModelGatewayOptions({ rateLimitFallbackModel: declarations }).rateLimitFallbackModel,
+      resolveModelGatewayOptions({ fallbackChain: declarations }).fallbackChain,
       declarations,
     );
     assert.deepEqual(
-      resolveModelGatewayCliOptions({ rateLimitFallbackModel: declarations })
-        .rateLimitFallbackModel,
+      resolveModelGatewayCliOptions({ fallbackChain: declarations }).fallbackChain,
       declarations,
     );
-    assert.deepEqual(parseRateLimitFallbackModels(declarations)[0], {
+    assert.deepEqual(FallbackChainsSchema.parse(declarations)[0], {
       name: "code",
       members: ["gpt-6.1", "gpt6", "gpt5.6"],
     });
@@ -115,10 +136,10 @@ describe("model-gateway options", () => {
       "bad name:gpt6,gpt5.6",
       "same:gpt6,gpt6",
     ]) {
-      assert.throws(() => resolveModelGatewayOptions({ rateLimitFallbackModel: [invalid] }));
+      assert.throws(() => resolveModelGatewayOptions({ fallbackChain: [invalid] }));
     }
     assert.throws(() =>
-      resolveModelGatewayCliOptions({ rateLimitFallbackModel: ["A:gpt6,gpt5", "a:gpt5,gpt4"] }),
+      resolveModelGatewayCliOptions({ fallbackChain: ["A:gpt6,gpt5", "a:gpt5,gpt4"] }),
     );
     assert.equal(resolveModelGatewayOptions({ events: true }).events, true);
   });
@@ -130,27 +151,28 @@ describe("model-gateway options", () => {
       "custom/team/gpt-sol:gpt6,gpt5",
     ];
     assert.deepEqual(
-      resolveModelGatewayCliOptions({ rateLimitFallbackModel: declarations })
-        .rateLimitFallbackModel,
+      resolveModelGatewayCliOptions({ fallbackChain: declarations }).fallbackChain,
       declarations,
     );
     assert.deepEqual(
-      parseRateLimitFallbackModels(declarations).map((chain) => chain.name),
+      FallbackChainsSchema.parse(declarations).map((chain) => chain.name),
       ["databricks/gpt-sol", "openai/gpt-sol", "custom/team/gpt-sol"],
     );
     for (const conflicting of ["gpt-sol", "dbx/gpt-sol", "DATABRICKS/GPT-SOL"]) {
       assert.throws(
-        () => parseRateLimitFallbackModels([declarations[0]!, `${conflicting}:gpt5,gpt4`]),
+        () => FallbackChainsSchema.parse([declarations[0]!, `${conflicting}:gpt5,gpt4`]),
         /Duplicate virtual model name/,
       );
     }
   });
 
-  it("owns programmatic fallback rules without adding a CLI object option", () => {
-    const rules = resolveModelGatewayOptions({
-      rateLimitFallbackRules: {
-        flow: { fallbackProfiles: false, fallbackModels: true, skipCooling: false },
-        cooldown: { defaultMs: 5_000, maximumMs: 120_000 },
+  it("keeps dynamic cooldown overrides programmatic and the defaults flat", () => {
+    const options = resolveModelGatewayOptions({
+      failoverProfiles: false,
+      skipCooling: false,
+      rateLimitCooldownMs: 5_000,
+      rateLimitMaxCooldownMs: 120_000,
+      rateLimitOverrides: {
         profiles: { SECONDARY: { defaultMs: 10_000 } },
         models: { "gpt-6-sol": { workspaceTokenMs: 90_000 } },
         targets: [
@@ -161,32 +183,29 @@ describe("model-gateway options", () => {
           },
         ],
       },
-    }).rateLimitFallbackRules;
-    assert.deepEqual(rules.flow, {
-      fallbackProfiles: false,
-      fallbackModels: true,
-      skipCooling: false,
     });
-    assert.equal(rules.cooldown.defaultMs, 5_000);
-    assert.equal(rules.cooldown.workspaceTokenMs, 60_000);
-    assert.equal(rules.profiles.SECONDARY?.defaultMs, 10_000);
-    assert.equal(rules.models["gpt-6-sol"]?.workspaceTokenMs, 90_000);
-    assert.equal(rules.targets[0]?.cooldown.upstreamHints, "ignore");
-    assert.equal(Object.hasOwn(resolveModelGatewayCliOptions({}), "rateLimitFallbackRules"), false);
+    assert.equal(options.failoverProfiles, false);
+    assert.equal(options.failoverModels, true);
+    assert.equal(options.rateLimitCooldownMs, 5_000);
+    assert.equal(options.rateLimitWorkspaceTokenCooldownMs, 60_000);
+    assert.equal(options.rateLimitOverrides.profiles.SECONDARY?.defaultMs, 10_000);
+    assert.equal(options.rateLimitOverrides.models["gpt-6-sol"]?.workspaceTokenMs, 90_000);
+    assert.equal(options.rateLimitOverrides.targets[0]?.cooldown.upstreamHints, "ignore");
+    assert.equal(Object.hasOwn(resolveModelGatewayCliOptions({}), "rateLimitOverrides"), false);
     assert.throws(() =>
       resolveModelGatewayOptions({
-        rateLimitFallbackRules: {
-          cooldown: { minimumMs: 20_000, maximumMs: 10_000 },
-        },
+        rateLimitOverrides: { profiles: { A: { minimumMs: 20_000, maximumMs: 10_000 } } },
       }),
     );
   });
 
-  it("supports auto, required, and disabled Smart Router modes", () => {
-    assert.equal(resolveModelGatewayOptions().smartRouter, "auto");
-    assert.equal(resolveModelGatewayOptions({ smartRouter: "true" }).smartRouter, "true");
-    assert.equal(resolveModelGatewayOptions({ smartRouter: "false" }).smartRouter, "false");
-    assert.throws(() => ModelGatewayOptionsSchema.parse({ smartRouter: true }));
+  it("supports auto, required, and disabled router modes", () => {
+    for (const router of ["smartRouter", "aiDecide"] as const) {
+      assert.equal(resolveModelGatewayOptions()[router], "auto");
+      assert.equal(resolveModelGatewayOptions({ [router]: "true" })[router], "true");
+      assert.equal(resolveModelGatewayOptions({ [router]: "false" })[router], "false");
+      assert.throws(() => ModelGatewayOptionsSchema.parse({ [router]: true }));
+    }
   });
 
   it("allows public listener hosts and keeps loopback bypass opt-in", () => {

@@ -14,12 +14,10 @@ import {
   modelCatalogRecordFor,
   versionTuple,
 } from "@dbx-tools/model";
-import { ReasoningEffort } from "@dbx-tools/shared-model";
-import { AI_DECIDE_MODEL_ID, SMART_ROUTER_MODEL_ID } from "@dbx-tools/shared-model-gateway";
+import { aiDecideTierFromModelId, SMART_ROUTER_MODEL_ID } from "@dbx-tools/shared-model-gateway";
 import type {
   CodexModel,
   CodexModelListResponse,
-  ModelCapabilities,
   ModelListResponse,
   ModelTarget,
   OpenAIModel,
@@ -28,8 +26,7 @@ import type {
 
 const CODEX_BASE_INSTRUCTIONS =
   "You are a coding agent. Follow the user's instructions and use the available tools to work in the current repository.";
-const CODEX_SMART_ROUTER_PRIORITY = 9_000;
-const CODEX_AI_DECIDE_PRIORITY = 9_001;
+const CODEX_VIRTUAL_PRIORITY_BASE = 9_000;
 const CODEX_MODEL_PRIORITY_BASE = 10_000;
 /**
  * Codex's own per-tool-output truncation, used unchanged. Every model in the
@@ -97,47 +94,41 @@ export function gatewayModelTokenLimits(
   };
 }
 
+/** Options for {@link listModelsPayload}. */
+export interface ListModelsPayloadOptions {
+  /** Return the Codex catalogue instead of the OpenAI model list. */
+  readonly codex: boolean;
+  /** Virtual router models listed first, in this order. */
+  readonly leading?: readonly ModelTarget[];
+  /** Concrete members of each virtual model, keyed by virtual id, for limits and modalities. */
+  readonly members?: ReadonlyMap<ModelTarget["id"], readonly ModelTarget[]>;
+  /** Keep search ranking instead of catalogue ordering. */
+  readonly preserveOrder?: boolean;
+  readonly preferSystemModels?: boolean;
+  /** Include the direct dbx-model-catalog record for each model. */
+  readonly includeCatalog?: boolean;
+}
+
 /** Build the combined OpenAI and optional Codex model catalogue. */
 export function listModelsPayload(
   targets: readonly ModelTarget[],
-  includeCodex: true,
-  preserveOrder?: boolean,
-  preferSystemModels?: boolean,
-  includeSmartRouter?: boolean,
-  includeAiDecide?: boolean,
-  includeCatalog?: boolean,
-  fallbackMembers?: ReadonlyMap<ModelTarget["id"], readonly ModelTarget[]>,
+  options: ListModelsPayloadOptions & { readonly codex: true },
 ): CodexModelListResponse;
 export function listModelsPayload(
   targets: readonly ModelTarget[],
-  includeCodex: false,
-  preserveOrder?: boolean,
-  preferSystemModels?: boolean,
-  includeSmartRouter?: boolean,
-  includeAiDecide?: boolean,
-  includeCatalog?: boolean,
-  fallbackMembers?: ReadonlyMap<ModelTarget["id"], readonly ModelTarget[]>,
+  options: ListModelsPayloadOptions & { readonly codex: false },
 ): OpenAIModelListResponse;
 export function listModelsPayload(
   targets: readonly ModelTarget[],
-  includeCodex: boolean,
-  preserveOrder?: boolean,
-  preferSystemModels?: boolean,
-  includeSmartRouter?: boolean,
-  includeAiDecide?: boolean,
-  includeCatalog?: boolean,
-  fallbackMembers?: ReadonlyMap<ModelTarget["id"], readonly ModelTarget[]>,
+  options: ListModelsPayloadOptions,
 ): ModelListResponse;
 export function listModelsPayload(
   targets: readonly ModelTarget[],
-  includeCodex: boolean,
-  preserveOrder = false,
-  preferSystemModels = false,
-  includeSmartRouter = false,
-  includeAiDecide = false,
-  includeCatalog = false,
-  fallbackMembers?: ReadonlyMap<ModelTarget["id"], readonly ModelTarget[]>,
+  options: ListModelsPayloadOptions,
 ): ModelListResponse {
+  const { codex: includeCodex, members } = options;
+  const preferSystemModels = options.preferSystemModels ?? false;
+  const includeCatalog = options.includeCatalog ?? false;
   const available = targets
     .filter(
       (target) =>
@@ -150,42 +141,42 @@ export function listModelsPayload(
         (target.capabilities.chat &&
           (target.endpoint === undefined || endpointCapabilities(target.endpoint).chat)),
     );
-  if (!preserveOrder) {
+  if (!options.preserveOrder) {
     available.sort(
       includeCodex
         ? compareCodexCatalogueTargets
         : (left, right) => compareCatalogueTargets(left, right, (target) => target.displayName),
     );
   }
-  const smartRouterCandidates = available.filter((target) => target.capabilities.chat);
-  if (includeAiDecide && smartRouterCandidates.length > 0) {
-    available.unshift(aiDecideModelTarget(smartRouterCandidates));
-  }
-  if (includeSmartRouter && smartRouterCandidates.length > 0) {
-    available.unshift(smartRouterModelTarget(smartRouterCandidates));
-  }
+  const leading = options.leading ?? [];
   if (includeCodex) {
-    let modelIndex = 0;
     return {
-      models: available.map((target) =>
-        codexModel(
-          target,
-          target.id === SMART_ROUTER_MODEL_ID
-            ? CODEX_SMART_ROUTER_PRIORITY
-            : target.id === AI_DECIDE_MODEL_ID
-              ? CODEX_AI_DECIDE_PRIORITY
-              : CODEX_MODEL_PRIORITY_BASE + modelIndex++,
-          preferSystemModels,
-          includeCatalog,
-          fallbackMembers?.get(target.id),
+      models: [
+        ...leading.map((target, index) =>
+          codexModel(
+            target,
+            CODEX_VIRTUAL_PRIORITY_BASE + index,
+            preferSystemModels,
+            includeCatalog,
+            members?.get(target.id),
+          ),
         ),
-      ),
+        ...available.map((target, index) =>
+          codexModel(
+            target,
+            CODEX_MODEL_PRIORITY_BASE + index,
+            preferSystemModels,
+            includeCatalog,
+            members?.get(target.id),
+          ),
+        ),
+      ],
     };
   }
   return {
     object: "list",
-    data: available.map((target) =>
-      openAiModel(target, includeCatalog, fallbackMembers?.get(target.id)),
+    data: [...leading, ...available].map((target) =>
+      openAiModel(target, includeCatalog, members?.get(target.id), leading.includes(target)),
     ),
   };
 }
@@ -193,10 +184,11 @@ export function listModelsPayload(
 function openAiModel(
   target: ModelTarget,
   includeCatalog: boolean,
-  members?: readonly ModelTarget[],
+  members: readonly ModelTarget[] | undefined,
+  router: boolean,
 ): OpenAIModel {
   const limits = gatewayModelTokenLimits(target, members);
-  const description = modelDescription(target, members);
+  const description = modelDescription(target);
   const task = members
     ? members.every((member) => member.endpoint?.task === members[0]?.endpoint?.task)
       ? members[0]?.endpoint?.task
@@ -220,8 +212,8 @@ function openAiModel(
       : {}),
     ...(includeCatalog ? { catalog: modelCatalogRecordFor(target.endpoint ?? target.id) } : {}),
     capabilities: {
-      smart_router: target.id === SMART_ROUTER_MODEL_ID,
-      ai_decide: target.id === AI_DECIDE_MODEL_ID,
+      smart_router: router && target.id === SMART_ROUTER_MODEL_ID,
+      ai_decide: router && aiDecideTierFromModelId(target.id) !== undefined,
       tools: target.capabilities.tools,
       chat: target.capabilities.chat,
       parallel_tools: target.capabilities.parallelTools,
@@ -238,83 +230,6 @@ function openAiModel(
       image_input: target.capabilities.imageInput,
       apply_patch: target.capabilities.applyPatch,
     },
-  };
-}
-
-function aiDecideModelTarget(candidates: readonly ModelTarget[]): ModelTarget {
-  const has = (capability: keyof ModelCapabilities) =>
-    candidates.some((target) => target.capabilities[capability]);
-  const reasoningEfforts = Object.values(ReasoningEffort).filter((effort) =>
-    candidates.some((target) => target.reasoningEfforts.includes(effort)),
-  );
-  return {
-    id: AI_DECIDE_MODEL_ID,
-    aliases: [AI_DECIDE_MODEL_ID],
-    displayName: "AI Decide",
-    endpoint: {
-      name: AI_DECIDE_MODEL_ID,
-      displayName: "AI Decide",
-      description: "Uses Databricks ai_decide to choose a sufficient foundation model.",
-      task: "llm/v1/chat",
-      modelSource: "foundation",
-    },
-    capabilities: {
-      responses: true,
-      openResponses: true,
-      chat: true,
-      anthropic: true,
-      embeddings: false,
-      aiGatewayCodex: true,
-      tools: has("tools"),
-      reasoning: reasoningEfforts.length > 0,
-      streaming: true,
-      parallelTools: has("parallelTools"),
-      customTools: has("customTools"),
-      structuredOutput: has("structuredOutput"),
-      webSearch: has("webSearch"),
-      imageInput: has("imageInput"),
-      applyPatch: has("applyPatch"),
-    },
-    reasoningEfforts,
-  };
-}
-
-function smartRouterModelTarget(candidates: readonly ModelTarget[]): ModelTarget {
-  const has = (capability: keyof ModelCapabilities) =>
-    candidates.some((target) => target.capabilities[capability]);
-  const reasoningEfforts = Object.values(ReasoningEffort).filter((effort) =>
-    candidates.some((target) => target.reasoningEfforts.includes(effort)),
-  );
-  return {
-    id: SMART_ROUTER_MODEL_ID,
-    aliases: [SMART_ROUTER_MODEL_ID],
-    displayName: "Smart Router",
-    endpoint: {
-      name: SMART_ROUTER_MODEL_ID,
-      displayName: "Smart Router",
-      description:
-        "Uses Databricks task_v3 Smart Router to select a compatible system model for each turn.",
-      task: "llm/v1/chat",
-      modelSource: "foundation",
-    },
-    capabilities: {
-      responses: true,
-      openResponses: true,
-      chat: true,
-      anthropic: true,
-      embeddings: false,
-      aiGatewayCodex: true,
-      tools: has("tools"),
-      reasoning: reasoningEfforts.length > 0,
-      streaming: true,
-      parallelTools: has("parallelTools"),
-      customTools: has("customTools"),
-      structuredOutput: has("structuredOutput"),
-      webSearch: has("webSearch"),
-      imageInput: has("imageInput"),
-      applyPatch: has("applyPatch"),
-    },
-    reasoningEfforts,
   };
 }
 
@@ -340,7 +255,7 @@ function codexModel(
   return {
     slug: codexModelSlug(target, preferSystemModels),
     display_name: codexDisplayName(target),
-    description: modelDescription(target, members) ?? "Databricks model service",
+    description: modelDescription(target) ?? "Databricks model service",
     base_instructions: CODEX_BASE_INSTRUCTIONS,
     ...(includeCatalog ? { catalog: modelCatalogRecordFor(target.endpoint ?? target.id) } : {}),
     supported_reasoning_levels: efforts.map((effort) => ({
@@ -389,13 +304,8 @@ function codexInputModalities(target: ModelTarget, members?: readonly ModelTarge
   );
 }
 
-function modelDescription(
-  target: ModelTarget,
-  members?: readonly ModelTarget[],
-): string | undefined {
-  return members
-    ? `Rate limit fallback virtual model for ${target.id}: ${members.map((member) => member.id).join(", ")}.`
-    : target.endpoint?.description;
+function modelDescription(target: ModelTarget): string | undefined {
+  return target.endpoint?.description;
 }
 
 function positiveTokenLimit(value: number | null | undefined): number | undefined {

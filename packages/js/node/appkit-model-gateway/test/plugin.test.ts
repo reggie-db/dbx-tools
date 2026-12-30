@@ -22,6 +22,9 @@ describe("ModelGatewayPlugin", () => {
       "POST:/v1/responses",
       "POST:/v1/messages",
       "POST:/v1/embeddings",
+      "GET:/v1/ai-decide/decisions/:decisionId",
+      "GET:/v1/ai-decide/sessions/:sessionId",
+      "POST:/v1/ai-decide/sessions/:sessionId/upgrade",
     ]);
     assert.deepEqual(plugin.getEndpoints(), {
       health: "/api/model-gateway/healthz",
@@ -30,6 +33,9 @@ describe("ModelGatewayPlugin", () => {
       responses: "/api/model-gateway/v1/responses",
       messages: "/api/model-gateway/v1/messages",
       embeddings: "/api/model-gateway/v1/embeddings",
+      aiDecideDecision: "/api/model-gateway/v1/ai-decide/decisions/:decisionId",
+      aiDecideSession: "/api/model-gateway/v1/ai-decide/sessions/:sessionId",
+      aiDecideUpgrade: "/api/model-gateway/v1/ai-decide/sessions/:sessionId/upgrade",
     });
   });
 

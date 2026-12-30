@@ -31,9 +31,9 @@ import {
 } from "lucide-react";
 import { useContext, useState } from "react";
 import { GenieLauncherIcon } from "./_genie-launcher-icon.tsx";
+import { ChatLinkSafetyContext } from "./_link-safety.tsx";
 import { thoughtActivityItem } from "./_thought-activity.tsx";
 import { DataGrid } from "./data-grid.tsx";
-import { ChatLinkSafetyContext } from "./_link-safety.tsx";
 import { SourceBlock, SqlBlock, ToolMarkdown } from "./markdown.tsx";
 import type { ToolEvent, ToolProgress } from "./types.ts";
 

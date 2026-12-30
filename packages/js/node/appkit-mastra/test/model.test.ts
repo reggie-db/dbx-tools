@@ -6,9 +6,10 @@ import { after, afterEach, before, describe, it, mock } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import type { ExecutionContextLike } from "@dbx-tools/appkit";
-import { AI_DECIDE_PATH, AiDecideRequestSchema } from "@dbx-tools/model";
+import { SMART_ROUTER_ENDPOINT } from "@dbx-tools/appkit-model-gateway";
+import { AI_DECIDE_PATH } from "@dbx-tools/model";
 import { isRecord } from "@dbx-tools/shared-core";
-import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
+import { AiDecideRequestSchema, type ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { RequestContext } from "@mastra/core/request-context";
 
 // eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
@@ -23,12 +24,9 @@ import {
   resolveDefaultModelId,
   resolveModelWorkspaceClient,
   RESPONSES_PROVIDER_OPTIONS,
-  SMART_ROUTER_ENDPOINT,
   servingApi,
 } from "../src/model.ts";
 import {
-  extractAiDecideObjective,
-  MASTRA_AI_DECIDE_OBJECTIVE_KEY,
   MASTRA_AI_DECIDE_REASONING_EFFORT_KEY,
   MASTRA_MODEL_OVERRIDE_KEY,
   MASTRA_MODEL_ROUTE_KEY,
@@ -53,17 +51,6 @@ after(() => {
 });
 
 describe("Mastra serving API selection", () => {
-  it("reads the AI Decide objective header", () => {
-    assert.equal(
-      extractAiDecideObjective({ headers: { "x-dbx-tools-ai-decide-objective": "economy" } }),
-      "economy",
-    );
-    assert.equal(
-      extractAiDecideObjective({ headers: { "x-dbx-tools-ai-decide-objective": "unknown" } }),
-      undefined,
-    );
-  });
-
   it("routes Responses-only models through the native Responses provider", () => {
     for (const modelId of [
       "databricks-gpt-6-astra",
@@ -356,7 +343,7 @@ describe("Mastra serving API selection", () => {
     }
   });
 
-  it("forwards the request AI Decide economy objective", async () => {
+  it("routes ai-decide-economy within the economy tier", async () => {
     const previousFetch = globalThis.fetch;
     const client = workspaceClient(["databricks-gpt-test", "test-gpt-99-nano"]);
     let selectedModel = "";
@@ -373,13 +360,13 @@ describe("Mastra serving API selection", () => {
         routedState = JSON.stringify(body.state);
         const state = body.state[0];
         assert.ok(state?.type === "json" && !Array.isArray(state.data));
-        assert.equal(state.data.objective, "economy");
+        assert.equal(state.data.tier, "economy");
         assert.ok(Array.isArray(state.data.candidates));
         const selectedCandidate: unknown = state.data.candidates[0];
         assert.ok(isRecord(selectedCandidate));
         assert.ok(typeof selectedCandidate.id === "string");
         assert.ok(typeof selectedCandidate.key === "string");
-        selectedModel = selectedCandidate.id;
+        selectedModel = String(selectedCandidate.id);
         const selection = body.questions.selection;
         assert.ok(selection?.type === "choice");
         const selectedChoice = Object.entries(selection.criteria).find(([, description]) => {
@@ -405,9 +392,8 @@ describe("Mastra serving API selection", () => {
 
     try {
       const requestContext = new RequestContext();
-      requestContext.set(MASTRA_AI_DECIDE_OBJECTIVE_KEY, "economy");
       await buildModel({}, requestContext, {
-        modelId: "ai-decide",
+        modelId: "ai-decide-economy",
         // The chat page sends AI SDK UI messages, whose text is in `parts`.
         smartRouterInput: {
           id: "chat",
@@ -425,7 +411,10 @@ describe("Mastra serving API selection", () => {
       assert.match(routedState, /Summarize this sentence\./);
       const route = requestContext.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute;
       assert.equal(route.model, selectedModel);
-      assert.equal(route.aiDecide?.objective, "economy");
+      assert.equal(route.aiDecide?.tier, "economy");
+      assert.equal(route.aiDecide?.source, "router");
+      assert.ok(route.aiDecide?.decisionId);
+      assert.ok(route.aiDecide?.presented);
       assert.equal(route.aiDecide?.reasoningEffort, "low");
       assert.equal(requestContext.get(MASTRA_AI_DECIDE_REASONING_EFFORT_KEY), "low");
     } finally {

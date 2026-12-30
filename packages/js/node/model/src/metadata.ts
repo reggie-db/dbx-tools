@@ -15,6 +15,7 @@ import type {
   Price,
   RateLimits,
 } from "@dbx-tools/dbx-model-catalog/browser";
+import type { CloudProvider } from "@dbx-tools/shared-core";
 import {
   ReasoningEffortSchema,
   type ReasoningEffort,
@@ -56,7 +57,7 @@ export interface ModelTokenUsage extends Readonly<
 
 /** Select a cloud-specific price instead of the catalog's normalized average. */
 export interface EstimateModelTokenPriceOptions {
-  readonly cloud?: "aws" | "azure" | "gcp";
+  readonly cloud?: CloudProvider;
 }
 
 /** Estimated cost using catalog-owned DBU and USD price records. */

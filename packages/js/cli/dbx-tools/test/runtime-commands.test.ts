@@ -13,7 +13,6 @@ describe("runtime commands", () => {
       program.commands.map((command) => command.name()),
       ["projen", ...Object.keys(FEATURE_PACKAGES).filter((name) => name !== "projen")],
     );
-    assert.match(help, /\bopencode\b/);
     assert.match(help, /genie/);
     assert.match(help, /model-gateway/);
     assert.match(help, /lakebase-proxy/);

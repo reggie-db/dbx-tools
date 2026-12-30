@@ -49,47 +49,6 @@ The command installs `@dbx-tools/cli` globally through the configured corporate
 npm registry, even when run inside a workspace, and does not change workspace
 dependencies. Each command picks up the new installation the next time it runs.
 
-## Run native OpenCode
-
-`dbx opencode` installs or updates the supported native OpenCode CLI globally and
-upserts two independently installable plugins in the global OpenCode config:
-`@dbx-tools/opencode-model-provider` and
-`@dbx-tools/opencode-ai-decide`. Each launch uses OpenCode's standalone mode by
-default. Pass `--no-standalone` before native OpenCode arguments to use its
-background service explicitly.
-
-```sh
-dbx opencode --profile MY-PROFILE
-dbx opencode --profile MY-PROFILE -- run --model databricks/auto "Review this repository."
-dbx opencode --profile PRIMARY --profile SECOND
-```
-
-One profile exposes `databricks/<model>`. Repeated `--profile` values expose
-profile-scoped IDs such as `databricks/primary/<model>` and
-`databricks/second/<model>`. AI Decide can route among those explicit choices
-using recent calls, failures, status codes, and failure timestamps.
-
-The provider plugin includes compatible real workspace models. The AI Decide
-plugin adds Auto plus one selector for each eligible catalog-owned objective
-tier under `databricks`. Explicit real models bypass AI Decide. Auto considers
-all eligible tiers, while a tier selector stays within accessible members of
-that tier. OpenCode retains its native tools, MCPs, instructions, permissions,
-history, subagents, and compaction. The launcher enables OpenCode's native
-free-model filter so bundled free models do not appear beside the Databricks
-catalog.
-
-The interactive command defaults to `databricks/auto` and keeps OpenCode's
-native model picker. Arguments after `--` pass unchanged to OpenCode, including
-`run --model` for a one-shot prompt.
-The launcher preserves the working directory, terminal streams, signals, and
-exit status. Its JSONC-aware config upsert preserves unrelated global settings
-and plugin entries. Shared profile and config-file options pass directly to
-`@dbx-tools/auth` inside both plugins. The launcher does not run `dbx auth`.
-
-See [@dbx-tools/opencode](../../node/opencode),
-[@dbx-tools/opencode-model-provider](../../node/opencode-model-provider), and
-[@dbx-tools/opencode-ai-decide](../../node/opencode-ai-decide).
-
 ## Export a brand package
 
 ```sh
@@ -142,10 +101,12 @@ dbx model-gateway \
   --listen tcp://127.0.0.1:4000
 ```
 
-Repeated profiles form an ordered rate-limit fallback list. Discovery uses the
-first profile. An HTTP 429 cools down that workspace and model id, retries the
-next available workspace, and returns to the first profile after the retry
-interval expires.
+Repeated profiles form an ordered failover list. A request tries the profiles
+that advertise the selected model in declaration order. An HTTP 429 cools down
+that workspace and model id, and the gateway returns to the first profile after
+the retry interval expires. The
+[model gateway guide](../../node/appkit-model-gateway) describes routing,
+AI Decide, and failover.
 
 Point an OpenAI-compatible client at
 [http://127.0.0.1:4000/v1](http://127.0.0.1:4000/v1). The generated
@@ -212,6 +173,14 @@ Unknown flags, prompts, and extra arguments are forwarded to Genie Code:
 ```sh
 dbx genie --model gpt "Summarize the changes since the latest release."
 dbx genie --model claude -- exec --ephemeral "Review this repository."
+```
+
+Select `ai-decide-auto` to let AI Decide choose a concrete workspace model for
+each request. The other AI Decide ids and `smart-router` select other routing
+policies over the same gateway:
+
+```sh
+dbx genie --model ai-decide-auto
 ```
 
 Use `--` only when a wrapper option such as `--model` must be sent to Genie
@@ -380,7 +349,6 @@ Each command is a thin parser over a package you can import directly:
 | `graphiti`       | [`@dbx-tools/appkit-memory/graphiti`](../../node/appkit-memory)                 |
 | `lakebase-proxy` | [`@dbx-tools/lakebase/proxy`](../../node/lakebase)                              |
 | `model-gateway`  | [`@dbx-tools/appkit-model-gateway/standalone`](../../node/appkit-model-gateway) |
-| `opencode`       | [`@dbx-tools/opencode`](../../node/opencode)                                    |
 | `slides`         | [`@dbx-tools/appkit-slides/deck-build`](../../node/appkit-slides)               |
 | `tunnel`         | [`@dbx-tools/tunnel/standalone`](../../node/tunnel)                             |
 
@@ -401,22 +369,21 @@ dbx [command]
 
 #### Commands
 
-| Command                                | Description                                                                        |
-| -------------------------------------- | ---------------------------------------------------------------------------------- |
-| `projen [projenArgs...]`               | Bootstrap or repair a dbx-tools workspace, then forward to projen                  |
-| `opencode [options] [opencodeArgs...]` | Run native OpenCode with Databricks models and AI Decide routing                   |
-| `update [options]`                     | Upgrade the globally installed dbx CLI                                             |
-| `dev [options] [command...]`           | Discover local packages, link a backend Bun command, and supervise changes         |
-| `appkit`                               | AppKit helpers: resolve the environment an AppKit app would start with.            |
-| `auth [options]`                       | Authenticate to Databricks with user or machine OAuth                              |
-| `brand [options] <prompt>`             | Research a brand brief and export brand.yaml with web and mobile visual references |
-| `slides [options] <request>`           | Build a branded slide deck from a request                                          |
-| `tunnel [options] [command...]`        | Expose a local HTTP port or command through a public tunnel and passwordless auth  |
-| `lakebase-proxy [options]`             | Run a loopback PostgreSQL proxy for Databricks Lakebase                            |
-| `auth-proxy [options]`                 | Run a local proxy that adds Databricks credentials to upstream requests            |
-| `model-gateway [options]`              | Run or manage the AppKit Databricks model gateway                                  |
-| `genie [options] [genieArgs...]`       | Run Genie Code through an authenticated local Databricks model gateway             |
-| `graphiti [options]`                   | Run Graphiti or manage its current-user desktop service                            |
+| Command                          | Description                                                                        |
+| -------------------------------- | ---------------------------------------------------------------------------------- |
+| `projen [projenArgs...]`         | Bootstrap or repair a dbx-tools workspace, then forward to projen                  |
+| `update [options]`               | Upgrade the globally installed dbx CLI                                             |
+| `dev [options] [command...]`     | Discover local packages, link a backend Bun command, and supervise changes         |
+| `appkit`                         | AppKit helpers: resolve the environment an AppKit app would start with.            |
+| `auth [options]`                 | Authenticate to Databricks with user or machine OAuth                              |
+| `brand [options] <prompt>`       | Research a brand brief and export brand.yaml with web and mobile visual references |
+| `slides [options] <request>`     | Build a branded slide deck from a request                                          |
+| `tunnel [options] [command...]`  | Expose a local HTTP port or command through a public tunnel and passwordless auth  |
+| `lakebase-proxy [options]`       | Run a loopback PostgreSQL proxy for Databricks Lakebase                            |
+| `auth-proxy [options]`           | Run a local proxy that adds Databricks credentials to upstream requests            |
+| `model-gateway [options]`        | Run or manage the AppKit Databricks model gateway                                  |
+| `genie [options] [genieArgs...]` | Run Genie Code through an authenticated local Databricks model gateway             |
+| `graphiti [options]`             | Run Graphiti or manage its current-user desktop service                            |
 
 ### `dbx projen`
 
@@ -431,29 +398,6 @@ dbx projen [projenArgs...]
 | Argument     | Description                                 |
 | ------------ | ------------------------------------------- |
 | `projenArgs` | Projen task and arguments, for example sync |
-
-### `dbx opencode`
-
-Run native OpenCode with Databricks models and AI Decide routing
-
-```sh
-dbx opencode [options] [opencodeArgs...]
-```
-
-#### Arguments
-
-| Argument       | Description                                                                         |
-| -------------- | ----------------------------------------------------------------------------------- |
-| `opencodeArgs` | Arguments and unknown flags forwarded to OpenCode. Separate wrapper options with -- |
-
-#### Options
-
-| Option                      | Description                                                                                                 |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `-c, --config-file <value>` | Databricks CLI config file. (env: DATABRICKS_CONFIG_FILE)                                                   |
-| `-p, --profile <value>`     | Databricks CLI profiles exposed as profile-scoped Databricks models. (env: DATABRICKS_CONFIG_PROFILE)       |
-| `--standalone`              | Run with OpenCode's private server instead of its background service. (default: true, env: CODE_STANDALONE) |
-| `--no-standalone`           | Disable run with opencode's private server instead of its background service.                               |
 
 ### `dbx update`
 
@@ -1417,31 +1361,77 @@ dbx model-gateway [options] [command]
 
 #### Options
 
-| Option                                             | Description                                                                                                                                                                                        |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-v, --version`                                    | output the version number                                                                                                                                                                          |
-| `--model <value>`                                  | Optional fuzzy or exact model name. (env: MODEL)                                                                                                                                                   |
-| `--model-tier <value>`                             | Optional catalog-owned model tier used when selecting a default model. (choices: "frontier", "advanced", "fast", "economy", env: MODEL_TIER)                                                       |
-| `--smart-router <value>`                           | Smart Router mode: auto advertises it only when available, true requires it, and false disables it. (choices: "auto", "true", "false", default: "auto", env: SMART_ROUTER)                         |
-| `--smart-router-timeout-ms <value>`                | Maximum milliseconds allowed for one Databricks Smart Router request. (default: 10000, env: SMART_ROUTER_TIMEOUT_MS)                                                                               |
-| `--smart-router-context-token-budget <value>`      | o200k_base token budget used to build Smart Router task context. (default: 4096, env: SMART_ROUTER_CONTEXT_TOKEN_BUDGET)                                                                           |
-| `--smart-router-probe-ttl-ms <value>`              | Milliseconds a successful memoized Smart Router capability probe remains valid. (default: 300000, env: SMART_ROUTER_PROBE_TTL_MS)                                                                  |
-| `--smart-router-probe-refresh-interval-ms <value>` | Milliseconds between unref'd background refreshes of cached Smart Router probes. (default: 3600000, env: SMART_ROUTER_PROBE_REFRESH_INTERVAL_MS)                                                   |
-| `--smart-router-route-ttl-seconds <value>`         | Seconds a logical turn remains pinned to its Smart Router-selected model. (default: 21600, env: SMART_ROUTER_ROUTE_TTL_SECONDS)                                                                    |
-| `--prefer-system-models`                           | Prefer system.ai services over serving endpoints for non-exact model selection. (default: false, env: PREFER_SYSTEM_MODELS)                                                                        |
-| `--no-prefer-system-models`                        | Disable prefer system.ai services over serving endpoints for non-exact model selection.                                                                                                            |
-| `-l, --listen <value>`                             | Model-gateway listener address. (default: tcp://0.0.0.0:4000, env: LISTEN)                                                                                                                         |
-| `-a, --allow-loopback`                             | Allow unauthenticated requests from a direct loopback connection. (default: false, env: MODEL_GATEWAY_ALLOW_LOOPBACK)                                                                              |
-| `--no-allow-loopback`                              | Disable allow unauthenticated requests from a direct loopback connection.                                                                                                                          |
-| `--profile <value>`                                | Ordered Databricks profiles used for model discovery and rate-limit fallback. (env: DATABRICKS_CONFIG_PROFILE)                                                                                     |
-| `--rate-limit-fallback-model <value>`              | Repeat as name:model1,model2 to expose ordered rate-limit fallback chains; names accept provider/name and preserve explicit providers in discovery. (env: MODEL_GATEWAY_RATE_LIMIT_FALLBACK_MODEL) |
-| `--events`                                         | Enable the authenticated, memory-only gateway event feed. (default: false, env: MODEL_GATEWAY_EVENTS)                                                                                              |
-| `--no-events`                                      | Disable enable the authenticated, memory-only gateway event feed.                                                                                                                                  |
-| `--body-limit <value>`                             | Maximum JSON request body size. (default: "100mb", env: BODY_LIMIT)                                                                                                                                |
-| `-r, --runtime-info`                               | Print runtime implementation metadata. (default: false, env: RUNTIME_INFO)                                                                                                                         |
-| `--no-runtime-info`                                | Disable print runtime implementation metadata.                                                                                                                                                     |
-| `--select-model-from <value>`                      | Select a Smart Router model from a JSON or text file; use - for standard input. (env: SELECT_MODEL_FROM)                                                                                           |
-| `--bearer-token-file <value>`                      | File containing the model-gateway bearer token; created when missing or empty. Uses ~/.dbx-tools/model-gateway/token when no token source is set. (env: MODEL_GATEWAY_BEARER_TOKEN_FILE)           |
+| Option                                             | Description                                                                                                                                                                                                                              |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-v, --version`                                    | output the version number                                                                                                                                                                                                                |
+| `--model <value>`                                  | Optional fuzzy or exact model name. (env: MODEL)                                                                                                                                                                                         |
+| `--model-tier <value>`                             | Optional catalog-owned model tier used when selecting a default model. (choices: "frontier", "advanced", "fast", "economy", env: MODEL_TIER)                                                                                             |
+| `--smart-router <value>`                           | Smart Router mode: auto advertises smart-router only when available, true requires it, and false disables it. (choices: "auto", "true", "false", default: "auto", env: SMART_ROUTER)                                                     |
+| `--smart-router-name <value>`                      | Databricks router name sent as route_selector.router_name. (default: "stable", env: SMART_ROUTER_NAME)                                                                                                                                   |
+| `--smart-router-policy-version <value>`            | Routing policy version sent in route_selector.config.smart_router when set. (env: SMART_ROUTER_POLICY_VERSION)                                                                                                                           |
+| `--smart-router-timeout-ms <value>`                | Total milliseconds for one Smart Router selection, retries included. (default: 10000, env: SMART_ROUTER_TIMEOUT_MS)                                                                                                                      |
+| `--smart-router-retries <value>`                   | Retries after an HTTP 429 or 503 from Smart Router. (default: 2, env: SMART_ROUTER_RETRIES)                                                                                                                                              |
+| `--smart-router-retry-after-max-ms <value>`        | Longest Smart Router Retry-After honored before a retry. (default: 60000, env: SMART_ROUTER_RETRY_AFTER_MAX_MS)                                                                                                                          |
+| `--smart-router-min-attempt-ms <value>`            | Time a Smart Router retry must leave before the deadline, or it is skipped. (default: 5000, env: SMART_ROUTER_MIN_ATTEMPT_MS)                                                                                                            |
+| `--smart-router-max-route-options <value>`         | Most route options offered to Smart Router; Claude families keep their newest model first. (default: 128, env: SMART_ROUTER_MAX_ROUTE_OPTIONS)                                                                                           |
+| `--smart-router-instruction-max-chars <value>`     | Characters and UTF-8 bytes kept from the end of the latest user instruction. (default: 8192, env: SMART_ROUTER_INSTRUCTION_MAX_CHARS)                                                                                                    |
+| `--smart-router-context-token-budget <value>`      | o200k_base token budget for the Smart Router task prompt. (default: 4096, env: SMART_ROUTER_CONTEXT_TOKEN_BUDGET)                                                                                                                        |
+| `--smart-router-accept-effort`                     | Apply the router's high or max reasoning effort when the request sets none. (default: false, env: SMART_ROUTER_ACCEPT_EFFORT)                                                                                                            |
+| `--no-smart-router-accept-effort`                  | Disable apply the router's high or max reasoning effort when the request sets none.                                                                                                                                                      |
+| `--smart-router-fail-open`                         | Use the default model when Smart Router fails instead of failing the request. (default: true, env: SMART_ROUTER_FAIL_OPEN)                                                                                                               |
+| `--no-smart-router-fail-open`                      | Disable use the default model when smart router fails instead of failing the request.                                                                                                                                                    |
+| `--smart-router-pin-ttl-ms <value>`                | Idle milliseconds a subagent task keeps its Smart Router model. (default: 7200000, env: SMART_ROUTER_PIN_TTL_MS)                                                                                                                         |
+| `--ai-decide <value>`                              | AI Decide mode: auto advertises ai-decide-* only when available, true requires it, and false disables it. (choices: "auto", "true", "false", default: "auto", env: AI_DECIDE)                                                            |
+| `--ai-decide-affinity <value>`                     | AI Decide reuse: session keeps the model until it is unavailable or upgraded, turn re-decides on each new user message, request decides every time. (choices: "session", "turn", "request", default: "session", env: AI_DECIDE_AFFINITY) |
+| `--ai-decide-timeout-ms <value>`                   | Total milliseconds for one AI Decide decision, across every profile tried. (default: 10000, env: AI_DECIDE_TIMEOUT_MS)                                                                                                                   |
+| `--ai-decide-max-candidates <value>`               | Maximum model menu size before the AI Decide choice and byte budgets apply. (default: 24, env: AI_DECIDE_MAX_CANDIDATES)                                                                                                                 |
+| `--ai-decide-max-decisions <value>`                | AI Decide decisions per request, including one fresh decision after alternatives fail. (default: 2, env: AI_DECIDE_MAX_DECISIONS)                                                                                                        |
+| `--ai-decide-fail-open`                            | Use the tier's default model when AI Decide fails instead of failing the request. (default: true, env: AI_DECIDE_FAIL_OPEN)                                                                                                              |
+| `--no-ai-decide-fail-open`                         | Disable use the tier's default model when ai decide fails instead of failing the request.                                                                                                                                                |
+| `--ai-decide-probability-margin <value>`           | Maximum top-two aggregate model probability gap that favors stronger catalog capability membership; zero disables this trigger. (default: 0.1, env: AI_DECIDE_UNCERTAINTY_MARGIN)                                                        |
+| `--ai-decide-confidence-threshold <value>`         | Service confidence below this threshold favors stronger catalog capability membership among the top two aggregate models; zero disables this trigger. (default: 0.6, env: AI_DECIDE_UNCERTAINTY_CONFIDENCE_THRESHOLD)                    |
+| `--ai-decide-session-ttl-ms <value>`               | Idle milliseconds an AI Decide session keeps its model and upgrade floor. (default: 7200000, env: AI_DECIDE_SESSION_TTL_MS)                                                                                                              |
+| `--ai-decide-session-max-entries <value>`          | Most AI Decide sessions kept in memory; least recently used go first. (env: AI_DECIDE_SESSION_MAX_ENTRIES)                                                                                                                               |
+| `--ai-decide-decision-ttl-ms <value>`              | Milliseconds an AI Decide decision record, with its presented context, is kept. (default: 86400000, env: AI_DECIDE_DECISION_TTL_MS)                                                                                                      |
+| `--ai-decide-decision-max-entries <value>`         | Most AI Decide decision records kept in memory; least recently used go first. (env: AI_DECIDE_DECISION_MAX_ENTRIES)                                                                                                                      |
+| `--ai-decide-decisions-per-session <value>`        | Most recent AI Decide decisions kept for one session. (default: 50, env: AI_DECIDE_DECISIONS_PER_SESSION)                                                                                                                                |
+| `--router-probe-ttl-ms <value>`                    | Milliseconds a successful router availability probe stays valid. (default: 300000, env: ROUTER_PROBE_TTL_MS)                                                                                                                             |
+| `--router-probe-refresh-ms <value>`                | Milliseconds between background refreshes of cached router probes. (default: 3600000, env: ROUTER_PROBE_REFRESH_MS)                                                                                                                      |
+| `--router-probe-negative-ttl-ms <value>`           | Milliseconds a failed router availability probe stays cached. (default: 30000, env: ROUTER_PROBE_NEGATIVE_TTL_MS)                                                                                                                        |
+| `--retry-max <value>`                              | Retries per request after the first attempt, failovers included. (default: 3, env: RETRY_MAX)                                                                                                                                            |
+| `--retry-budget-ms <value>`                        | Total recovery milliseconds per request, measured from the first failure. (default: 30000, env: RETRY_BUDGET_MS)                                                                                                                         |
+| `--retry-same-model-wait-ms <value>`               | Longest upstream retry hint waited out on the same model before failing over. (default: 15000, env: RETRY_SAME_MODEL_WAIT_MS)                                                                                                            |
+| `--retry-same-model-waits <value>`                 | Same-model waits per request; they keep the prompt cache. (default: 2, env: RETRY_SAME_MODEL_WAITS)                                                                                                                                      |
+| `--retry-pool-waits <value>`                       | Waits per request when every candidate is cooling down. (default: 1, env: RETRY_POOL_WAITS)                                                                                                                                              |
+| `--retry-backoff-ms <value>`                       | First local backoff when a retryable failure has no upstream hint; it doubles. (default: 1000, env: RETRY_BACKOFF_MS)                                                                                                                    |
+| `--retry-backoff-max-ms <value>`                   | Longest local backoff when a retryable failure has no upstream hint. (default: 5000, env: RETRY_BACKOFF_MAX_MS)                                                                                                                          |
+| `--failure-cooldown-ms <value>`                    | Milliseconds a model that failed with a non-429 availability error is skipped. (default: 60000, env: FAILURE_COOLDOWN_MS)                                                                                                                |
+| `--profile-failure-cooldown-ms <value>`            | Milliseconds a profile whose credential or connection failed is skipped. (default: 30000, env: PROFILE_FAILURE_COOLDOWN_MS)                                                                                                              |
+| `--failover-profiles`                              | Try later configured profiles for the same model after a failure. (default: true, env: FAILOVER_PROFILES)                                                                                                                                |
+| `--no-failover-profiles`                           | Disable try later configured profiles for the same model after a failure.                                                                                                                                                                |
+| `--failover-models`                                | Try later candidates (chain members or AI Decide alternatives) after a model fails. (default: true, env: FAILOVER_MODELS)                                                                                                                |
+| `--no-failover-models`                             | Disable try later candidates (chain members or ai decide alternatives) after a model fails.                                                                                                                                              |
+| `--skip-cooling`                                   | Skip cooling targets instead of waiting before trying the next candidate. (default: true, env: SKIP_COOLING)                                                                                                                             |
+| `--no-skip-cooling`                                | Disable skip cooling targets instead of waiting before trying the next candidate.                                                                                                                                                        |
+| `--rate-limit-cooldown-ms <value>`                 | Cooldown for an unclassified HTTP 429 without an upstream retry hint. (default: 15000, env: RATE_LIMIT_COOLDOWN_MS)                                                                                                                      |
+| `--rate-limit-workspace-token-cooldown-ms <value>` | Cooldown for a recognized Databricks workspace token-window limit without a hint. (default: 60000, env: RATE_LIMIT_WORKSPACE_TOKEN_COOLDOWN_MS)                                                                                          |
+| `--rate-limit-min-cooldown-ms <value>`             | Minimum accepted cooldown after resolving local policy and upstream hints. (default: 0, env: RATE_LIMIT_MIN_COOLDOWN_MS)                                                                                                                 |
+| `--rate-limit-max-cooldown-ms <value>`             | Maximum accepted cooldown after resolving local policy and upstream hints. (default: 3600000, env: RATE_LIMIT_MAX_COOLDOWN_MS)                                                                                                           |
+| `--rate-limit-upstream-hints <value>`              | Prefer Retry-After and retry_after hints, or ignore them in favor of local policy. (choices: "prefer", "ignore", default: "prefer", env: RATE_LIMIT_UPSTREAM_HINTS)                                                                      |
+| `--prefer-system-models`                           | Prefer system.ai services over serving endpoints for non-exact model selection. (default: false, env: PREFER_SYSTEM_MODELS)                                                                                                              |
+| `--no-prefer-system-models`                        | Disable prefer system.ai services over serving endpoints for non-exact model selection.                                                                                                                                                  |
+| `-l, --listen <value>`                             | Model-gateway listener address. (default: tcp://0.0.0.0:4000, env: LISTEN)                                                                                                                                                               |
+| `--allow-loopback`                                 | Allow unauthenticated requests from a direct loopback connection. (default: false, env: MODEL_GATEWAY_ALLOW_LOOPBACK)                                                                                                                    |
+| `--no-allow-loopback`                              | Disable allow unauthenticated requests from a direct loopback connection.                                                                                                                                                                |
+| `--profile <value>`                                | Ordered Databricks profiles used for model discovery, routing and failover. (env: DATABRICKS_CONFIG_PROFILE)                                                                                                                             |
+| `--fallback-chain <value>`                         | Repeat as name:model1,model2 to expose ordered fallback chains; names accept provider/name and preserve explicit providers in discovery. (env: MODEL_GATEWAY_FALLBACK_CHAIN)                                                             |
+| `--events`                                         | Enable the authenticated, memory-only gateway event feed. (default: false, env: MODEL_GATEWAY_EVENTS)                                                                                                                                    |
+| `--no-events`                                      | Disable enable the authenticated, memory-only gateway event feed.                                                                                                                                                                        |
+| `--body-limit <value>`                             | Maximum JSON request body size. (default: "100mb", env: BODY_LIMIT)                                                                                                                                                                      |
+| `--runtime-info`                                   | Print runtime implementation metadata. (default: false, env: RUNTIME_INFO)                                                                                                                                                               |
+| `--no-runtime-info`                                | Disable print runtime implementation metadata.                                                                                                                                                                                           |
+| `--select-model-from <value>`                      | Select a Smart Router model from a JSON or text file; use - for standard input. (env: SELECT_MODEL_FROM)                                                                                                                                 |
+| `--bearer-token-file <value>`                      | File containing the model-gateway bearer token; created when missing or empty. Uses ~/.dbx-tools/model-gateway/token when no token source is set. (env: MODEL_GATEWAY_BEARER_TOKEN_FILE)                                                 |
 
 #### Commands
 
