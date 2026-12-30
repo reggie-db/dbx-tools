@@ -21,7 +21,7 @@ export { AiDecideRouterService, aiDecideCandidates } from "./src/ai-decide.ts";
 export type { AiDecideSelectionOptions, AiDecideRouterInput } from "./src/ai-decide.ts";
 export { ModelGatewayError, ModelGateway, resolveRateLimitCooldownPolicy, sanitizeInferenceBody, adaptInferenceTemperature, gatewayModelSelection } from "./src/gateway.ts";
 export type { ModelGatewayOptions } from "./src/gateway.ts";
-export { normalizeModelContext, countModelTokens, truncateModelText } from "./src/model-context.ts";
+export { normalizeModelContext, uiModelMessages, countModelTokens, truncateModelText } from "./src/model-context.ts";
 export type { ModelContextEvent, NormalizeModelContextOptions, NormalizedModelContext } from "./src/model-context.ts";
 export { gatewayModelTokenLimits, listModelsPayload, codexModelSlug } from "./src/models.ts";
 export type { GatewayModelTokenLimits } from "./src/models.ts";

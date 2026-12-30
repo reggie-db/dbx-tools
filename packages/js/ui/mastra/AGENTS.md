@@ -17,8 +17,9 @@ header, without a Close action. Launcher-opened assistants use the same compact
 chat header and body, but remain dismissible. On narrow screens, replace the
 assistant logo with its conversation-drawer toggle instead of adding another
 toolbar row. Keep this composition in the shared chat layout.
-The header shows the selected conversation's title; the `title` prop names the
-assistant and is the header text only until the conversation has one.
+The header shows the selected conversation's title and stays blank for a new
+conversation. The `title` prop names the assistant for assistive technology and
+is header text only when the chat has no conversation history.
 
 ## Agent events, activity, and approvals
 

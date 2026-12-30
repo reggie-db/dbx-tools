@@ -76,7 +76,9 @@ describe("Genie launcher icon", () => {
           children: createElement("main", null, "Application"),
         }),
       );
-      assert.match(mobileHtml, /aui_assistant-title/);
+      // A new conversation has no title, and the assistant's own name is not shown in its place.
+      assert.doesNotMatch(mobileHtml, /aui_assistant-title|>Workflow assistant</);
+      assert.match(mobileHtml, /aria-label="Workflow assistant"/);
       assert.match(mobileHtml, /aria-hidden="false"/);
       assert.doesNotMatch(
         mobileHtml,

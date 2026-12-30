@@ -360,6 +360,7 @@ describe("Mastra serving API selection", () => {
     const previousFetch = globalThis.fetch;
     const client = workspaceClient(["databricks-gpt-test", "test-gpt-99-nano"]);
     let selectedModel = "";
+    let routedState = "";
     mock.method(
       globalThis,
       "fetch",
@@ -369,6 +370,7 @@ describe("Mastra serving API selection", () => {
         assert.equal(request.url, new URL(AI_DECIDE_PATH, await client.getHost()).href);
         const body = AiDecideRequestSchema.parse(await request.json());
         assert.equal(body.options.version, "2.0");
+        routedState = JSON.stringify(body.state);
         const state = body.state[0];
         assert.ok(state?.type === "json" && !Array.isArray(state.data));
         assert.equal(state.data.objective, "economy");
@@ -406,10 +408,21 @@ describe("Mastra serving API selection", () => {
       requestContext.set(MASTRA_AI_DECIDE_OBJECTIVE_KEY, "economy");
       await buildModel({}, requestContext, {
         modelId: "ai-decide",
-        smartRouterInput: { messages: [{ role: "user", content: "Summarize this sentence." }] },
+        // The chat page sends AI SDK UI messages, whose text is in `parts`.
+        smartRouterInput: {
+          id: "chat",
+          messages: [
+            {
+              id: "message",
+              role: "user",
+              parts: [{ type: "text", text: "Summarize this sentence." }],
+            },
+          ],
+        },
         workspaceClient: client,
       });
 
+      assert.match(routedState, /Summarize this sentence\./);
       const route = requestContext.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute;
       assert.equal(route.model, selectedModel);
       assert.equal(route.aiDecide?.objective, "economy");

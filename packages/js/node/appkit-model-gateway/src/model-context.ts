@@ -93,7 +93,19 @@ async function aiSdkModelMessages(input: unknown): Promise<ModelMessage[] | unde
     return modelMessages.map((result) => result.data);
   }
 
-  const uiMessages = await safeValidateUIMessages({ messages: input });
+  return uiModelMessages(input);
+}
+
+/**
+ * Convert the AI SDK UI messages of a chat request to model messages.
+ *
+ * UI messages keep their text in `parts`, so a decoder for another protocol reads them as empty.
+ * Returns `undefined` for a body in any other shape.
+ */
+export async function uiModelMessages(input: unknown): Promise<ModelMessage[] | undefined> {
+  const messages = conversationValue(input);
+  if (!Array.isArray(messages) || messages.length === 0) return undefined;
+  const uiMessages = await safeValidateUIMessages({ messages });
   if (!uiMessages.success) return undefined;
   try {
     return await convertToModelMessages(uiMessages.data, { ignoreIncompleteToolCalls: true });

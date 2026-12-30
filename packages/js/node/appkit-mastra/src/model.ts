@@ -42,6 +42,7 @@ import {
 import {
   aiDecideCandidates,
   AiDecideRouterService,
+  uiModelMessages,
   SmartRouterService,
   smartRouterCandidates,
 } from "@dbx-tools/appkit-model-gateway";
@@ -655,16 +656,15 @@ export async function buildModel(
     if (!pending) {
       pending = (async () => {
         const endpoints = await loadEligibleEndpoints();
+        const messages = await uiModelMessages(smartRouterInput);
         const selected = await withMastraSpan(
           "mastra.model.ai_decide.select",
           { "appkit.mastra.model.candidate_count": endpoints.length },
           () =>
             aiDecideRouter.select(
-              {
-                source: "gateway",
-                protocol: "openai-chat",
-                body: smartRouterInput,
-              },
+              messages
+                ? { source: "messages", messages }
+                : { source: "gateway", protocol: "openai-chat", body: smartRouterInput },
               aiDecideCandidates(
                 endpoints,
                 "mastra-language-model",
