@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { serializeArgs } from "@dbx-tools/cli-args";
 import { npmRegistry } from "@dbx-tools/core";
 import { log, isLoopbackHost } from "@dbx-tools/shared-core";
 import { z } from "zod";
@@ -134,21 +135,16 @@ export async function publishLocalRelease(
                 spawn(root, process.execPath, [
                   localPublishTaskPath("publish.ts"),
                   options.version,
-                  "--root",
-                  root,
-                  "--output",
-                  npm,
-                  ...(options.reuseCompile ? ["--reuse-compile"] : []),
+                  ...serializeArgs({ root, output: npm, reuseCompile: options.reuseCompile }),
                 ]),
               upload: () =>
                 spawn(root, process.execPath, [
                   localPublishTaskPath("publish-npm.ts"),
-                  "--directory",
-                  npm,
-                  "--version",
-                  options.version,
-                  "--registry",
-                  localRegistry,
+                  ...serializeArgs({
+                    directory: npm,
+                    version: options.version,
+                    registry: localRegistry,
+                  }),
                 ]),
             },
           ]
@@ -162,10 +158,7 @@ export async function publishLocalRelease(
                 spawn(root, process.execPath, [
                   localPublishTaskPath("publish-python.ts"),
                   options.version,
-                  "--root",
-                  options.pythonRoot,
-                  "--output",
-                  python,
+                  ...serializeArgs({ root: options.pythonRoot, output: python }),
                 ]),
               upload: () => spawn(root, ...devpiUpload(localPypi, python)),
             },
