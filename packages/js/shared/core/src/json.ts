@@ -90,6 +90,20 @@ export function parseNestedJsonText(
 /** The JSON type of a {@link SerializableValue}. */
 export type SerializableValueType = "object" | "array" | "string" | "number" | "boolean" | "null";
 
+/**
+ * What {@link toSerializable} does with a value JSON cannot carry: a cyclic
+ * back-reference, a `bigint`, a function, a symbol, or a `toJSON()` or property
+ * getter that throws.
+ *
+ * - `"drop"`: leave it out, as `JSON.stringify` leaves out functions. It is
+ *   omitted from an object, `null` in an array, and `undefined` at the top level.
+ * - `"throw"`: throw an {@link UnserializableValueError} naming its path.
+ *
+ * Neither applies to what JSON itself defines: an `undefined` property is always
+ * omitted, `NaN` and `Infinity` always become `null`.
+ */
+export type UnserializableStrategy = "drop" | "throw";
+
 /** Options for {@link toSerializable}. */
 export interface ToSerializableOptions {
   /**
@@ -103,21 +117,36 @@ export interface ToSerializableOptions {
    * `["object", "array"]` unless the caller wants that.
    */
   readonly parseNested?: readonly SerializableValueType[];
+  /** Handling of values JSON cannot carry. Defaults to `"drop"`, which never throws. */
+  readonly unserializable?: UnserializableStrategy;
+}
+
+/** A value {@link toSerializable} could not convert, with `"throw"` handling. */
+export class UnserializableValueError extends TypeError {
+  constructor(
+    message: string,
+    /** Location of the value, such as `$.items[2].owner`. */
+    readonly path: string,
+    options?: { readonly cause?: unknown },
+  ) {
+    super(`${message} at ${path}`, options);
+    this.name = "UnserializableValueError";
+  }
 }
 
 /**
  * Convert `value` to the {@link SerializableValue} that a JSON round trip
- * produces, as `JSON.parse(JSON.stringify(value))` would, in one pass and
- * without throwing.
+ * produces, as `JSON.parse(JSON.stringify(value))` would, in one pass.
  *
- * `JSON.stringify` rules apply: `NaN` and `Infinity` become `null`; `undefined`,
- * functions and symbols become `null` in an array and are omitted from an
- * object; a value with `toJSON()`, such as a `Date`, is replaced by its result;
- * other class instances keep only their own enumerable properties, so a `Map`
- * becomes `{}`. Returns `undefined` where `JSON.stringify` would throw (a cycle
- * or a `bigint`, or a `toJSON()` that throws) or produce nothing (a top-level
- * `undefined`, function or symbol). The result is a new structure; the input is
- * never changed. The walk visits each value once and never serializes text.
+ * `JSON.stringify` rules apply: `NaN` and `Infinity` become `null`; an
+ * `undefined` property is omitted and an `undefined` array element becomes
+ * `null`; a value with `toJSON()`, such as a `Date`, is replaced by its result;
+ * boxed primitives are unwrapped; other class instances keep only their own
+ * enumerable properties, so a `Map` becomes `{}`. Values JSON cannot carry
+ * follow `unserializable`: by default they are dropped and nothing throws, so a
+ * cyclic reference is left out and the rest is kept. The result is a new
+ * structure; the input is never changed. The walk visits each value once and
+ * never serializes text.
  *
  * With `parseNested`, strings that hold JSON of the listed types are first
  * replaced by their decoded values, at any depth.
@@ -127,19 +156,19 @@ export interface ToSerializableOptions {
  * toSerializable(new Date(0));                                 // "1970-01-01T00:00:00.000Z"
  * toSerializable({ a: '{"b":"[1]"}' }, { parseNested: ["object", "array"] });
  * // { a: { b: [1] } }
- * toSerializable({ n: "42" }, { parseNested: ["object"] });    // { n: "42" }
  * toSerializable({ n: "42" }, { parseNested: ["number"] });    // { n: 42 }
+ * toSerializable({ run: () => 1, n: 1 });                      // { n: 1 }
+ * toSerializable({ run: () => 1 }, { unserializable: "throw" }); // throws at $.run
  */
 export function toSerializable(
   value: unknown,
   options: ToSerializableOptions = {},
 ): SerializableValue | undefined {
-  try {
-    const result = toJsonValue(value, "", new Set(options.parseNested ?? []), new Set());
-    return result === OMITTED ? undefined : result;
-  } catch {
-    return undefined;
-  }
+  const result = new JsonWalk(
+    new Set(options.parseNested ?? []),
+    options.unserializable ?? "drop",
+  ).convert(value, "");
+  return result === OMITTED ? undefined : result;
 }
 
 function serializableType(value: unknown): SerializableValueType | undefined {
@@ -178,67 +207,106 @@ function decodeJsonText(text: string, types: ReadonlySet<SerializableValueType>)
   return type && types.has(type) ? parsed : UNPARSED;
 }
 
-/** A value `JSON.stringify` leaves out: `undefined`, a function or a symbol. */
+/** A value left out of the result: omitted from an object, `null` in an array. */
 const OMITTED = Symbol("omitted");
 
-/** Thrown where `JSON.stringify` would throw: a cycle or a `bigint`. */
-class UnserializableValueError extends Error {}
+/** One {@link toSerializable} conversion: the JSON.stringify rules in a single pass. */
+class JsonWalk {
+  /** Objects on the current path, for cycle detection. */
+  private readonly active = new Set<object>();
+  /** Keys from the root to the current value; joined only to report an error. */
+  private readonly keys: string[] = [];
 
-/**
- * Convert one value by the `JSON.stringify` rules in a single pass, decoding
- * strings of the requested types along the way. `key` is passed to `toJSON()`.
- */
-function toJsonValue(
-  value: unknown,
-  key: string,
-  types: ReadonlySet<SerializableValueType>,
-  active: Set<object>,
-): SerializableValue | typeof OMITTED {
-  if (typeof value === "object" && value !== null) {
-    const toJSON = (value as { toJSON?: unknown }).toJSON;
-    if (typeof toJSON === "function") value = toJSON.call(value, key);
-  }
-  if (value instanceof Number || value instanceof String || value instanceof Boolean) {
-    value = value.valueOf();
-  }
-  switch (typeof value) {
-    case "string": {
-      if (types.size === 0 || !value.trim()) return value;
-      const decoded = decodeJsonText(value.trim(), types);
-      return decoded === UNPARSED ? value : toJsonValue(decoded, key, types, active);
+  constructor(
+    private readonly types: ReadonlySet<SerializableValueType>,
+    private readonly strategy: UnserializableStrategy,
+  ) {}
+
+  /** Convert one value; `key` is passed to `toJSON()` as `JSON.stringify` does. */
+  convert(value: unknown, key: string): SerializableValue | typeof OMITTED {
+    if (typeof value === "object" && value !== null) {
+      const toJSON = (value as { toJSON?: unknown }).toJSON;
+      if (typeof toJSON === "function") {
+        try {
+          value = toJSON.call(value, key);
+        } catch (error) {
+          return this.unserializable("toJSON() threw", error);
+        }
+      }
     }
-    case "number":
-      return Number.isFinite(value) ? (value === 0 ? 0 : value) : null;
-    case "boolean":
-      return value;
-    case "bigint":
-      throw new UnserializableValueError("A bigint cannot be serialized as JSON.");
-    case "undefined":
-    case "function":
-    case "symbol":
-      return OMITTED;
+    if (value instanceof Number || value instanceof String || value instanceof Boolean) {
+      value = value.valueOf();
+    }
+    switch (typeof value) {
+      case "string": {
+        if (this.types.size === 0 || !value.trim()) return value;
+        const decoded = decodeJsonText(value.trim(), this.types);
+        return decoded === UNPARSED ? value : this.convert(decoded, key);
+      }
+      case "number":
+        return Number.isFinite(value) ? (value === 0 ? 0 : value) : null;
+      case "boolean":
+        return value;
+      case "undefined":
+        return OMITTED;
+      case "bigint":
+        return this.unserializable("A bigint cannot be represented in JSON");
+      case "function":
+        return this.unserializable("A function cannot be represented in JSON");
+      case "symbol":
+        return this.unserializable("A symbol cannot be represented in JSON");
+    }
+    if (value === null) return null;
+    const object = value as object;
+    if (this.active.has(object)) return this.unserializable("A cyclic reference");
+    this.active.add(object);
+    try {
+      return Array.isArray(object) ? this.array(object) : this.record(object);
+    } finally {
+      this.active.delete(object);
+    }
   }
-  if (value === null) return null;
-  const object = value as object;
-  if (active.has(object)) {
-    throw new UnserializableValueError("A cycle cannot be serialized as JSON.");
-  }
-  active.add(object);
-  try {
-    if (Array.isArray(object)) {
-      return object.map((entry, index) => {
-        const converted = toJsonValue(entry, String(index), types, active);
+
+  private array(values: readonly unknown[]): SerializableValue[] {
+    return values.map((entry, index) => {
+      this.keys.push(`[${index}]`);
+      try {
+        const converted = this.convert(entry, String(index));
         return converted === OMITTED ? null : converted;
-      });
-    }
+      } finally {
+        this.keys.pop();
+      }
+    });
+  }
+
+  private record(object: object): { [key: string]: SerializableValue } {
     const entries: Array<[string, SerializableValue]> = [];
     for (const name of Object.keys(object)) {
-      const converted = toJsonValue((object as Record<string, unknown>)[name], name, types, active);
-      if (converted !== OMITTED) entries.push([name, converted]);
+      this.keys.push(`.${name}`);
+      try {
+        let entry: unknown = undefined;
+        try {
+          entry = (object as Record<string, unknown>)[name];
+        } catch (error) {
+          if (this.unserializable("A property getter threw", error) === OMITTED) continue;
+        }
+        const converted = this.convert(entry, name);
+        if (converted !== OMITTED) entries.push([name, converted]);
+      } finally {
+        this.keys.pop();
+      }
     }
     return Object.fromEntries(entries);
-  } finally {
-    active.delete(object);
+  }
+
+  /** Drop the current value, or throw when the caller asked for errors. */
+  private unserializable(message: string, cause?: unknown): typeof OMITTED {
+    if (this.strategy === "drop") return OMITTED;
+    throw new UnserializableValueError(
+      message,
+      `$${this.keys.join("")}`,
+      cause === undefined ? undefined : { cause },
+    );
   }
 }
 

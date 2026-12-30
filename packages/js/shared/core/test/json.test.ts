@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { json } from "../index.ts";
 
-const { parseNestedJsonText, toSerializable } = json;
+const { parseNestedJsonText, toSerializable, UnserializableValueError } = json;
 
 describe("json.parse", () => {
   it("parses a well-formed document", () => {
@@ -139,7 +139,7 @@ describe("toSerializable", () => {
       }),
       undefined,
     );
-    for (const nothing of [undefined, () => 1, Symbol("s"), 1n, { big: 1n }]) {
+    for (const nothing of [undefined, () => 1, Symbol("s"), 1n]) {
       assert.equal(toSerializable(nothing), undefined);
     }
   });
@@ -172,7 +172,7 @@ describe("toSerializable", () => {
     });
   });
 
-  it("does not mutate the input and rejects cycles", () => {
+  it("does not mutate the input and expands shared references", () => {
     const shared = { s: '{"k":1}' };
     const options = { parseNested: ["object"] } as const;
     assert.deepEqual(toSerializable({ one: shared, two: shared }, options), {
@@ -180,8 +180,74 @@ describe("toSerializable", () => {
       two: { s: { k: 1 } },
     });
     assert.equal(shared.s, '{"k":1}');
-    const cyclic: Record<string, unknown> = { a: '{"b":1}' };
+  });
+
+  it("drops what JSON cannot carry by default and keeps the rest", () => {
+    const cyclic: Record<string, unknown> = { a: '{"b":1}', list: [] };
     cyclic.self = cyclic;
-    assert.equal(toSerializable(cyclic, options), undefined);
+    (cyclic.list as unknown[]).push(cyclic, 2);
+    const throwingGetter = Object.defineProperty({ kept: 1 }, "broken", {
+      enumerable: true,
+      get() {
+        throw new Error("getter");
+      },
+    });
+    const value = {
+      cyclic,
+      big: 1n,
+      run: () => 1,
+      sym: Symbol("s"),
+      bad: {
+        toJSON: () => {
+          throw new Error("toJSON");
+        },
+      },
+      throwingGetter,
+      kept: true,
+    };
+    assert.deepEqual(toSerializable(value, { parseNested: ["object"] }), {
+      cyclic: { a: { b: 1 }, list: [null, 2] },
+      throwingGetter: { kept: 1 },
+      kept: true,
+    });
+    assert.deepEqual(toSerializable([1n, () => 1]), [null, null]);
+  });
+
+  it("throws with the path of the first unserializable value on request", () => {
+    const options = { unserializable: "throw" } as const;
+    const cyclic: Record<string, unknown> = { items: [{}] };
+    (cyclic.items as Array<Record<string, unknown>>)[0]!.owner = cyclic;
+    const cases: Array<[unknown, string]> = [
+      [cyclic, "$.items[0].owner"],
+      [{ a: { big: 1n } }, "$.a.big"],
+      [{ run: () => 1 }, "$.run"],
+      [[Symbol("s")], "$[0]"],
+      [1n, "$"],
+    ];
+    for (const [value, path] of cases) {
+      assert.throws(
+        () => toSerializable(value, options),
+        (error: unknown) => error instanceof UnserializableValueError && error.path === path,
+      );
+    }
+    const cause = new Error("toJSON");
+    assert.throws(
+      () =>
+        toSerializable(
+          {
+            bad: {
+              toJSON: () => {
+                throw cause;
+              },
+            },
+          },
+          options,
+        ),
+      (error: unknown) =>
+        error instanceof UnserializableValueError &&
+        error.path === "$.bad" &&
+        error.cause === cause,
+    );
+    assert.deepEqual(toSerializable({ gone: undefined, n: Number.NaN }, options), { n: null });
   });
 });
