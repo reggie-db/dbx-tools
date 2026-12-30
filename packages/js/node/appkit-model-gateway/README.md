@@ -76,7 +76,9 @@ take a few minutes to take effect.
 Model naming follows these rules. `system.ai.*` services are preferred for
 Responses requests, including Codex traffic, when the request does not name an
 exact model and `preferSystemModels` is enabled. An exact endpoint id or
-`system.ai.*` name always wins. Models available only through Unity Gateway use
+`system.ai.*` name always wins.
+
+Models available only through Unity Gateway use
 the model's native API on `/ai-gateway`, among the API types its service lists:
 Anthropic Messages (`/ai-gateway/anthropic/v1/messages`) for Claude, Unified
 Responses (`/ai-gateway/mlflow/v1/responses`) for other chat models, else Chat
