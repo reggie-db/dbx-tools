@@ -58,25 +58,35 @@ export interface GatewayModelTokenLimits {
   readonly output?: number;
 }
 /**
- * Return documented catalog token limits. For a fallback chain, use the minimum
- * per field only when every member documents that field. Unknown limits are
- * never defaulted or inferred from other token fields.
+ * Return documented catalog token limits. Unknown limits are never defaulted or
+ * inferred from other token fields.
+ *
+ * A fallback chain (`every`) may send a request to any member, so it reports the
+ * minimum per field only when every member documents that field. A router
+ * (`any`) such as AI Decide picks a member whose documented limits fit each
+ * request, so it reports the largest documented member limit; members without
+ * one do not hide the others.
  */
 export function gatewayModelTokenLimits(
   target: ModelTarget,
   members?: readonly ModelTarget[],
+  combine: "any" | "every" = "every",
 ): GatewayModelTokenLimits {
   if (members) {
     const limits = members.map((member) => gatewayModelTokenLimits(member));
-    const minimum = (field: keyof GatewayModelTokenLimits): number | undefined => {
+    const combined = (field: keyof GatewayModelTokenLimits): number | undefined => {
       const values = limits.map((value) => value[field]);
+      if (combine === "any") {
+        const documented = values.filter((value): value is number => value !== undefined);
+        return documented.length > 0 ? Math.max(...documented) : undefined;
+      }
       return values.length > 0 && values.every((value) => value !== undefined)
         ? Math.min(...values)
         : undefined;
     };
-    const contextWindow = minimum("contextWindow");
-    const input = minimum("input");
-    const output = minimum("output");
+    const contextWindow = combined("contextWindow");
+    const input = combined("input");
+    const output = combined("output");
     return {
       ...(contextWindow !== undefined ? { contextWindow } : {}),
       ...(input !== undefined ? { input } : {}),
@@ -159,6 +169,7 @@ export function listModelsPayload(
             preferSystemModels,
             includeCatalog,
             members?.get(target.id),
+            true,
           ),
         ),
         ...available.map((target, index) =>
@@ -187,7 +198,7 @@ function openAiModel(
   members: readonly ModelTarget[] | undefined,
   router: boolean,
 ): OpenAIModel {
-  const limits = gatewayModelTokenLimits(target, members);
+  const limits = gatewayModelTokenLimits(target, members, router ? "any" : "every");
   const description = modelDescription(target);
   const task = members
     ? members.every((member) => member.endpoint?.task === members[0]?.endpoint?.task)
@@ -249,9 +260,10 @@ function codexModel(
   preferSystemModels: boolean,
   includeCatalog: boolean,
   members?: readonly ModelTarget[],
+  router = false,
 ): CodexModel {
   const efforts = target.reasoningEfforts;
-  const limits = gatewayModelTokenLimits(target, members);
+  const limits = gatewayModelTokenLimits(target, members, router ? "any" : "every");
   return {
     slug: codexModelSlug(target, preferSystemModels),
     display_name: codexDisplayName(target),

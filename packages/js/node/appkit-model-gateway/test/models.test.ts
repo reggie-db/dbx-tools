@@ -221,6 +221,25 @@ describe("model gateway catalogue", () => {
     assert.equal(undocumentedCodex && "auto_compact_token_limit" in undocumentedCodex, false);
   });
 
+  it("publishes the largest documented member limit for routers and the minimum for chains", () => {
+    const documented = catalogTarget("databricks-gpt-5-4");
+    const context = documented.endpoint?.catalog?.limits?.context;
+    assert.ok(context);
+    const members = [target("gpt"), documented];
+    const [auto] = aiDecideModels(members).map((value) => value.target);
+    assert.ok(auto);
+
+    const router = listModelsPayload(members, {
+      codex: true,
+      leading: [auto],
+      members: new Map([[auto.id, members]]),
+    }).models[0];
+    assert.equal(router?.slug, "databricks/ai-decide-auto");
+    assert.equal(router?.context_window, context);
+    assert.equal(gatewayModelTokenLimits(auto, members, "any").contextWindow, context);
+    assert.equal(gatewayModelTokenLimits(auto, members).contextWindow, undefined);
+  });
+
   it("does not derive an input limit when the catalog publishes only context and output", () => {
     const grok = catalogTarget("databricks-grok-4-7");
     const limits = gatewayModelTokenLimits(grok);
