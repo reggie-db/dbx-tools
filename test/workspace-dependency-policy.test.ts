@@ -5,9 +5,9 @@ import { join, resolve } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { projectJs } from "@dbx-tools/projen";
+import { configureLint } from "../projenrc/lint.ts";
 import { applyPackageSpecs } from "../projenrc/package-spec.ts";
 import { NODE_PACKAGE_SPECS } from "../projenrc/packages/node.ts";
-import { configureLint } from "../projenrc/lint.ts";
 import { configureTasks } from "../projenrc/tasks.ts";
 
 it("bounds ESLint project-service memory without dropping workspace lint coverage", () => {
@@ -95,6 +95,14 @@ const INTERNAL_DEPENDENCY_EXCEPTIONS = new Map<string, string>([
     "The native slides runtime is released from the separate dbx-slides repository.",
   ],
   [
+    "@dbx-tools/shared-slides:dependencies:@dbx-tools/slides",
+    "Browser contracts come from the separately released native slides package.",
+  ],
+  [
+    "@dbx-tools/ui-slides:dependencies:@dbx-tools/slides",
+    "The iframe host uses embedding contracts from the separately released native slides package.",
+  ],
+  [
     "@dbx-tools/demo:dependencies:@dbx-tools/slides",
     "The local deck command starts the slides runtime, which is released separately.",
   ],
@@ -116,14 +124,6 @@ const INTERNAL_DEPENDENCY_EXCEPTIONS = new Map<string, string>([
   ],
   [
     "@dbx-tools/model:dependencies:@dbx-tools/dbx-model-catalog",
-    "The public model catalog is released from the separate dbx-model-catalog repository.",
-  ],
-  [
-    "@dbx-tools/opencode-ai-decide:devDependencies:@dbx-tools/dbx-model-catalog",
-    "Routing tests consume the public model catalog released from the separate dbx-model-catalog repository.",
-  ],
-  [
-    "@dbx-tools/opencode-model-provider:dependencies:@dbx-tools/dbx-model-catalog",
     "The public model catalog is released from the separate dbx-model-catalog repository.",
   ],
   [

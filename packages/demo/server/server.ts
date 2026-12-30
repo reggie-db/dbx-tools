@@ -25,11 +25,11 @@ import { postgresConnectionOptions } from "@dbx-tools/postgres";
 import { lakebaseAiSearch, search } from "@dbx-tools/search";
 import { defaultBrandContext } from "@dbx-tools/shared-core";
 import { defaultEmailBrand } from "@dbx-tools/shared-email-template";
+import { slidesDeckLink } from "@dbx-tools/shared-slides";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
 import { busDemo } from "./bus-demo.ts";
-import { slidesDeckLink } from "@dbx-tools/shared-slides";
 import { createSlidesDemoComposition } from "./slides-demo.ts";
 import { DEMO_AGENT_IDS } from "../shared/agent-ids.ts";
 

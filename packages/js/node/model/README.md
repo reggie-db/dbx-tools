@@ -153,9 +153,16 @@ so operators can tell whether a request used the intended model policy.
 ## Select with AI Decide
 
 Use `selectWithAiDecide()` when the caller has AI SDK `ModelMessage[]` input and
-a set of workspace-accessible endpoints with known invocation routes. Native AI
-SDK and OpenCode callers pass their messages directly without a wire-protocol
-conversion.
+a set of workspace-accessible endpoints with known invocation routes. AI SDK
+callers pass their messages directly without a wire-protocol conversion.
+
+The package's in-repo caller is `AiDecideRouterService` in
+[@dbx-tools/appkit-model-gateway](../appkit-model-gateway). The gateway uses it
+for `ai-decide-*` requests on its HTTP routes, and the Mastra integration
+([@dbx-tools/appkit-mastra](../appkit-mastra)) uses it for AI Decide-routed
+agent runs. That service owns session affinity, upgrade floors, failover
+ordering, fail-open, and decision records. Call `selectWithAiDecide()` directly
+only when none of those are needed.
 
 ```ts
 import { selectWithAiDecide } from "@dbx-tools/model";

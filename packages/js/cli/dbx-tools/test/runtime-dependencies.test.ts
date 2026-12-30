@@ -165,7 +165,6 @@ function externalImports(
 
 const COMMAND_ENTRIES: Readonly<Record<FeatureName, readonly string[]>> = {
   projen: ["src/_bootstrap.ts"],
-  opencode: ["src/opencode/cli.ts"],
   update: ["src/update/cli.ts"],
   dev: ["src/dev/cli.ts"],
   appkit: ["src/appkit/cli.ts"],

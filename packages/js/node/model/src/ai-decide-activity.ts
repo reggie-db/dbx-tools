@@ -28,11 +28,11 @@ interface ActivityBucket {
  * Retain minute-bucketed HTTP outcomes for a bounded rolling window.
  *
  * This is process-local routing evidence, not durable model quality metadata.
- * A status of 400 or greater counts as a failed call.
+ * A status of 400 or greater counts as a failed call. Cooldowns belong to the
+ * gateway's profile fallback, not to this tracker.
  */
 export class AiDecideActivityTracker {
   private readonly models = new Map<string, Map<number, ActivityBucket>>();
-  private readonly unavailable = new Map<string, number>();
 
   constructor(
     private readonly windowMs = AI_DECIDE_ACTIVITY_WINDOW_MS,
@@ -66,35 +66,6 @@ export class AiDecideActivityTracker {
     const key = String(status);
     bucket.httpStatusCounts[key] = (bucket.httpStatusCounts[key] ?? 0) + 1;
     bucket.lastSeenAt[key] = Math.max(bucket.lastSeenAt[key] ?? 0, at);
-    if (status >= 200 && status < 300) this.unavailable.delete(model);
-  }
-
-  /**
-   * Temporarily exclude an exact configured model identity from automatic routing.
-   * Cooldowns only extend unless `replace` applies a more precise upstream retry hint.
-   */
-  markUnavailable(
-    model: string,
-    cooldownMs: number,
-    options: { readonly replace?: boolean; readonly at?: number } = {},
-  ): void {
-    if (!model.trim()) throw new Error("AI Decide availability requires a model identifier.");
-    if (!Number.isFinite(cooldownMs) || cooldownMs <= 0) {
-      throw new Error("AI Decide availability cooldown must be a positive finite duration.");
-    }
-    const at = options.at ?? this.now();
-    this.prune(at);
-    const until = at + cooldownMs;
-    this.unavailable.set(
-      model,
-      options.replace ? until : Math.max(this.unavailable.get(model) ?? 0, until),
-    );
-  }
-
-  /** Remaining cooldown, or zero when the model may be attempted again. */
-  retryAfterMs(model: string, at = this.now()): number {
-    this.prune(at);
-    return Math.max(0, (this.unavailable.get(model) ?? at) - at);
   }
 
   /** Return combined activity for distinct model identities, omitting empty windows. */
@@ -144,9 +115,6 @@ export class AiDecideActivityTracker {
   }
 
   private prune(at: number): void {
-    for (const [model, until] of this.unavailable) {
-      if (until <= at) this.unavailable.delete(model);
-    }
     const oldestBucket = Math.floor((at - this.windowMs) / ACTIVITY_BUCKET_MS) * ACTIVITY_BUCKET_MS;
     for (const [model, buckets] of this.models) {
       for (const startedAt of buckets.keys()) {

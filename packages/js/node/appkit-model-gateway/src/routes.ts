@@ -14,7 +14,7 @@ import {
   type ClientProtocol,
   type ModelRequestTerminal,
 } from "@dbx-tools/shared-model";
-import { MODEL_GATEWAY_ROUTES } from "@dbx-tools/shared-model-gateway";
+import { AiDecideUpgradeInputSchema, MODEL_GATEWAY_ROUTES } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
 import { ModelGateway, ModelGatewayError } from "./gateway.ts";
@@ -57,6 +57,15 @@ export function modelGatewayHttpRoutes(gateway: ModelGateway): readonly ModelGat
         sendInference(gateway, INFERENCE_PROTOCOLS[name], request, response),
       ),
     ),
+    route("aiDecideDecision", "get", (request, response) =>
+      sendAiDecideDecision(gateway, request, response),
+    ),
+    route("aiDecideSession", "get", (request, response) =>
+      sendAiDecideSession(gateway, request, response),
+    ),
+    route("aiDecideUpgrade", "post", (request, response) =>
+      sendAiDecideUpgrade(gateway, request, response),
+    ),
   ];
 }
 
@@ -98,6 +107,64 @@ export function sendEvents(gateway: ModelGateway, response: express.Response): v
     }
   });
   signal.addEventListener("abort", unsubscribe, { once: true });
+}
+
+/** Send one retained AI Decide decision record, or 404 when it is unknown or expired. */
+export async function sendAiDecideDecision(
+  gateway: ModelGateway,
+  request: express.Request,
+  response: express.Response,
+): Promise<void> {
+  try {
+    const decision = await gateway.aiDecideDecision(String(request.params.decisionId));
+    if (!decision) return sendNotFound(response, "AI Decide decision was not found");
+    response.json(decision);
+  } catch (error) {
+    sendError("openai-responses", response, error);
+  }
+}
+
+/** Send the AI Decide routing state of one session, or 404 when nothing is retained. */
+export async function sendAiDecideSession(
+  gateway: ModelGateway,
+  request: express.Request,
+  response: express.Response,
+): Promise<void> {
+  try {
+    const session = await gateway.aiDecideSession(String(request.params.sessionId));
+    if (!session) return sendNotFound(response, "AI Decide session was not found");
+    response.json(session);
+  } catch (error) {
+    sendError("openai-responses", response, error);
+  }
+}
+
+/** Request an upward-only model upgrade: 400 for invalid input, 409 when rejected. */
+export async function sendAiDecideUpgrade(
+  gateway: ModelGateway,
+  request: express.Request,
+  response: express.Response,
+): Promise<void> {
+  try {
+    const parsed = AiDecideUpgradeInputSchema.safeParse(record(request.body));
+    if (!parsed.success) {
+      throw new ModelGatewayError(
+        400,
+        parsed.error.issues[0]?.message ?? "Invalid upgrade request",
+      );
+    }
+    const upgrade = await gateway.requestAiDecideUpgrade(
+      String(request.params.sessionId),
+      parsed.data,
+    );
+    response.json(upgrade);
+  } catch (error) {
+    sendError("openai-responses", response, error);
+  }
+}
+
+function sendNotFound(response: express.Response, message: string): void {
+  response.status(404).json({ error: { message, type: "invalid_request_error", code: 404 } });
 }
 
 /** Send the active principal's dynamic model catalogue. */

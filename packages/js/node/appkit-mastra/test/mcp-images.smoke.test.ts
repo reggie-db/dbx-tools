@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { logger } from "@dbx-tools/shared-core";
 import { Mastra } from "@mastra/core/mastra";
+import { MockMemory } from "@mastra/core/memory";
 import {
   MASTRA_RESOURCE_ID_KEY,
   MASTRA_THREAD_ID_KEY,
@@ -12,7 +13,6 @@ import { InMemoryStore } from "@mastra/core/storage";
 import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
 import { createTool } from "@mastra/core/tools";
 import { MCPServer } from "@mastra/mcp";
-import { MockMemory } from "@mastra/core/memory";
 import { z } from "zod";
 import { buildAgents, type MastraMcpProvider } from "../index.ts";
 import { MASTRA_APPLICATION_USER_KEY } from "../src/request-context.ts";

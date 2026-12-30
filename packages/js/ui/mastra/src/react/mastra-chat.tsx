@@ -7,7 +7,7 @@ import {
   type ModelRoutePartData,
   type ModelUsagePartData,
 } from "@dbx-tools/shared-mastra";
-import type { AiDecideObjective, ReasoningEffort } from "@dbx-tools/shared-model";
+import type { ReasoningEffort } from "@dbx-tools/shared-model";
 import {
   readStoredItem,
   useAuthGateStatus,
@@ -35,7 +35,6 @@ import {
   storeActiveRun,
   type StoredActiveRun,
 } from "../support/active-runs.ts";
-import { followWithReconnect } from "../support/reconnect.ts";
 import {
   browserTranscriptStorageKey,
   readStoredBrowserTranscript,
@@ -57,13 +56,13 @@ import {
   type MastraStreamResponse,
 } from "../support/mastra-client.ts";
 import { messageTextFromParts } from "../support/message-text.ts";
-import { withTurnFailure } from "../support/turn-failure.ts";
 import {
   defaultReasoningEffort,
   modelStorageKey,
   readStoredModel,
   storeSelectedModel,
 } from "../support/model-selection.ts";
+import { followWithReconnect } from "../support/reconnect.ts";
 import {
   snapshotRequestContext,
   type MastraRequestContextSource,
@@ -82,6 +81,7 @@ import {
   reorderSteers as reorderSteerQueue,
 } from "../support/thread-sessions.ts";
 import { threadTabsStorageKey } from "../support/thread-tabs.ts";
+import { withTurnFailure } from "../support/turn-failure.ts";
 
 const EMPTY_REASONING_EFFORTS: readonly ReasoningEffort[] = [];
 
@@ -216,8 +216,6 @@ export interface UseMastraChatOptions<
    * route through a different model or family query.
    */
   model?: string;
-  /** Optimization objective used when {@link model} is the `ai-decide` virtual model. */
-  aiDecideObjective?: AiDecideObjective;
   /**
    * Conversation context source. `"memory"` sends only the newest message and
    * lets Mastra's stored thread remain authoritative. `"browser"` sends the
@@ -391,8 +389,6 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   modelRef.current = controlledModel ?? model;
   const reasoningEffortRef = useRef(reasoningEffort);
   reasoningEffortRef.current = reasoningEffort;
-  const aiDecideObjectiveRef = useRef(options.aiDecideObjective);
-  aiDecideObjectiveRef.current = options.aiDecideObjective;
   const requestContextRef = useRef(options.requestContext);
   requestContextRef.current = options.requestContext;
   const modelRouteRef = useRef(options.onModelRoute);
@@ -1058,7 +1054,6 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
           runId,
           threadId: streamThreadId,
           model,
-          aiDecideObjective: aiDecideObjectiveRef.current,
           reasoningEffort: turnReasoningEffort,
           generateFollowUpSuggestions: false,
           requestContext,

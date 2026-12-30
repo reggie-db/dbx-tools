@@ -210,8 +210,6 @@
         "@dbx-tools/genie-code",
         "@dbx-tools/lakebase",
         "@dbx-tools/model",
-        "@dbx-tools/opencode-ai-decide",
-        "@dbx-tools/opencode-model-provider",
         "@dbx-tools/projen"
       ]
     },
@@ -284,7 +282,6 @@
         "@dbx-tools/email",
         "@dbx-tools/genie-code",
         "@dbx-tools/lakebase",
-        "@dbx-tools/opencode",
         "@dbx-tools/postgres",
         "@dbx-tools/shared-auth",
         "@dbx-tools/shared-core",
@@ -352,9 +349,6 @@
         "@dbx-tools/genie-code",
         "@dbx-tools/lakebase",
         "@dbx-tools/lakebox",
-        "@dbx-tools/opencode",
-        "@dbx-tools/opencode-ai-decide",
-        "@dbx-tools/opencode-model-provider",
         "@dbx-tools/path",
         "@dbx-tools/projen",
         "@dbx-tools/search",
@@ -553,8 +547,6 @@
         "@dbx-tools/appkit-model-gateway",
         "@dbx-tools/appkit-web-search",
         "@dbx-tools/model-protocol",
-        "@dbx-tools/opencode-ai-decide",
-        "@dbx-tools/opencode-model-provider",
         "@dbx-tools/search"
       ]
     },
@@ -569,49 +561,6 @@
       "reverseDependencies": [
         "@dbx-tools/appkit-mastra",
         "@dbx-tools/appkit-model-gateway"
-      ]
-    },
-    {
-      "name": "@dbx-tools/opencode",
-      "path": "packages/js/node/opencode",
-      "dependencies": [
-        "@dbx-tools/core",
-        "@dbx-tools/opencode-ai-decide",
-        "@dbx-tools/opencode-model-provider",
-        "@dbx-tools/shared-core"
-      ],
-      "reverseDependencies": [
-        "@dbx-tools/cli"
-      ]
-    },
-    {
-      "name": "@dbx-tools/opencode-ai-decide",
-      "path": "packages/js/node/opencode-ai-decide",
-      "dependencies": [
-        "@dbx-tools/auth",
-        "@dbx-tools/core",
-        "@dbx-tools/model",
-        "@dbx-tools/opencode-model-provider",
-        "@dbx-tools/shared-core",
-        "@dbx-tools/shared-model"
-      ],
-      "reverseDependencies": [
-        "@dbx-tools/opencode"
-      ]
-    },
-    {
-      "name": "@dbx-tools/opencode-model-provider",
-      "path": "packages/js/node/opencode-model-provider",
-      "dependencies": [
-        "@dbx-tools/auth",
-        "@dbx-tools/core",
-        "@dbx-tools/model",
-        "@dbx-tools/shared-core",
-        "@dbx-tools/shared-model"
-      ],
-      "reverseDependencies": [
-        "@dbx-tools/opencode",
-        "@dbx-tools/opencode-ai-decide"
       ]
     },
     {
@@ -744,9 +693,6 @@
         "@dbx-tools/mastra-code-mode",
         "@dbx-tools/model",
         "@dbx-tools/model-protocol",
-        "@dbx-tools/opencode",
-        "@dbx-tools/opencode-ai-decide",
-        "@dbx-tools/opencode-model-provider",
         "@dbx-tools/path",
         "@dbx-tools/postgres",
         "@dbx-tools/projen",
@@ -880,8 +826,6 @@
         "@dbx-tools/genie-code",
         "@dbx-tools/model",
         "@dbx-tools/model-protocol",
-        "@dbx-tools/opencode-ai-decide",
-        "@dbx-tools/opencode-model-provider",
         "@dbx-tools/shared-mastra",
         "@dbx-tools/shared-model-gateway",
         "@dbx-tools/ui-mastra"

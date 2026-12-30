@@ -13,7 +13,12 @@ import * as auth from "@dbx-tools/auth";
 import { configUtils, type BinContext } from "@dbx-tools/core";
 import { formatListenAddress, listenClientUrl, log } from "@dbx-tools/shared-core";
 import type { ResolveModelInput } from "@dbx-tools/shared-model";
-import { MODEL_GATEWAY_STANDALONE_HEALTH_PATH } from "@dbx-tools/shared-model-gateway";
+import {
+  MODEL_GATEWAY_STANDALONE_HEALTH_PATH,
+  aiDecideTierFromModelId,
+  isSmartRouterModelId,
+  virtualModelName,
+} from "@dbx-tools/shared-model-gateway";
 import concurrently from "concurrently";
 import getPort from "get-port";
 
@@ -59,6 +64,10 @@ async function resolveCodexModel(
   profile: string,
   modelTier?: ResolveModelInput["modelTier"],
 ): Promise<string> {
+  // Virtual routers are published as `databricks/<id>` and are never resolved in the registry.
+  if (isSmartRouterModelId(model) || aiDecideTierFromModelId(model) !== undefined) {
+    return `databricks/${virtualModelName(model)}`;
+  }
   const client = await createWorkspaceClient({ profile });
   const target = await new DatabricksModelRegistry({ client }).resolve(model, {
     requiresTools: true,

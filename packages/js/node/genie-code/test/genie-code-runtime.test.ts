@@ -4,6 +4,11 @@ import { describe, it } from "node:test";
 import type { AuthClient, DatabricksAuthOptions } from "@dbx-tools/auth";
 import { configUtils, type BinContext } from "@dbx-tools/core";
 import { AuthType, TargetKind } from "@dbx-tools/shared-auth";
+import {
+  AI_DECIDE_MODEL_IDS,
+  SMART_ROUTER_MODEL_ID,
+  virtualModelAliases,
+} from "@dbx-tools/shared-model-gateway";
 
 import { RUNNER_OPTIONS_KEY } from "../src/runner.ts";
 import {
@@ -122,6 +127,37 @@ describe("managed Genie Code runtime", () => {
 
     assert.deepEqual(selections, [[undefined, "PROFILE", "fast"]]);
   });
+
+  for (const id of [...AI_DECIDE_MODEL_IDS, SMART_ROUTER_MODEL_ID]) {
+    for (const model of virtualModelAliases(id)) {
+      it(`passes ${model} through the native resolver to Genie configuration`, async () => {
+        const configs: Parameters<GenieCodeRuntimeDependencies["writeConfig"]>[0][] = [];
+        const prepared = await prepareGenieCodeRuntime({
+          options: { profile: "PROFILE", model },
+          dependencies: {
+            createAuthClient: async () => fakeAuth("PROFILE"),
+            install: async () => INSTALLATION,
+            port: async () => 4312,
+            token: () => "sidecar-token",
+            writeConfig: async (options) => {
+              configs.push(options);
+              return {
+                name: "profile-virtual-model-hash",
+                home: "/home/genie",
+                configPath: "/home/genie/config.toml",
+                overlayName: "dbx-run",
+                overlayPath: "/home/genie/dbx-run.config.toml",
+              };
+            },
+          },
+        });
+
+        assert.equal(prepared.model, `databricks/${id}`);
+        assert.equal(configs.length, 1);
+        assert.equal(configs[0]?.model, prepared.model);
+      });
+    }
+  }
 
   it("rejects an occupied explicit gateway port", async () => {
     await assert.rejects(

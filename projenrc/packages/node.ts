@@ -1,9 +1,8 @@
 /** Node and AppKit workspace package declarations. */
 
 import { bunWorkflow, projectJs } from "@dbx-tools/projen";
-import { javascript, TextFile } from "projen";
+import { javascript } from "projen";
 
-import { OPENCODE_VERSION } from "../catalog.ts";
 import type { PackageSpec } from "../package-spec.ts";
 
 // Plugin hooks support both Vite generations independently of the workspace's build-tool alias.
@@ -225,71 +224,6 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
       "zod",
     ],
     devCatalogDeps: ["@types/json-schema", "vitest"],
-  },
-  {
-    identifier: "opencode-model-provider",
-    tag: "node",
-    description: "Native OpenCode provider for Databricks workspace models",
-    workspaceDeps: ["auth", "core", "model", "shared-core", "shared-model"],
-    catalogDeps: ["@dbx-tools/dbx-model-catalog", "@opencode/plugin", "zod"],
-    devCatalogDeps: ["vitest"],
-    exports: {
-      "./api": "./index.ts",
-      "./plugin": "./src/plugin.ts",
-    },
-    configure: (project) => {
-      projectJs.applyExports(project, {
-        ".": "./src/plugin.ts",
-        "./api": "./index.ts",
-        "./plugin": "./src/plugin.ts",
-        "./package.json": "./package.json",
-      });
-      project.package.addField("main", "src/plugin.ts");
-      project.package.addField("types", "src/plugin.ts");
-    },
-  },
-  {
-    identifier: "opencode-ai-decide",
-    tag: "node",
-    description: "Native OpenCode AI Decide selectors for Databricks models",
-    workspaceDeps: [
-      "auth",
-      "core",
-      "model",
-      "opencode-model-provider",
-      "shared-core",
-      "shared-model",
-    ],
-    catalogDeps: ["@opencode/ai", "@opencode/plugin", "marked", "yaml", "zod"],
-    devCatalogDeps: ["@dbx-tools/dbx-model-catalog", "vitest"],
-    exports: { "./api": "./index.ts", "./plugin": "./src/plugin.ts" },
-    configure: (project) => {
-      projectJs.applyExports(project, {
-        ".": "./src/plugin.ts",
-        "./api": "./index.ts",
-        "./plugin": "./src/plugin.ts",
-        "./package.json": "./package.json",
-      });
-      project.package.addField("main", "src/plugin.ts");
-      project.package.addField("types", "src/plugin.ts");
-    },
-  },
-  {
-    identifier: "opencode",
-    tag: "node",
-    description: "OpenCode installation and dbx-tools plugin configuration",
-    workspaceDeps: ["core", "opencode-ai-decide", "opencode-model-provider", "shared-core"],
-    catalogDeps: ["jsonc-parser", "zod"],
-    configure: (project) => {
-      new TextFile(project, "src/version.ts", {
-        marker: true,
-        readonly: true,
-        lines: [
-          "/** OpenCode version installed by dbx-tools. */",
-          `export const OPENCODE_VERSION = ${JSON.stringify(OPENCODE_VERSION)};`,
-        ],
-      });
-    },
   },
   {
     identifier: "lakebase",

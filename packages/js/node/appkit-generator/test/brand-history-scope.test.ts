@@ -3,9 +3,9 @@ import { useTestCache } from "@databricks/appkit/testing";
 import type { BrandHistoryEntry } from "@dbx-tools/shared-generator";
 import { describe, expect, it } from "vitest";
 
+import { brand } from "./fixtures.ts";
 import { updateBrandHistory } from "../src/brand-history.ts";
 import { GeneratorPlugin } from "../src/plugin.ts";
-import { brand } from "./fixtures.ts";
 
 /** Storage members of the plugin. Page routes call them outside a caller scope. */
 interface BrandStore {

@@ -16,7 +16,6 @@
 /** Commands in help order, mapped to the packages each one installs before it runs. */
 export const FEATURE_PACKAGES = {
   projen: ["@clack/prompts"],
-  opencode: ["@dbx-tools/opencode"],
   update: [],
   dev: ["@dbx-tools/dev"],
   appkit: ["@databricks/appkit", "@dbx-tools/appkit"],

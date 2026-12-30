@@ -2,13 +2,27 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
+import type { WorkspaceClient } from "@databricks/appkit";
 import { ModelRequestTerminalSchema, type ModelRequestTerminal } from "@dbx-tools/shared-model";
-import { type ModelTarget } from "@dbx-tools/shared-model-gateway";
+import {
+  AiDecideSessionResponseSchema,
+  AiDecideUpgradeInputSchema,
+  type ModelTarget,
+} from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
+import { AiDecideRouterService } from "../src/ai-decide.ts";
 import { ModelGateway, ModelGatewayError } from "../src/gateway.ts";
 import type { ModelRegistry } from "../src/registry.ts";
-import { sendEvents, sendHealth, sendInference, sendModels } from "../src/routes.ts";
+import {
+  sendAiDecideDecision,
+  sendAiDecideSession,
+  sendAiDecideUpgrade,
+  sendEvents,
+  sendHealth,
+  sendInference,
+  sendModels,
+} from "../src/routes.ts";
 
 describe("model gateway Express lifecycle", () => {
   it("measures terminal latency at response finish rather than headers or the first chunk", async () => {
@@ -365,7 +379,198 @@ describe("model gateway Express lifecycle", () => {
     assert.equal(body.error.type, "invalid_request_error");
     assert.equal(response.headerValue("x-dbx-tools-request-normalization"), "deduplicated");
   });
+
+  it("serves a retained AI Decide decision record, and 404 for an unknown id", async () => {
+    const { gateway, service } = aiDecideGateway();
+    try {
+      const routed = await gateway.inference(
+        "openai-chat",
+        { model: "ai-decide-auto", messages: [{ role: "user", content: "route this" }] },
+        new Headers({ "x-dbx-tools-session-id": "route-session" }),
+        new AbortController().signal,
+      );
+      await routed.text();
+      const decisionId = routed.headers.get("x-dbx-tools-ai-decide-decision");
+      assert.ok(decisionId);
+
+      const found = new MockResponse();
+      const foundBody = bodyOf(found);
+      await sendAiDecideDecision(
+        gateway,
+        new MockRequest({}, { decisionId }) as unknown as express.Request,
+        found as unknown as express.Response,
+      );
+      assert.equal(found.statusCode, 200);
+      assert.equal(JSON.parse(await foundBody).decisionId, decisionId);
+
+      const missing = new MockResponse();
+      await sendAiDecideDecision(
+        gateway,
+        new MockRequest({}, { decisionId: crypto.randomUUID() }) as unknown as express.Request,
+        missing as unknown as express.Response,
+      );
+      assert.equal(missing.statusCode, 404);
+    } finally {
+      await gateway.close();
+      service.dispose();
+    }
+  });
+
+  it("serves the routing state of a session, and 404 for an unknown session", async () => {
+    const { gateway, service } = aiDecideGateway();
+    try {
+      const routed = await gateway.inference(
+        "openai-chat",
+        { model: "ai-decide-auto", messages: [{ role: "user", content: "route this" }] },
+        new Headers({ "x-dbx-tools-session-id": "route-session" }),
+        new AbortController().signal,
+      );
+      await routed.text();
+
+      const found = new MockResponse();
+      const foundBody = bodyOf(found);
+      await sendAiDecideSession(
+        gateway,
+        new MockRequest({}, { sessionId: "route-session" }) as unknown as express.Request,
+        found as unknown as express.Response,
+      );
+      assert.equal(found.statusCode, 200);
+      const session = AiDecideSessionResponseSchema.parse(JSON.parse(await foundBody));
+      assert.equal(session.session, "route-session");
+      assert.equal(session.decisions.length, 1);
+
+      const missing = new MockResponse();
+      await sendAiDecideSession(
+        gateway,
+        new MockRequest({}, { sessionId: "unknown-session" }) as unknown as express.Request,
+        missing as unknown as express.Response,
+      );
+      assert.equal(missing.statusCode, 404);
+    } finally {
+      await gateway.close();
+      service.dispose();
+    }
+  });
+
+  it("answers 400 for an invalid upgrade request body", async () => {
+    const { gateway, service } = aiDecideGateway();
+    try {
+      for (const body of [{ reason: "" }, { reason: "ok", extra: true }, {}]) {
+        assert.throws(() => AiDecideUpgradeInputSchema.parse(body));
+        const response = new MockResponse();
+        await sendAiDecideUpgrade(
+          gateway,
+          new MockRequest({}, { sessionId: "route-session" }, body) as unknown as express.Request,
+          response as unknown as express.Response,
+        );
+        assert.equal(response.statusCode, 400);
+      }
+    } finally {
+      await gateway.close();
+      service.dispose();
+    }
+  });
+
+  it("answers 409 when the upgrade is rejected for a session without a measured stronger model", async () => {
+    const { gateway, service } = aiDecideGateway();
+    try {
+      const routed = await gateway.inference(
+        "openai-chat",
+        { model: "ai-decide-auto", messages: [{ role: "user", content: "route this" }] },
+        new Headers({ "x-dbx-tools-session-id": "route-session" }),
+        new AbortController().signal,
+      );
+      await routed.text();
+
+      const rejected = new MockResponse();
+      const rejectedBody = bodyOf(rejected);
+      await sendAiDecideUpgrade(
+        gateway,
+        new MockRequest(
+          {},
+          { sessionId: "route-session" },
+          { reason: "needs planning" },
+        ) as unknown as express.Request,
+        rejected as unknown as express.Response,
+      );
+      assert.equal(rejected.statusCode, 409);
+      assert.match(await rejectedBody, /No stronger measured route/);
+
+      const unknown = new MockResponse();
+      await sendAiDecideUpgrade(
+        gateway,
+        new MockRequest(
+          {},
+          { sessionId: "unknown-session" },
+          { reason: "needs planning" },
+        ) as unknown as express.Request,
+        unknown as unknown as express.Response,
+      );
+      assert.equal(unknown.statusCode, 409);
+    } finally {
+      await gateway.close();
+      service.dispose();
+    }
+  });
 });
+
+/** Gateway whose AI Decide router always picks the first offered model; upstream sends are stubbed. */
+function aiDecideGateway(): { gateway: ModelGateway; service: AiDecideRouterService } {
+  const service = new AiDecideRouterService(
+    {},
+    {
+      invoke: () =>
+        Promise.resolve({
+          response: {
+            answers: { selection: { type: "choice", choice: "choice_1", confidence: 1 } },
+          },
+          metadata: { version: "2.0" },
+          error_message: null,
+        }),
+    },
+  );
+  const client = {
+    async getHost() {
+      return "https://primary.example";
+    },
+    async authenticate() {},
+  } as unknown as WorkspaceClient;
+  const gateway = new ModelGateway(
+    {
+      aiDecideService: service,
+      smartRouter: "false",
+      profiles: [{ profile: "PRIMARY", workspace: "https://primary.example", client }],
+    },
+    registry(["model-1", "model-2"].map(chatTarget)),
+  );
+  (gateway as unknown as { executor: { forward: () => Promise<Response> } }).executor.forward =
+    () => Promise.resolve(Response.json({ choices: [] }));
+  return { gateway, service };
+}
+
+/** Collect the text written to a mock response. */
+function bodyOf(response: MockResponse): Promise<string> {
+  const chunks: Buffer[] = [];
+  response.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+  return new Promise((resolve) =>
+    response.once("end", () => resolve(Buffer.concat(chunks).toString())),
+  );
+}
+
+function registry(targets: ModelTarget[]): ModelRegistry {
+  return {
+    async list() {
+      return targets;
+    },
+    async search() {
+      return targets;
+    },
+    async resolve(query) {
+      return targets.find((target) => target.id === query);
+    },
+    async refresh() {},
+  };
+}
 
 function terminalGateway(open: (signal: AbortSignal) => Promise<Response>): {
   gateway: ModelGateway;
@@ -397,7 +602,7 @@ function chainGateway(): ModelGateway {
   };
   return new ModelGateway(
     {
-      rateLimitFallbackModel: ["gpt-code:model-1,model-2"],
+      fallbackChain: ["gpt-code:model-1,model-2"],
       smartRouter: "false",
     },
     registry,
@@ -436,12 +641,15 @@ function chatTarget(id: string): ModelTarget {
 }
 
 class MockRequest extends EventEmitter {
-  readonly body = { model: "databricks-gpt-test", stream: true };
   readonly headers: Record<string, string> = {};
   readonly method = "GET";
   readonly path = "/v1/models";
 
-  constructor(readonly query: Readonly<Record<string, unknown>> = {}) {
+  constructor(
+    readonly query: Readonly<Record<string, unknown>> = {},
+    readonly params: Readonly<Record<string, string>> = {},
+    readonly body: unknown = { model: "databricks-gpt-test", stream: true },
+  ) {
     super();
   }
 

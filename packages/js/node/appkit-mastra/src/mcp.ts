@@ -1,6 +1,7 @@
 /** Built-in Mastra MCP endpoint configuration. */
 
 import type { PluginContextLike } from "@dbx-tools/appkit";
+import { isApprovalGatedTool } from "@dbx-tools/mastra-code-mode";
 import type { ServerMCPConfig } from "@mastra/core/server";
 import type { ToolAction, ToolPayloadTransform } from "@mastra/core/tools";
 import type {
@@ -9,11 +10,10 @@ import type {
   SerializableMCPToolDefinition,
 } from "@mastra/mcp";
 
-import { isApprovalGatedTool } from "@dbx-tools/mastra-code-mode";
+import { resolveAttachment } from "./_attachments.ts";
 import { toolId } from "./_tools.ts";
 import type { MastraTools } from "./agents.ts";
 import type { MastraMcpConfig } from "./config.ts";
-import { resolveAttachment } from "./_attachments.ts";
 
 /** Mount-relative path of the single Streamable HTTP MCP endpoint. */
 export const MASTRA_MCP_PATH = "/mcp";

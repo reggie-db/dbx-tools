@@ -24,6 +24,30 @@ export function classifyModelFailure(
   return error === undefined ? undefined : "transport";
 }
 
+/** Failure class that lets a router move a request to another model. */
+export type RouteFailure = Extract<ModelEvent, { type: "route.moved" }>["reason"];
+
+/**
+ * Classify an upstream HTTP failure for model failover. `message` is the
+ * response body text, needed only for 400 and 403. Anything unclassified is a
+ * request error the client must see, not a reason to try another model.
+ */
+export function classifyRouteFailure(status: number, message = ""): RouteFailure | undefined {
+  if (status === 429) return "rate-limit";
+  if (status === 403 && /\bEndpoint\b.+\brate limit set to 0\b/i.test(message)) {
+    return "rate-limit";
+  }
+  if (
+    status === 400 &&
+    /\binput_schema\b.+\b(?:oneOf|allOf|anyOf)\b.+\btop level\b/i.test(message)
+  ) {
+    return "incompatible";
+  }
+  if (status === 408) return "timeout";
+  if (status === 404 || (status >= 500 && status <= 599)) return "unavailable";
+  return undefined;
+}
+
 /** In-process event listener. */
 export type ModelEventListener = (event: ModelEvent) => void | Promise<void>;
 type WithoutEnvelope<Event> = Event extends ModelEvent

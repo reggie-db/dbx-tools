@@ -1,4 +1,5 @@
 /** AppKit plugin adapter for the framework-neutral tunnel authentication runtime. */
+import type { IncomingMessage } from "node:http";
 import {
   defineManifest,
   lakebase,
@@ -28,7 +29,6 @@ import {
   type GateOptions,
   type ResolvedAuthGateConfig,
 } from "@dbx-tools/tunnel";
-import type { IncomingMessage } from "node:http";
 import type { Application } from "express";
 import { Pool } from "pg";
 import type { Plugin as VitePlugin } from "vite";

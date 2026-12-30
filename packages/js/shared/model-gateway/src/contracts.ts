@@ -11,6 +11,9 @@ import {
 } from "@dbx-tools/shared-model";
 import { z } from "zod";
 
+/** Request header that selects a default model by catalog tier when no model is named. */
+export const MODEL_TIER_HEADER = "x-dbx-tools-model-tier";
+
 export const UpstreamProtocolSchema = z
   .enum([
     "databricks-ai-gateway-codex",

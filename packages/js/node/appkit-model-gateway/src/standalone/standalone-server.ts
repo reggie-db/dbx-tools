@@ -19,11 +19,7 @@ import { ModelGateway } from "../gateway.ts";
 import type { ModelGatewayProfile } from "../profile-fallback.ts";
 import { DatabricksModelRegistry } from "../registry.ts";
 import { modelGatewayHttpRoutes } from "../routes.ts";
-import {
-  SMART_ROUTER_DEFAULT_SETTINGS,
-  smartRouterCandidates,
-  SmartRouterService,
-} from "../smart-router.ts";
+import { smartRouterCandidates, SmartRouterService } from "../smart-router.ts";
 
 type AppKitServerOptions = NonNullable<Parameters<typeof server>[0]>;
 
@@ -127,14 +123,7 @@ export async function selectSmartRouterModel(
     client,
     preferSystemModels: resolved.preferSystemModels,
   });
-  const service = new SmartRouterService({
-    ...SMART_ROUTER_DEFAULT_SETTINGS,
-    contextTokenBudget: resolved.smartRouterContextTokenBudget,
-    probeRefreshIntervalMs: resolved.smartRouterProbeRefreshIntervalMs,
-    probeTtlMs: resolved.smartRouterProbeTtlMs,
-    routeTtlSeconds: resolved.smartRouterRouteTtlSeconds,
-    timeoutMs: resolved.smartRouterTimeoutMs,
-  });
+  const service = new SmartRouterService(resolved);
   try {
     const targets = (await registry.list()).filter(
       (target) => target.capabilities.chat && target.capabilities.aiGatewayCodex,

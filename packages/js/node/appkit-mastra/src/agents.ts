@@ -88,19 +88,8 @@ import {
 import type { PgVectorConfig, PostgresStoreConfig } from "@mastra/pg";
 import type { z } from "zod";
 
+import { aiDecideUpgradeProcessor } from "./_ai-decide-upgrade.ts";
 import { attachmentReferenceProcessor } from "./_attachments.ts";
-import { toolId } from "./_tools.ts";
-import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
-import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
-import { stepBudgetOptions } from "./_step-budget.ts";
-import { withMastraSpan } from "./_telemetry.ts";
-import { buildToolPresentationProcessor } from "./_tool-presentation.ts";
-import {
-  bindDatabricksWorkspaceContext,
-  databricksWorkspace,
-  type DatabricksWorkspaceOptions,
-} from "./_workspaces.ts";
-import { buildRenderDataTool } from "./chart.ts";
 import {
   CREDENTIAL_PAUSE_TOOL_ID,
   credentialPauseProcessor,
@@ -108,6 +97,18 @@ import {
   pausableCodeModeTransport,
   pausableModel,
 } from "./_credential-pause.ts";
+import { AGENT_MAX_PROCESSOR_RETRIES, emptyAnswerRetryProcessor } from "./_empty-answer-retry.ts";
+import { skillDiscoveryProgressProcessor } from "./_skill-progress.ts";
+import { stepBudgetOptions } from "./_step-budget.ts";
+import { withMastraSpan } from "./_telemetry.ts";
+import { buildToolPresentationProcessor } from "./_tool-presentation.ts";
+import { toolId } from "./_tools.ts";
+import {
+  bindDatabricksWorkspaceContext,
+  databricksWorkspace,
+  type DatabricksWorkspaceOptions,
+} from "./_workspaces.ts";
+import { buildRenderDataTool } from "./chart.ts";
 import { DEFAULT_TOOL_SEARCH_RESULTS } from "./config.ts";
 import type { MastraCodeModeConfig, MastraPluginConfig } from "./config.ts";
 import {
@@ -1250,6 +1251,7 @@ export async function buildAgents(opts: {
               ),
             ]
           : []),
+        aiDecideUpgradeProcessor(config),
       ],
       maxProcessorRetries: AGENT_MAX_PROCESSOR_RETRIES,
       ...(def.errorProcessors ? { errorProcessors: def.errorProcessors } : {}),

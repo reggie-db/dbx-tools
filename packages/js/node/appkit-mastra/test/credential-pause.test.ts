@@ -1,5 +1,5 @@
-import assert from "node:assert/strict";
 import { afterEach, describe, it, setSystemTime } from "bun:test";
+import assert from "node:assert/strict";
 import type { WorkspaceClient } from "@databricks/appkit";
 import {
   type CallerUser,
@@ -25,9 +25,9 @@ import {
   credentialPauseProcessor,
   pausableCodeModeTransport,
 } from "../src/_credential-pause.ts";
+import { modelFetch } from "../src/_model-fetch.ts";
 import { buildAgents } from "../src/agents.ts";
 import { agentChatRoutes } from "../src/chat.ts";
-import { modelFetch } from "../src/_model-fetch.ts";
 import { closeModelCatalogs } from "../src/model.ts";
 
 const MODEL = "databricks-meta-llama-3-3-70b-instruct";

@@ -9,17 +9,16 @@ import { createDatabricksFetch, type WorkspaceFetchOptions } from "@dbx-tools/au
 import { retryAfterHeaderMs, classifyModelFailure } from "@dbx-tools/model";
 import { errorUtils, isRecord, log, sleep, trimToUndefined } from "@dbx-tools/shared-core";
 import type { ModelEvent, ModelFailure } from "@dbx-tools/shared-model";
-import type { RateLimitCooldownPolicy } from "@dbx-tools/shared-model-gateway";
+import {
+  MODEL_GATEWAY_DEFAULTS,
+  resolveRateLimitCooldownPolicy,
+  type RateLimitCooldownPolicy,
+} from "@dbx-tools/shared-model-gateway";
 
 const logger = log.logger("appkit/model-gateway/profile-fallback");
-const GENERIC_RATE_LIMIT_COOLDOWN_MS = 15_000;
-const WORKSPACE_TOKEN_COOLDOWN_MS = 60_000;
-/**
- * How long a profile is skipped after its credential or connection failed
- * before any response. Short, so a fixed credential returns to rotation
- * quickly, but long enough that a dead credential is not renewed per request.
- */
-const PROFILE_FAILURE_COOLDOWN_MS = 30_000;
+
+/** Fully resolved cooldown policy for one model and profile. */
+export type ResolvedCooldownPolicy = Required<RateLimitCooldownPolicy>;
 
 /** Identity that keys cooldowns and failures for one profile in fallback order. */
 export interface FallbackProfile {
@@ -40,12 +39,19 @@ export interface ModelGatewayRateLimit {
   readonly message?: string;
 }
 
-/** Injectable time and transport boundaries for profile-fallback tests. */
-export interface ProfileFallbackDependencies {
+/** Policy plus injectable time and transport boundaries for profile fallback. */
+export interface ProfileFallbackDependencies<P extends FallbackProfile = ModelGatewayProfile> {
   readonly now?: typeof Date.now;
   readonly monotonicNow?: typeof performance.now;
   readonly sleep?: typeof sleep;
   readonly fetch?: WorkspaceFetchOptions["fetcher"];
+  /** Resolved cooldown policy for a model on a profile; defaults to the option defaults. */
+  readonly cooldownPolicy?: (model: string, profile: P) => ResolvedCooldownPolicy;
+  /**
+   * How long a profile is skipped after its credential or connection failed
+   * before any response, so a dead credential is not renewed per request.
+   */
+  readonly profileFailureCooldownMs?: number;
 }
 
 /** Metadata for one completed upstream attempt. */
@@ -86,10 +92,8 @@ export interface ProfileAvailableOptions<P extends FallbackProfile = ModelGatewa
   readonly eligible?: (profile: P, profileIndex: number) => boolean;
   readonly scope?: string;
   readonly skipCooling?: boolean;
-  readonly cooldownPolicy?: (
-    profile: P,
-    profileIndex: number,
-  ) => RateLimitCooldownPolicy | undefined;
+  /** Per-call policy override, for example to match a chain member query. */
+  readonly cooldownPolicy?: (profile: P, profileIndex: number) => ResolvedCooldownPolicy;
   readonly onAttempt?: (observation: ProfileAttemptObservation) => void;
   readonly onAttemptStarted?: (
     observation: Pick<ProfileAttemptObservation, "model" | "profileIndex">,
@@ -124,6 +128,8 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
   private readonly monotonicNow: NonNullable<ProfileFallbackDependencies["monotonicNow"]>;
   private readonly sleep: NonNullable<ProfileFallbackDependencies["sleep"]>;
   private readonly fetcher: NonNullable<ProfileFallbackDependencies["fetch"]>;
+  private readonly policy: NonNullable<ProfileFallbackDependencies<P>["cooldownPolicy"]>;
+  private readonly profileFailureCooldownMs: number;
   private readonly profileFetches = new WeakMap<
     ModelGatewayProfile,
     ReturnType<typeof createDatabricksFetch>
@@ -131,12 +137,46 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
 
   constructor(
     readonly profiles: readonly P[],
-    dependencies: ProfileFallbackDependencies = {},
+    dependencies: ProfileFallbackDependencies<P> = {},
   ) {
     this.now = dependencies.now ?? Date.now;
     this.monotonicNow = dependencies.monotonicNow ?? (() => performance.now());
     this.sleep = dependencies.sleep ?? sleep;
     this.fetcher = dependencies.fetch ?? globalThis.fetch.bind(globalThis);
+    this.policy =
+      dependencies.cooldownPolicy ??
+      ((model, profile) =>
+        resolveRateLimitCooldownPolicy(MODEL_GATEWAY_DEFAULTS, model, model, profile.profile));
+    this.profileFailureCooldownMs =
+      dependencies.profileFailureCooldownMs ?? MODEL_GATEWAY_DEFAULTS.profileFailureCooldownMs;
+  }
+
+  /**
+   * Milliseconds until `model` can be sent on some eligible profile: zero when
+   * one is available now. Profiles whose credential failed count as unavailable.
+   */
+  coolingUntil(model: string, options: ProfileAvailableOptions<P> = {}): number {
+    const profiles = options.profiles ?? this.profiles;
+    const now = this.now();
+    let earliest = Number.POSITIVE_INFINITY;
+    for (let index = 0; index < profiles.length; index += 1) {
+      const profile = profiles[index]!;
+      if (options.eligible && !options.eligible(profile, index)) continue;
+      const failure = this.activeFailure(profile);
+      const until = Math.max(
+        this.cooldowns.get(this.key(profile.workspace, model, options.scope)) ?? 0,
+        failure?.until ?? 0,
+      );
+      if (until <= now) return 0;
+      earliest = Math.min(earliest, until - now);
+    }
+    return Number.isFinite(earliest) ? earliest : 0;
+  }
+
+  /** Skip `model` on one profile for `durationMs`, for failures other than HTTP 429. */
+  cool(model: string, profile: P, durationMs: number, scope?: string): void {
+    const key = this.key(profile.workspace, model, scope);
+    this.cooldowns.set(key, Math.max(this.cooldowns.get(key) ?? 0, this.now() + durationMs));
   }
 
   /** Primary profile used for discovery and workspace-scoped routing. */
@@ -209,7 +249,7 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
           if (signal.aborted || !isProfileUnavailableError(error)) throw error;
           // Nothing reached the model, so the next profile can take the request.
           this.failures.set(this.profileKey(profile), {
-            until: this.now() + PROFILE_FAILURE_COOLDOWN_MS,
+            until: this.now() + this.profileFailureCooldownMs,
             error,
           });
           failed = true;
@@ -218,7 +258,7 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
             model,
             profile: profile.profile ?? "default",
             profileIndex: index,
-            cooldownMs: PROFILE_FAILURE_COOLDOWN_MS,
+            cooldownMs: this.profileFailureCooldownMs,
             error: errorUtils.toError(error),
           });
           continue;
@@ -249,7 +289,7 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
         const rateLimit = await modelGatewayRateLimit(
           response,
           this.now(),
-          options.cooldownPolicy?.(profile, index),
+          options.cooldownPolicy?.(profile, index) ?? this.policy(model, profile),
         );
         this.cooldowns.set(key, this.now() + rateLimit.retryAfterMs);
         options.onRateLimit?.({
@@ -434,6 +474,52 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
   }
 }
 
+/** Options for {@link rotateProfiles}. */
+export interface RotateProfilesOptions {
+  /** Profile index tried first, usually the last one that succeeded. */
+  readonly start?: number;
+  /** Total milliseconds across every profile tried. */
+  readonly timeoutMs: number;
+  readonly signal?: AbortSignal;
+  /** Whether a failure may move to the next profile; others are rethrown at once. */
+  readonly retryable: (error: unknown) => boolean;
+  readonly now?: () => number;
+}
+
+/**
+ * Call `call` on each profile in rotation from `start` under one deadline,
+ * moving on only for retryable failures. Used for router calls, which happen
+ * before inference and can safely switch identity.
+ */
+export async function rotateProfiles<P, T>(
+  profiles: readonly P[],
+  call: (profile: P, index: number, signal: AbortSignal, remainingMs: number) => Promise<T>,
+  options: RotateProfilesOptions,
+): Promise<{ readonly value: T; readonly index: number }> {
+  if (profiles.length === 0) throw new Error("No profile is available for this router call.");
+  const now = options.now ?? Date.now;
+  const deadline = now() + options.timeoutMs;
+  const signal = AbortSignal.any([
+    ...(options.signal ? [options.signal] : []),
+    AbortSignal.timeout(Math.max(1, options.timeoutMs)),
+  ]);
+  const start = options.start ?? 0;
+  let lastError: unknown;
+  for (let offset = 0; offset < profiles.length; offset += 1) {
+    signal.throwIfAborted();
+    const remainingMs = deadline - now();
+    if (remainingMs <= 0) throw new DOMException("Router deadline exhausted", "TimeoutError");
+    const index = (start + offset) % profiles.length;
+    try {
+      return { value: await call(profiles[index]!, index, signal, remainingMs), index };
+    } catch (error) {
+      lastError = error;
+      if (options.signal?.aborted || !options.retryable(error)) throw error;
+    }
+  }
+  throw lastError;
+}
+
 /**
  * Whether an attempt failed before any upstream response for a reason tied to
  * the profile (credential acquisition, connection, or timeout) rather than to
@@ -490,8 +576,8 @@ function normalizeWorkspace(workspace: string): string {
 /** Parse HTTP and Databricks JSON retry timing for a 429 response. */
 export async function modelGatewayRateLimit(
   response: Response,
-  now = Date.now(),
-  policy: RateLimitCooldownPolicy = {},
+  now: number,
+  policy: ResolvedCooldownPolicy,
 ): Promise<ModelGatewayRateLimit> {
   const headerDelay = retryAfterHeaderMs(response.headers.get("retry-after"), now);
   const body = await response
@@ -512,21 +598,19 @@ export async function modelGatewayRateLimit(
   if (isWorkspaceTokenRateLimit(details.message)) {
     return {
       ...details,
-      retryAfterMs: cooldownDelay(policy.workspaceTokenMs ?? WORKSPACE_TOKEN_COOLDOWN_MS, policy),
+      retryAfterMs: cooldownDelay(policy.workspaceTokenMs, policy),
       source: "workspace-token-window",
     };
   }
   return {
     ...details,
-    retryAfterMs: cooldownDelay(policy.defaultMs ?? GENERIC_RATE_LIMIT_COOLDOWN_MS, policy),
+    retryAfterMs: cooldownDelay(policy.defaultMs, policy),
     source: "default",
   };
 }
 
-function cooldownDelay(value: number, policy: RateLimitCooldownPolicy): number {
-  const minimum = policy.minimumMs ?? 0;
-  const maximum = policy.maximumMs ?? 3_600_000;
-  return Math.min(maximum, Math.max(minimum, value));
+function cooldownDelay(value: number, policy: ResolvedCooldownPolicy): number {
+  return Math.min(policy.maximumMs, Math.max(policy.minimumMs, value));
 }
 
 function rateLimitBody(value: unknown): {

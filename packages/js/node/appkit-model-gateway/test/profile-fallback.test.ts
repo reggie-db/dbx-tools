@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createWorkspaceClient } from "@databricks/appkit";
+import {
+  MODEL_GATEWAY_DEFAULTS,
+  resolveRateLimitCooldownPolicy,
+} from "@dbx-tools/shared-model-gateway";
 
 import {
   isProfileUnavailableError,
@@ -11,6 +15,8 @@ import {
   type ProfileAttemptObservation,
   type ProfileWaitObservation,
 } from "../src/profile-fallback.ts";
+
+const POLICY = resolveRateLimitCooldownPolicy(MODEL_GATEWAY_DEFAULTS, "model");
 
 describe("model gateway profile fallback", () => {
   it("skips profiles that do not serve a model without changing profile indexes", async () => {
@@ -210,6 +216,7 @@ describe("model gateway profile fallback", () => {
         { status: 429, headers: { "retry-after": "3" } },
       ),
       0,
+      POLICY,
     );
 
     assert.deepEqual(rateLimit, {
@@ -231,6 +238,7 @@ describe("model gateway profile fallback", () => {
         { status: 429 },
       ),
       0,
+      POLICY,
     );
 
     assert.deepEqual(rateLimit, {
@@ -250,6 +258,7 @@ describe("model gateway profile fallback", () => {
     assert.equal(
       (
         await modelGatewayRateLimit(response, 0, {
+          ...POLICY,
           upstreamHints: "prefer",
           minimumMs: 40_000,
           maximumMs: 50_000,
@@ -259,6 +268,7 @@ describe("model gateway profile fallback", () => {
     );
     assert.deepEqual(
       await modelGatewayRateLimit(response, 0, {
+        ...POLICY,
         upstreamHints: "ignore",
         defaultMs: 7_000,
       }),

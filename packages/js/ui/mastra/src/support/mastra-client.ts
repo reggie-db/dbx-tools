@@ -32,13 +32,7 @@ import {
   followUpSuggestionMode,
   genieVisualizationImagePath,
 } from "@dbx-tools/shared-mastra";
-import type {
-  AiDecideObjective,
-  ModelSource,
-  ReasoningEffort,
-  ServingEndpointSummary,
-} from "@dbx-tools/shared-model";
-import { AI_DECIDE_OBJECTIVE_HEADER } from "@dbx-tools/shared-model-gateway";
+import type { ModelSource, ReasoningEffort, ServingEndpointSummary } from "@dbx-tools/shared-model";
 import {
   MastraClient,
   type ListAgentSuspendedRunsResponse,
@@ -173,19 +167,13 @@ export class MastraPluginClient extends MastraClient {
    * runs on different threads / models can't clobber each other's headers.
    * `threadId` is a conversation id (omit to fall back to the per-session
    * cookie thread); `model` is a concrete endpoint name (fuzzy-matched
-   * server-side) or a catalog model-tier identifier.
+   * server-side), a catalog model-tier identifier, or a virtual model id such
+   * as `ai-decide-economy` that selects AI Decide for that tier.
    */
-  #routingHeaders(routing: {
-    threadId?: string;
-    model?: string;
-    aiDecideObjective?: AiDecideObjective;
-  }): Record<string, string> {
+  #routingHeaders(routing: { threadId?: string; model?: string }): Record<string, string> {
     const headers: Record<string, string> = {};
     if (routing.threadId) headers[THREAD_ID_HEADER] = routing.threadId;
     if (routing.model) headers[MODEL_OVERRIDE_HEADER] = routing.model;
-    if (routing.aiDecideObjective) {
-      headers[AI_DECIDE_OBJECTIVE_HEADER] = routing.aiDecideObjective;
-    }
     return headers;
   }
 
@@ -194,7 +182,7 @@ export class MastraPluginClient extends MastraClient {
     chatId: string;
     messages: UIMessage[];
     body?: object;
-    routing: { threadId?: string; model?: string; aiDecideObjective?: AiDecideObjective };
+    routing: { threadId?: string; model?: string };
     signal?: AbortSignal;
   }): Promise<MastraStreamResponse> {
     const request = this.#chatTransport(options.path, options.routing);
@@ -230,7 +218,7 @@ export class MastraPluginClient extends MastraClient {
 
   #chatTransport(
     path: string,
-    routing: { threadId?: string; model?: string; aiDecideObjective?: AiDecideObjective },
+    routing: { threadId?: string; model?: string },
     reconnect = false,
   ): { transport: DefaultChatTransport<UIMessage>; headers: () => Headers } {
     let headers = new Headers();
@@ -285,7 +273,6 @@ export class MastraPluginClient extends MastraClient {
     runId: string;
     threadId?: string;
     model?: string;
-    aiDecideObjective?: AiDecideObjective;
     reasoningEffort?: ReasoningEffort;
     generateFollowUpSuggestions?: boolean;
     requestContext?: RequestContext;

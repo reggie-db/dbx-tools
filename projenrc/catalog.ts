@@ -2,9 +2,6 @@
 
 import type { AllowBuilds, Catalog } from "@dbx-tools/projen";
 
-/** OpenCode packages installed together for the native coding capability. */
-export const OPENCODE_VERSION = "2.4.5";
-
 /** Loqkit and Pynect ship together from lfp-common. */
 const LFP_COMMON_VERSION = "1.2.1";
 
@@ -54,12 +51,9 @@ export const CATALOG: Catalog = {
   "@opentelemetry/core": "2.11.0",
   "@opentelemetry/sdk-trace-base": "2.8.0",
   "@opentelemetry/sdk-trace-node": "2.8.0",
-  "@opencode/ai": OPENCODE_VERSION,
-  "@opencode/plugin": OPENCODE_VERSION,
   "@mlflow/core": "0.4.0",
   "generic-pool": "^3.9.0",
   "http-proxy-3": "^1.23.1",
-  "jsonc-parser": "3.3.1",
   jose: "^6.2.12",
   socks: "^2.8.10",
   ssh2: "^1.17.0",

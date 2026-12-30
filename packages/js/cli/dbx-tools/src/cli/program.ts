@@ -7,7 +7,6 @@
  * `auth` manages Databricks OAuth and access tokens.
  * `brand` researches and exports portable brand packages.
  * `slides` builds a branded slide deck from a request.
- * `opencode` runs pinned native OpenCode through Bun with Databricks routing.
  * `update` upgrades the globally installed CLI.
  * `tunnel` runs a public portr tunnel with passwordless access gating.
  *
@@ -36,10 +35,6 @@ interface ForwardedCommand {
 
 /** Forwarded commands in help order. Each loads its modules only after its packages are installed. */
 const FORWARDED_COMMANDS = {
-  opencode: {
-    description: "Run native OpenCode with Databricks models and AI Decide routing",
-    load: async () => (await import("../opencode/cli.ts")).buildProgram,
-  },
   update: {
     description: "Upgrade the globally installed dbx CLI",
     load: async () => (await import("../update/cli.ts")).buildProgram,

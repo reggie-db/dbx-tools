@@ -201,8 +201,7 @@ describe("MastraPluginClient AI SDK transport", () => {
       messages: [{ id: "user-1", role: "user", parts: [{ type: "text", text: "hello" }] }],
       runId: "run-1",
       threadId: "thread-1",
-      model: "model-1",
-      aiDecideObjective: "economy",
+      model: "ai-decide-economy",
       reasoningEffort: "high",
       requestContext: new RequestContext<unknown>([["storeId", "store-1"]]),
     });
@@ -210,8 +209,7 @@ describe("MastraPluginClient AI SDK transport", () => {
 
     assert.equal(received.url, "http://localhost/api/mastra/chat/support");
     assert.equal(received.headers.get("x-mastra-thread-id"), "thread-1");
-    assert.equal(received.headers.get("x-mastra-model"), "model-1");
-    assert.equal(received.headers.get("x-dbx-tools-ai-decide-objective"), "economy");
+    assert.equal(received.headers.get("x-mastra-model"), "ai-decide-economy");
     const body = await received.json();
     assert.equal(body.runId, "run-1");
     assert.deepEqual(body.messages, [

@@ -3,6 +3,7 @@ import {
   AgentStatusPartDataSchema,
   MODEL_ROUTE_PART_TYPE,
   type AgentStatusPartData,
+  type ModelRoutePartData,
 } from "@dbx-tools/shared-mastra";
 import { isToolUIPart, type UIMessage } from "ai";
 
@@ -117,4 +118,6 @@ export const assistantActivityItems = (
 };
 
 /** Model-route selections made by a router rather than by the caller or agent. */
-const ROUTED_SELECTIONS: ReadonlySet<string> = new Set(["ai-decide", "smart-router"]);
+const ROUTED_SELECTIONS: ReadonlySet<ModelRoutePartData["selection"]> = new Set<
+  ModelRoutePartData["selection"]
+>(["ai-decide", "smart-router"]);

@@ -2,8 +2,8 @@ import { AuthGate } from "@dbx-tools/ui/auth/react";
 import { ErrorBoundary } from "@dbx-tools/ui/react";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { ThemeProvider } from "./theme.tsx";
 import { PROXY_MOUNT } from "./proxy-mount.ts";
+import { ThemeProvider } from "./theme.tsx";
 import "./index.css";
 
 const App = lazy(() => import("./App.tsx"));

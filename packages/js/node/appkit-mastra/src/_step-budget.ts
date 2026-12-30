@@ -5,9 +5,10 @@
  */
 import { randomUUID } from "node:crypto";
 import { normalizeModelContext, truncateModelText } from "@dbx-tools/appkit-model-gateway";
-import { AiDecideRequestSchema, invokeAiDecide } from "@dbx-tools/model";
+import { invokeAiDecide } from "@dbx-tools/model";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
+import { AiDecideRequestSchema } from "@dbx-tools/shared-model";
 import type { AgentExecutionOptions } from "@mastra/core/agent";
 import type { ProcessorStreamWriter } from "@mastra/core/processors";
 import { z } from "zod";
