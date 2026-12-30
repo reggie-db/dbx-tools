@@ -24,6 +24,7 @@ import {
   AI_DECIDE_INPUT_BUDGET_BYTES,
   AI_DECIDE_MAX_CHOICES,
   AI_DECIDE_SELECTION_DEFAULTS,
+  AI_DECIDE_SERVICE_ID,
   AiDecideTierSchema,
   AiDecideObservationSchema,
   AiDecideUncertaintyPolicySchema,
@@ -31,6 +32,7 @@ import {
   AiDecideNoulQuestionSchema,
   AiDecideRequestSchema,
   AiDecideScoreQuestionSchema,
+  ModelTokenUsageSchema,
   aiDecideInputBytes,
   type AiDecideChoiceQuestion,
   type AiDecideQuestion,
@@ -126,31 +128,63 @@ export const AiDecideAnswerSchema = z
   ])
   .describe("One validated Databricks AI Decide v2 answer.");
 
-export const AiDecideResponseSchema = z
+const AiDecideWireUsageSchema = z
   .object({
-    response: z
-      .object({
-        answers: z
-          .record(z.string().trim().min(1), AiDecideAnswerSchema)
-          .describe("Choice answers keyed by the submitted question identifiers."),
-      })
-      .passthrough()
-      .nullable()
-      .optional()
-      .describe("Successful decision response."),
-    metadata: z
-      .object({
-        version: z.string().trim().min(1).describe("AI Decide service protocol version."),
-      })
-      .passthrough()
-      .optional()
-      .describe("Service response metadata."),
-    error_message: z
-      .string()
-      .nullable()
-      .optional()
-      .describe("Service error detail when the decision failed."),
+    input_tokens: ModelTokenUsageSchema.shape.inputTokens
+      .catch(undefined)
+      .describe("Reported input tokens; invalid values are unavailable."),
+    output_tokens: ModelTokenUsageSchema.shape.outputTokens
+      .catch(undefined)
+      .describe("Reported output tokens; invalid values are unavailable."),
+    total_tokens: ModelTokenUsageSchema.shape.totalTokens
+      .catch(undefined)
+      .describe("Reported total tokens; invalid values are unavailable."),
   })
+  .strip()
+  .transform((wire) => {
+    const usage = ModelTokenUsageSchema.parse({
+      ...(wire.input_tokens !== undefined ? { inputTokens: wire.input_tokens } : {}),
+      ...(wire.output_tokens !== undefined ? { outputTokens: wire.output_tokens } : {}),
+      ...(wire.total_tokens !== undefined ? { totalTokens: wire.total_tokens } : {}),
+    });
+    return Object.keys(usage).length ? usage : undefined;
+  })
+  .catch(undefined)
+  .describe("Optional upstream decision usage, validated independently of the answer.");
+
+const AiDecideReportedMetadataSchema = z
+  .object({
+    model: AiDecideObservationSchema.shape.decisionModel
+      .catch(undefined)
+      .describe("Optional upstream model identifier; never inferred from the public service id."),
+    usage: AiDecideWireUsageSchema,
+  })
+  .passthrough()
+  .describe("Optional reported model and usage metadata; unrelated upstream fields are retained.");
+
+export const AiDecideResponseSchema = AiDecideReportedMetadataSchema.extend({
+  response: z
+    .object({
+      answers: z
+        .record(z.string().trim().min(1), AiDecideAnswerSchema)
+        .describe("Choice answers keyed by the submitted question identifiers."),
+    })
+    .passthrough()
+    .nullable()
+    .optional()
+    .describe("Successful decision response."),
+  metadata: AiDecideReportedMetadataSchema.extend({
+    version: z.string().trim().min(1).describe("AI Decide service protocol version."),
+  })
+    .passthrough()
+    .optional()
+    .describe("Service response metadata."),
+  error_message: z
+    .string()
+    .nullable()
+    .optional()
+    .describe("Service error detail when the decision failed."),
+})
   .passthrough()
   .describe("Databricks AI Decide v2 response envelope.");
 
@@ -361,6 +395,13 @@ export async function selectWithAiDecide(
     throw new AiDecideError(502, `Databricks AI Decide selected unknown choice ${answer.choice}`);
   }
   const metadata = databricksDecisionMetadata(result.providerMetadata);
+  const usage = ModelTokenUsageSchema.parse({
+    ...result.usage,
+    totalTokens: ModelTokenUsageSchema.shape.totalTokens
+      .catch(undefined)
+      .parse(result.usage.totalTokens),
+    ...metadata.usage,
+  });
   const probabilities = answer.probabilities
     ? aggregateProbabilities(answer.probabilities, prepared.choices)
     : undefined;
@@ -427,6 +468,9 @@ export async function selectWithAiDecide(
     observation: AiDecideObservationSchema.parse({
       selectedModel: choice.endpoint.name,
       tier,
+      decisionService: AI_DECIDE_SERVICE_ID,
+      ...(metadata.decisionModel ? { decisionModel: metadata.decisionModel } : {}),
+      ...(Object.values(usage).some((value) => value !== undefined) ? { usage } : {}),
       ...(choice.reasoningEffort ? { reasoningEffort: choice.reasoningEffort } : {}),
       route: choice.route.id,
       rawSelection: {
@@ -486,7 +530,7 @@ export function createDatabricksDecisionModel(
   return {
     specificationVersion: "v4",
     provider: "databricks",
-    modelId: "ai-decide-v2",
+    modelId: AI_DECIDE_SERVICE_ID,
     supportedQuestionTypes: ["boolean", "choice", "score"],
     doDecide: (call) => decideWithDatabricks(options, call),
   };
@@ -562,18 +606,23 @@ async function decideWithDatabricks(
       ];
     }),
   );
+  const decisionModel = response.model ?? response.metadata?.model;
+  const usage = response.usage ?? response.metadata?.usage;
   return {
     answers: mappedAnswers,
+    ...(usage ? { usage } : {}),
     warnings: [],
     providerMetadata: {
       databricks: {
         version: response.metadata?.version ?? "2.0",
         confidence,
         explanation,
+        ...(decisionModel ? { decisionModel } : {}),
+        ...(usage ? { usage } : {}),
       },
     },
     response: {
-      modelId: "ai-decide-v2",
+      ...(decisionModel ? { modelId: decisionModel } : {}),
       body: raw,
     },
   };
@@ -655,7 +704,7 @@ function decisionText(value: unknown, path: string): string {
 function databricksDecisionMetadata(providerMetadata: unknown): {
   confidence: Record<string, number>;
   explanation: Record<string, string>;
-} {
+} & Pick<AiDecideObservation, "decisionModel" | "usage"> {
   const provider =
     providerMetadata &&
     typeof providerMetadata === "object" &&
@@ -670,6 +719,10 @@ function databricksDecisionMetadata(providerMetadata: unknown): {
   return {
     confidence: numericRecord(value.confidence),
     explanation: stringRecord(value.explanation),
+    ...AiDecideObservationSchema.pick({ decisionModel: true, usage: true }).parse({
+      decisionModel: value.decisionModel,
+      usage: value.usage,
+    }),
   };
 }
 

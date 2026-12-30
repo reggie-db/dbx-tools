@@ -10,6 +10,7 @@ import {
   AiDecideTierSchema,
   ReasoningEffortSchema,
   TIERS,
+  type AiDecideObservation,
   type AiDecideTier,
 } from "@dbx-tools/shared-model";
 import { z } from "zod";
@@ -52,6 +53,44 @@ export const AI_DECIDE_SOURCE_HEADER = "x-dbx-tools-ai-decide-source";
 
 /** Client-supplied routing session, present only when the session routes can address it. */
 export const AI_DECIDE_SESSION_HEADER = "x-dbx-tools-ai-decide-session";
+
+/** Public service handling this decision, distinct from its underlying model. */
+export const AI_DECIDE_SERVICE_HEADER = "x-dbx-tools-ai-decide-service";
+
+/** Upstream-reported model used to make the decision, when available. */
+export const AI_DECIDE_DECISION_MODEL_HEADER = "x-dbx-tools-ai-decide-decision-model";
+
+/** Upstream-reported input tokens spent on the originating decision. */
+export const AI_DECIDE_INPUT_TOKENS_HEADER = "x-dbx-tools-ai-decide-input-tokens";
+
+/** Upstream-reported output tokens spent on the originating decision. */
+export const AI_DECIDE_OUTPUT_TOKENS_HEADER = "x-dbx-tools-ai-decide-output-tokens";
+
+/** Upstream-reported or SDK-summed total tokens spent on the originating decision. */
+export const AI_DECIDE_TOTAL_TOKENS_HEADER = "x-dbx-tools-ai-decide-total-tokens";
+
+/** Reported decision metadata, shared by inference and decision-lookup responses. */
+export function aiDecideReportedHeaders(
+  observation: AiDecideObservation,
+): Readonly<Record<string, string>> {
+  return {
+    ...(observation.decisionService
+      ? { [AI_DECIDE_SERVICE_HEADER]: observation.decisionService }
+      : {}),
+    ...(observation.decisionModel
+      ? { [AI_DECIDE_DECISION_MODEL_HEADER]: observation.decisionModel }
+      : {}),
+    ...(observation.usage?.inputTokens !== undefined
+      ? { [AI_DECIDE_INPUT_TOKENS_HEADER]: String(observation.usage.inputTokens) }
+      : {}),
+    ...(observation.usage?.outputTokens !== undefined
+      ? { [AI_DECIDE_OUTPUT_TOKENS_HEADER]: String(observation.usage.outputTokens) }
+      : {}),
+    ...(observation.usage?.totalTokens !== undefined
+      ? { [AI_DECIDE_TOTAL_TOKENS_HEADER]: String(observation.usage.totalTokens) }
+      : {}),
+  };
+}
 
 /** Name of the client-side tool that asks the gateway for a stronger model. */
 export const AI_DECIDE_UPGRADE_TOOL = "request_model_upgrade";

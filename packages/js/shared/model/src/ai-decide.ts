@@ -9,6 +9,10 @@ import { durationSchema, positiveIntSchema } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 import { ReasoningEffortSchema } from "./contracts.ts";
+import { ModelTokenUsageSchema } from "./events.ts";
+
+/** Public service identifier; this does not identify its underlying decision model. */
+export const AI_DECIDE_SERVICE_ID = "ai-decide-v2";
 
 /** Catalog tiers in published order, read from the catalog's own `TierSchema` enum. */
 export const TIERS: readonly Tier[] = enumOptions(TierSchema);
@@ -227,6 +231,23 @@ export type AiDecideSource = z.infer<typeof AiDecideSourceSchema>;
 
 export const AiDecideObservationSchema = AiDecideSelectionDetailsSchema.extend({
   tier: AiDecideTierSchema,
+  decisionService: z
+    .literal(AI_DECIDE_SERVICE_ID)
+    .optional()
+    .describe("Public service used for a successful decision, not its underlying model."),
+  decisionModel: z
+    .string()
+    .trim()
+    .min(1)
+    .regex(/^[\x21-\x7e]+$/)
+    .refine((model) => model !== AI_DECIDE_SERVICE_ID, {
+      message: "The public decision service identifier is not an underlying model identifier",
+    })
+    .optional()
+    .describe("Upstream-reported decision model identifier; absent when unknown."),
+  usage: ModelTokenUsageSchema.optional().describe(
+    "Token usage for the originating decision call, not the selected answer model or a new charge on affinity reuse.",
+  ),
   decisionId: z
     .string()
     .uuid()

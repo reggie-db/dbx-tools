@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseOpts } from "@dbx-tools/shared-core";
 
-import { AiDecideObservationSchema, AiDecideUncertaintyPolicySchema } from "../src/ai-decide.ts";
+import {
+  AI_DECIDE_SERVICE_ID,
+  AiDecideObservationSchema,
+  AiDecideUncertaintyPolicySchema,
+} from "../src/ai-decide.ts";
 import { ReasoningEffortSchema } from "../src/contracts.ts";
+import { ModelTokenUsageSchema } from "../src/events.ts";
 
 describe("AI Decide policy and observation contracts", () => {
   it("owns uncertainty defaults, numeric configuration, bounds, and disabling", () => {
@@ -42,6 +47,9 @@ describe("AI Decide policy and observation contracts", () => {
       reasoningEffort: "high",
       route: "profile-b",
       tier: "auto",
+      decisionService: AI_DECIDE_SERVICE_ID,
+      decisionModel: "decision-backend",
+      usage: { inputTokens: 0, outputTokens: 2, totalTokens: 2 },
       rawSelection: {
         choice: "choice_3",
         selectedModel: "glm",
@@ -56,6 +64,15 @@ describe("AI Decide policy and observation contracts", () => {
     };
     assert.deepEqual(AiDecideObservationSchema.parse(observation), observation);
     assert.equal(AiDecideObservationSchema.shape.reasoningEffort.unwrap(), ReasoningEffortSchema);
+    assert.equal(AiDecideObservationSchema.shape.usage.unwrap(), ModelTokenUsageSchema);
+    assert.equal(
+      AiDecideObservationSchema.safeParse({ ...observation, decisionModel: "bad\nheader" }).success,
+      false,
+    );
+    assert.equal(
+      AiDecideObservationSchema.safeParse({ ...observation, usage: { inputTokens: -1 } }).success,
+      false,
+    );
     assert.equal(
       AiDecideObservationSchema.shape.rawSelection.unwrap().shape.reasoningEffort.unwrap(),
       ReasoningEffortSchema,

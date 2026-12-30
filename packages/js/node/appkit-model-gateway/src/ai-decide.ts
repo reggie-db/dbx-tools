@@ -22,6 +22,7 @@ import {
 import { errorUtils, log, toError } from "@dbx-tools/shared-core";
 import {
   AI_DECIDE_AUTO_TIER,
+  AI_DECIDE_SERVICE_ID,
   AiDecideObservationSchema,
   AiDecideTierSchema,
   type AiDecideObservation,
@@ -48,7 +49,7 @@ import {
 } from "./route-affinity.ts";
 
 const logger = log.logger("appkit/model-gateway/ai-decide");
-const PROBE_KEY = "ai-decide-v2";
+const PROBE_KEY = AI_DECIDE_SERVICE_ID;
 const ROUTER = "ai-decide" as const;
 const MIN_CONTEXT_TOKENS = 1;
 

@@ -39,6 +39,7 @@ import {
   aiDecideModelId,
   AI_DECIDE_SESSION_HEADER,
   AI_DECIDE_SOURCE_HEADER,
+  aiDecideReportedHeaders,
   FallbackChainsSchema,
   MODEL_TIER_HEADER,
   ModelGatewayOptionsSchema,
@@ -1135,6 +1136,7 @@ function aiDecideHeaders(
   session: RoutingSession,
 ): Record<string, string> {
   return {
+    ...aiDecideReportedHeaders(observation),
     [AI_DECIDE_SELECTED_MODEL_HEADER]: observation.selectedModel,
     [AI_DECIDE_SOURCE_HEADER]: observation.source ?? "router",
     ...(observation.decisionId ? { [AI_DECIDE_DECISION_HEADER]: observation.decisionId } : {}),

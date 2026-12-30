@@ -216,6 +216,16 @@ principal and contains:
   explain the change. The uncertainty policy then uses the highest aggregate
   probability model.
 - `confidence`, `explanation`, and `alternatives` when the service returns them.
+- `decisionService` (`ai-decide-v2`) for successful service calls; distinct from
+  optional `decisionModel`, the upstream-reported model used to decide. `usage`
+  contains only reported decision token counts, with a total summed from input
+  and output when both are known. Missing upstream identity and counts stay
+  absent. These counts belong to the originating decision; affinity reuse does
+  not make a new decision charge. A fail-open fallback has no decision-service
+  identity or decision token usage.
+- `preparationMs` and `routerMs`, measured candidate-preparation and router-call
+  time. Token estimates inside `presented` describe the routed conversation,
+  not AI Decide billing or usage.
 - `presented`, the exact context sent to AI Decide.
 
 Records are held in process memory and are not shared between replicas. They
@@ -237,7 +247,13 @@ the tier's default model, and `x-dbx-tools-ai-decide-source` is `fallback`. With
 
 AI Decide responses carry `x-dbx-tools-ai-decide-model` (the concrete model),
 `x-dbx-tools-ai-decide-source`, `x-dbx-tools-ai-decide-decision`, and, when the
-service returns one, `x-dbx-tools-ai-decide-confidence`.
+service returns one, `x-dbx-tools-ai-decide-confidence`. Successful decisions
+also carry `x-dbx-tools-ai-decide-service`; the optional
+`x-dbx-tools-ai-decide-decision-model`, `x-dbx-tools-ai-decide-input-tokens`,
+`x-dbx-tools-ai-decide-output-tokens`, and `x-dbx-tools-ai-decide-total-tokens`
+carry only available upstream metadata. The same reported-metadata headers
+appear on `GET /v1/ai-decide/decisions/:decisionId`. They are available before
+streaming output starts.
 
 ## Smart Router
 

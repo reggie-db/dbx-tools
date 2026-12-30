@@ -10,7 +10,7 @@ export * as contracts from "./src/contracts.ts";
 export * as display from "./src/display.ts";
 export * as events from "./src/events.ts";
 export * as openaiChat from "./src/openai-chat.ts";
-export { TIERS, AI_DECIDE_AUTO_TIER, AiDecideTierSchema, AiDecideUncertaintyPolicySchema, AI_DECIDE_INPUT_BUDGET_BYTES, AI_DECIDE_MAX_CHOICES, AiDecideSelectionOptionsSchema, AI_DECIDE_SELECTION_DEFAULTS, AiDecideStatePartSchema, AiDecideNoulQuestionSchema, AiDecideChoiceQuestionSchema, AiDecideScoreQuestionSchema, AiDecideQuestionSchema, AiDecideRequestSchema, aiDecideInputBytes, AiDecideSourceSchema, AiDecideObservationSchema } from "./src/ai-decide.ts";
+export { AI_DECIDE_SERVICE_ID, TIERS, AI_DECIDE_AUTO_TIER, AiDecideTierSchema, AiDecideUncertaintyPolicySchema, AI_DECIDE_INPUT_BUDGET_BYTES, AI_DECIDE_MAX_CHOICES, AiDecideSelectionOptionsSchema, AI_DECIDE_SELECTION_DEFAULTS, AiDecideStatePartSchema, AiDecideNoulQuestionSchema, AiDecideChoiceQuestionSchema, AiDecideScoreQuestionSchema, AiDecideQuestionSchema, AiDecideRequestSchema, aiDecideInputBytes, AiDecideSourceSchema, AiDecideObservationSchema } from "./src/ai-decide.ts";
 export type { AiDecideTier, AiDecideUncertaintyPolicy, AiDecideStatePart, AiDecideChoiceQuestion, AiDecideQuestion, AiDecideRequest, AiDecideSource, AiDecideObservation } from "./src/ai-decide.ts";
 export { ClientProtocolSchema } from "./src/client-protocol.ts";
 export type { ClientProtocol } from "./src/client-protocol.ts";

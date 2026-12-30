@@ -65,6 +65,49 @@ describe("AiDecideRouterService", () => {
     service.dispose();
   });
 
+  it("retains reported decision metadata on affinity reuse without recharging a decision", async () => {
+    let calls = 0;
+    const service = new AiDecideRouterService(
+      { aiDecideAffinity: "session" },
+      {
+        invoke: () => {
+          calls += 1;
+          return Promise.resolve({
+            ...responseFor("choice_1"),
+            model: "decision-backend",
+            usage: { input_tokens: 0, output_tokens: 3 },
+          });
+        },
+      },
+    );
+    const client = {} as WorkspaceClient;
+    const pool = candidates([endpoint("fast", "fast"), endpoint("thinking", "advanced")]);
+    const first = await service.route({
+      tier: "auto",
+      clients: [client],
+      session: session("metadata", "turn-1"),
+      messages: MESSAGES,
+      candidates: pool,
+    });
+    const second = await service.route({
+      tier: "auto",
+      clients: [client],
+      session: session("metadata", "turn-2"),
+      messages: MESSAGES,
+      candidates: pool,
+    });
+    assert.equal(calls, 1);
+    assert.equal(first.observation.decisionService, "ai-decide-v2");
+    assert.equal(second.observation.source, "affinity");
+    assert.equal(second.observation.decisionModel, "decision-backend");
+    assert.deepEqual(second.observation.usage, { inputTokens: 0, outputTokens: 3, totalTokens: 3 });
+    assert.deepEqual(
+      await service.decision([client], second.observation.decisionId!),
+      second.observation,
+    );
+    service.dispose();
+  });
+
   it("reuses session affinity without a router call in session mode and renews it", async () => {
     let calls = 0;
     const service = new AiDecideRouterService(
@@ -286,6 +329,9 @@ describe("AiDecideRouterService", () => {
         }),
     });
     assert.equal(result.observation.source, "fallback");
+    assert.equal(result.observation.decisionService, undefined);
+    assert.equal(result.observation.decisionModel, undefined);
+    assert.equal(result.observation.usage, undefined);
     assert.equal(result.ranked[0]?.endpoint.name, "default");
     service.dispose();
   });

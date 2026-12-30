@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
+import type { AiDecideInvoker } from "@dbx-tools/model";
 import { ModelRequestTerminalSchema, type ModelRequestTerminal } from "@dbx-tools/shared-model";
 import {
   AiDecideSessionResponseSchema,
@@ -392,6 +393,11 @@ describe("model gateway Express lifecycle", () => {
       await routed.text();
       const decisionId = routed.headers.get("x-dbx-tools-ai-decide-decision");
       assert.ok(decisionId);
+      assert.equal(routed.headers.get("x-dbx-tools-ai-decide-service"), "ai-decide-v2");
+      assert.equal(routed.headers.get("x-dbx-tools-ai-decide-decision-model"), "decision-backend");
+      assert.equal(routed.headers.get("x-dbx-tools-ai-decide-input-tokens"), "0");
+      assert.equal(routed.headers.get("x-dbx-tools-ai-decide-output-tokens"), "5");
+      assert.equal(routed.headers.get("x-dbx-tools-ai-decide-total-tokens"), "5");
 
       const found = new MockResponse();
       const foundBody = bodyOf(found);
@@ -401,7 +407,16 @@ describe("model gateway Express lifecycle", () => {
         found as unknown as express.Response,
       );
       assert.equal(found.statusCode, 200);
-      assert.equal(JSON.parse(await foundBody).decisionId, decisionId);
+      const decision = JSON.parse(await foundBody);
+      assert.equal(decision.decisionId, decisionId);
+      assert.equal(decision.decisionService, "ai-decide-v2");
+      assert.equal(decision.decisionModel, "decision-backend");
+      assert.deepEqual(decision.usage, { inputTokens: 0, outputTokens: 5, totalTokens: 5 });
+      assert.equal(found.headerValue("x-dbx-tools-ai-decide-service"), "ai-decide-v2");
+      assert.equal(found.headerValue("x-dbx-tools-ai-decide-decision-model"), "decision-backend");
+      assert.equal(found.headerValue("x-dbx-tools-ai-decide-input-tokens"), "0");
+      assert.equal(found.headerValue("x-dbx-tools-ai-decide-output-tokens"), "5");
+      assert.equal(found.headerValue("x-dbx-tools-ai-decide-total-tokens"), "5");
 
       const missing = new MockResponse();
       await sendAiDecideDecision(
@@ -449,6 +464,101 @@ describe("model gateway Express lifecycle", () => {
     } finally {
       await gateway.close();
       service.dispose();
+    }
+  });
+
+  it("reports originating decision metadata before streaming and retains it on session reuse", async () => {
+    let calls = 0;
+    const { gateway, service } = aiDecideGateway(() => {
+      calls += 1;
+      return Promise.resolve({
+        response: { answers: { selection: { type: "choice", choice: "choice_1" } } },
+        metadata: { version: "2.0", model: "backend", usage: { output_tokens: 0 } },
+      });
+    });
+    const stream = 'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\ndata: [DONE]\n\n';
+    (gateway as unknown as { executor: { forward: () => Promise<Response> } }).executor.forward =
+      () =>
+        Promise.resolve(new Response(stream, { headers: { "content-type": "text/event-stream" } }));
+    try {
+      for (const source of ["router", "affinity"]) {
+        const routed = await gateway.inference(
+          "openai-chat",
+          {
+            model: "ai-decide-auto",
+            stream: true,
+            messages: [{ role: "user", content: "route this" }],
+          },
+          new Headers({ "x-dbx-tools-session-id": "stream-session" }),
+          new AbortController().signal,
+        );
+        assert.equal(routed.headers.get("content-type"), "text/event-stream");
+        assert.equal(routed.headers.get("x-dbx-tools-ai-decide-source"), source);
+        assert.equal(routed.headers.get("x-dbx-tools-ai-decide-service"), "ai-decide-v2");
+        assert.equal(routed.headers.get("x-dbx-tools-ai-decide-decision-model"), "backend");
+        assert.equal(routed.headers.get("x-dbx-tools-ai-decide-input-tokens"), null);
+        assert.equal(routed.headers.get("x-dbx-tools-ai-decide-output-tokens"), "0");
+        assert.equal(routed.headers.get("x-dbx-tools-ai-decide-total-tokens"), null);
+        assert.equal(await routed.text(), stream);
+        const decisionId = routed.headers.get("x-dbx-tools-ai-decide-decision");
+        assert.ok(decisionId);
+        const found = new MockResponse();
+        const foundBody = bodyOf(found);
+        await sendAiDecideDecision(
+          gateway,
+          new MockRequest({}, { decisionId }) as unknown as express.Request,
+          found as unknown as express.Response,
+        );
+        const decision = JSON.parse(await foundBody);
+        assert.deepEqual(decision.usage, { outputTokens: 0 });
+        assert.equal(decision.source, source);
+        for (const name of [
+          "service",
+          "decision-model",
+          "input-tokens",
+          "output-tokens",
+          "total-tokens",
+        ]) {
+          const header = `x-dbx-tools-ai-decide-${name}`;
+          assert.equal(found.headerValue(header) ?? null, routed.headers.get(header));
+        }
+      }
+      assert.equal(calls, 1);
+    } finally {
+      await gateway.close();
+      service.dispose();
+    }
+  });
+
+  it("omits unreported usage and identity headers, including on fail-open fallback", async () => {
+    for (const failOpen of [false, true]) {
+      const { gateway, service } = aiDecideGateway(() =>
+        failOpen
+          ? Promise.reject(new Error("Decision unavailable"))
+          : Promise.resolve({
+              response: { answers: { selection: { type: "choice", choice: "choice_1" } } },
+              metadata: { version: "2.0" },
+            }),
+      );
+      try {
+        const routed = await gateway.inference(
+          "openai-chat",
+          { model: "ai-decide-auto", messages: [{ role: "user", content: "route this" }] },
+          new Headers(),
+          new AbortController().signal,
+        );
+        assert.equal(
+          routed.headers.get("x-dbx-tools-ai-decide-service"),
+          failOpen ? null : "ai-decide-v2",
+        );
+        for (const name of ["decision-model", "input-tokens", "output-tokens", "total-tokens"]) {
+          assert.equal(routed.headers.get(`x-dbx-tools-ai-decide-${name}`), null);
+        }
+        await routed.text();
+      } finally {
+        await gateway.close();
+        service.dispose();
+      }
     }
   });
 
@@ -515,18 +625,25 @@ describe("model gateway Express lifecycle", () => {
 });
 
 /** Gateway whose AI Decide router always picks the first offered model; upstream sends are stubbed. */
-function aiDecideGateway(): { gateway: ModelGateway; service: AiDecideRouterService } {
+function aiDecideGateway(invoke?: AiDecideInvoker): {
+  gateway: ModelGateway;
+  service: AiDecideRouterService;
+} {
   const service = new AiDecideRouterService(
     {},
     {
-      invoke: () =>
-        Promise.resolve({
-          response: {
-            answers: { selection: { type: "choice", choice: "choice_1", confidence: 1 } },
-          },
-          metadata: { version: "2.0" },
-          error_message: null,
-        }),
+      invoke:
+        invoke ??
+        (() =>
+          Promise.resolve({
+            response: {
+              answers: { selection: { type: "choice", choice: "choice_1", confidence: 1 } },
+            },
+            metadata: { version: "2.0" },
+            model: "decision-backend",
+            usage: { input_tokens: 0, output_tokens: 5 },
+            error_message: null,
+          })),
     },
   );
   const client = {
@@ -566,7 +683,7 @@ function registry(targets: ModelTarget[]): ModelRegistry {
       return targets;
     },
     async resolve(query) {
-      return targets.find((target) => target.id === query);
+      return query === undefined ? targets[0] : targets.find((target) => target.id === query);
     },
     async refresh() {},
   };

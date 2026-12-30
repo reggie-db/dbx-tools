@@ -9,6 +9,7 @@ import {
   AI_DECIDE_SELECTION_DEFAULTS,
   aiDecideInputBytes,
   type AiDecideRequest,
+  type ModelTokenUsage,
 } from "@dbx-tools/shared-model";
 import { experimental_decide } from "ai";
 import {
@@ -80,6 +81,109 @@ describe("selectWithAiDecide", () => {
       confidence: { severity: 0.9 },
       explanation: { severity: "The migration changes persistent state." },
     });
+  });
+
+  it("passes only valid reported usage and model identity to the AI SDK", async () => {
+    const cases: Array<{
+      raw: Record<string, unknown>;
+      expectedUsage: ModelTokenUsage;
+      expectedModel: string;
+    }> = [
+      {
+        raw: { model: "decision-backend", usage: { input_tokens: 0, output_tokens: 12 } },
+        expectedUsage: { inputTokens: 0, outputTokens: 12, totalTokens: 12 },
+        expectedModel: "decision-backend",
+      },
+      {
+        raw: {
+          metadata: { version: "2.0", model: "backend-metadata", usage: { input_tokens: 4 } },
+        },
+        expectedUsage: { inputTokens: 4, outputTokens: undefined, totalTokens: undefined },
+        expectedModel: "backend-metadata",
+      },
+      {
+        raw: { usage: { input_tokens: Number.NaN, output_tokens: 0 } },
+        expectedUsage: { inputTokens: undefined, outputTokens: 0, totalTokens: undefined },
+        expectedModel: "ai-decide-v2",
+      },
+      {
+        raw: { model: "ai-decide-v2" },
+        expectedUsage: { inputTokens: undefined, outputTokens: undefined, totalTokens: undefined },
+        expectedModel: "ai-decide-v2",
+      },
+      ...[undefined, null, "bad", {}, { input_tokens: -1, output_tokens: "5" }].map((usage) => ({
+        raw: { model: "bad\nheader", usage },
+        expectedUsage: { inputTokens: undefined, outputTokens: undefined, totalTokens: undefined },
+        expectedModel: "ai-decide-v2",
+      })),
+    ];
+    for (const { raw, expectedUsage, expectedModel } of cases) {
+      const result = await experimental_decide({
+        model: createDatabricksDecisionModel({
+          client,
+          invoke: () =>
+            Promise.resolve({
+              response: { answers: { selection: { type: "choice", choice: "a" } } },
+              metadata: { version: "2.0" },
+              ...raw,
+            }),
+        }),
+        state: [{ type: "text", text: "Choose." }],
+        questions: {
+          selection: { type: "choice", instructions: "Choose A.", criteria: { a: "A" } },
+        },
+        maxRetries: 0,
+      });
+      assert.deepEqual(result.usage, expectedUsage);
+      assert.equal(result.response.modelId, expectedModel);
+      assert.equal(
+        result.providerMetadata?.databricks?.decisionModel,
+        expectedModel === "ai-decide-v2" ? undefined : expectedModel,
+      );
+    }
+  });
+
+  it("does not infer underlying identity or decision usage from SDK defaults or context estimates", async () => {
+    const result = await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Choose." }], estimatedInputTokens: 100 },
+        candidates: [candidate("fast", "fast")],
+      },
+      {
+        invoke: () =>
+          Promise.resolve({
+            response: { answers: { selection: { type: "choice", choice: "choice_1" } } },
+            metadata: { version: "2.0" },
+          }),
+      },
+    );
+    assert.equal(result.observation.decisionService, "ai-decide-v2");
+    assert.equal(result.observation.decisionModel, undefined);
+    assert.equal(result.observation.usage, undefined);
+  });
+
+  it("preserves reported total usage instead of replacing it with the SDK sum", async () => {
+    const result = await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Choose." }] },
+        candidates: [candidate("fast", "fast")],
+      },
+      {
+        invoke: () =>
+          Promise.resolve({
+            response: { answers: { selection: { type: "choice", choice: "choice_1" } } },
+            metadata: {
+              version: "2.0",
+              model: "backend",
+              usage: { input_tokens: 2, output_tokens: 3, total_tokens: 8 },
+            },
+          }),
+      },
+    );
+    assert.equal(result.observation.decisionModel, "backend");
+    assert.deepEqual(result.observation.usage, { inputTokens: 2, outputTokens: 3, totalTokens: 8 });
   });
 
   it("sends one v2 request across catalog tiers and validates the selected combination", async () => {

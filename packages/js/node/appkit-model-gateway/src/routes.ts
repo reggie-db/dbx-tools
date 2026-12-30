@@ -14,7 +14,11 @@ import {
   type ClientProtocol,
   type ModelRequestTerminal,
 } from "@dbx-tools/shared-model";
-import { AiDecideUpgradeInputSchema, MODEL_GATEWAY_ROUTES } from "@dbx-tools/shared-model-gateway";
+import {
+  AiDecideUpgradeInputSchema,
+  aiDecideReportedHeaders,
+  MODEL_GATEWAY_ROUTES,
+} from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
 import { ModelGateway, ModelGatewayError } from "./gateway.ts";
@@ -118,6 +122,9 @@ export async function sendAiDecideDecision(
   try {
     const decision = await gateway.aiDecideDecision(String(request.params.decisionId));
     if (!decision) return sendNotFound(response, "AI Decide decision was not found");
+    for (const [name, value] of Object.entries(aiDecideReportedHeaders(decision))) {
+      response.setHeader(name, value);
+    }
     response.json(decision);
   } catch (error) {
     sendError("openai-responses", response, error);
