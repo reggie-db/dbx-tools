@@ -345,6 +345,7 @@ function buildSupportDefinition(
           prefix: "",
           // The Brand Generator agent owns these, so there is one way to change a brand.
           except: [
+            "create_brand",
             "generate_brand",
             "start_brand_generation",
             "get_brand_generation",

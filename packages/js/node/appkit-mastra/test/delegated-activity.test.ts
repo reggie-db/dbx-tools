@@ -151,6 +151,67 @@ describe("delegated activity", () => {
   }
 
   for (const backgroundTurns of [false, true]) {
+    it(`tells the calling agent what a failed child saved (backgroundTurns: ${backgroundTurns})`, async () => {
+      const base = { ambientTools: false, backgroundTurns, workspace: () => undefined };
+      const saving = scripted({ tool: "save", input: { name: "q4" } });
+      let steps = 0;
+      const failing = new MastraLanguageModelV2Mock({
+        doStream: async (options) => {
+          if (steps++ > 0) throw new Error("model unavailable");
+          return saving.doStream(options);
+        },
+      });
+      const seen: string[] = [];
+      const calling = scripted({ tool: "agent-builder", input: { prompt: "Build." } });
+      const main = new MastraLanguageModelV2Mock({
+        doStream: async (options) => {
+          seen.push(JSON.stringify(options.prompt));
+          return calling.doStream(options);
+        },
+      });
+      const built = await buildAgents({
+        config: {
+          agentMaxStepsCheck: false,
+          genieOne: false,
+          workspaceSkills: false,
+          agents: {
+            main: { ...base, instructions: "Delegate.", agents: ["builder"], model: main },
+            builder: {
+              ...base,
+              description: "Builds.",
+              instructions: "Build.",
+              tools: {
+                save: createTool({
+                  id: "save",
+                  description: "Save.",
+                  inputSchema: z.object({ name: z.string() }),
+                  execute: async () => ({ ok: true }),
+                }),
+              },
+              model: failing,
+              savedWork: (results) =>
+                `Saved ${results.map(({ args }) => (args as { name: string }).name).join()}.`,
+            },
+          },
+        },
+        context: { getPlugins: () => new Map() },
+        log: logger("test/delegated-activity"),
+      });
+      const mastra = new Mastra({
+        agents: built.agents,
+        storage: new InMemoryStore(),
+        logger: false,
+      });
+      const run = await mastra.getAgent("main").stream("Go", {
+        requestContext: new RequestContext(),
+      });
+      for await (const _ of run.fullStream);
+      assert.match(seen.at(-1)!, /model unavailable/);
+      assert.match(seen.at(-1)!, /Saved q4\./);
+    });
+  }
+
+  for (const backgroundTurns of [false, true]) {
     it(`ends the call of a child tool that threw with its error (backgroundTurns: ${backgroundTurns})`, async () => {
       const base = { ambientTools: false, backgroundTurns, workspace: () => undefined };
       const built = await buildAgents({

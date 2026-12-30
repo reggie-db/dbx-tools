@@ -1,5 +1,9 @@
 /** Verify a delivered deck with the slides service's own checks, then by looking at it. */
-import type { CompletionCheckContext, MastraTools } from "@dbx-tools/appkit-mastra";
+import type {
+  CompletionCheckContext,
+  DelegatedToolResult,
+  MastraTools,
+} from "@dbx-tools/appkit-mastra";
 import { log, toError } from "@dbx-tools/shared-core";
 import { SLIDES_PLUGIN_NAME, slidesDeckLink } from "@dbx-tools/shared-slides";
 import { createScorer } from "@mastra/core/evals";
@@ -20,6 +24,51 @@ export function linkedDeckId(reply: string): string | undefined {
   const rest = reply.slice(start + before!.length);
   const id = rest.slice(0, Math.max(0, rest.indexOf(after!)));
   return /^[a-z0-9][a-z0-9-]*$/i.test(id) ? id : undefined;
+}
+
+const DeckIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]*$/i);
+
+/** Where a finished call can name its deck: a slides tool's own fields, or a Code Mode program. */
+const DeckCallSchema = z
+  .object({
+    args: z
+      .object({
+        targetDeck: DeckIdSchema.optional().catch(undefined).describe("Deck a slides tool used."),
+        code: z.string().optional().catch(undefined).describe("Code Mode program."),
+      })
+      .optional()
+      .catch(undefined)
+      .describe("Tool input."),
+    result: z
+      .object({
+        result: z
+          .object({
+            deckId: DeckIdSchema.optional().catch(undefined).describe("Deck the program returned."),
+          })
+          .optional()
+          .catch(undefined)
+          .describe("Value a Code Mode program returned."),
+      })
+      .optional()
+      .catch(undefined)
+      .describe("Tool output."),
+  })
+  .describe("Fields of a tool call that can name a deck.");
+
+/** A deck id written into a program, such as `targetDeck: "q4-review"` or `const deck = "q4-review"`. */
+const DECK_IN_CODE = /\b(?:targetDeck|deckId|deck)["']?\s*[:=]\s*["'`]([a-z0-9][a-z0-9-]*)["'`]/gi;
+
+/** Deck a run used last, so a run that fails can still name it. */
+export function lastDeckId(results: readonly DelegatedToolResult[]): string | undefined {
+  for (const entry of [...results].reverse()) {
+    const { args, result } = DeckCallSchema.parse(entry);
+    const deck =
+      args?.targetDeck ??
+      result?.result?.deckId ??
+      [...(args?.code ?? "").matchAll(DECK_IN_CODE)].at(-1)?.[1];
+    if (deck) return deck;
+  }
+  return undefined;
 }
 
 const ValidationSchema = z

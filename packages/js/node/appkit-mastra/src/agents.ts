@@ -56,6 +56,7 @@ import {
 } from "@dbx-tools/shared-core";
 import { TOOL_PROGRESS_PART_TYPE, ToolProgressEventSchema } from "@dbx-tools/shared-mastra";
 import type {
+  DelegationCompleteContext,
   AgentConfig,
   AgentExecutionOptions,
   AgentInstructions,
@@ -376,6 +377,11 @@ export interface CompletionCheckContext {
   models(...modelIds: string[]): Promise<ModelWithRetries[]>;
 }
 
+/** One tool a delegated agent ran, as Mastra reports it to the calling agent. */
+export type DelegatedToolResult = NonNullable<
+  DelegationCompleteContext["result"]["subAgentToolResults"]
+>[number];
+
 /**
  * A code-defined Mastra agent. Mirrors the shape AppKit's `agents`
  * plugin uses for `AgentDefinition`. The registry key under
@@ -449,6 +455,11 @@ export interface MastraAgentDefinition<
   errorProcessors?: AgentConfig["errorProcessors"];
   /** Registry ids of agents this one delegates to through Mastra's native subagents. */
   agents?: readonly string[];
+  /**
+   * Describe work a delegated run of this agent saved before it failed, from the tools it
+   * ran. The calling agent receives the text with the failure, so it can still pass it on.
+   */
+  savedWork?: (toolResults: readonly DelegatedToolResult[]) => string | undefined;
   /** Per-agent durable background-turn override. Defaults to the plugin setting. */
   backgroundTurns?: boolean;
   /**
@@ -793,14 +804,25 @@ async function resolveMastraTools<
 /**
  * Tell each delegated run which call started it, and give it its own step budget. The calling
  * model fills in `maxSteps` as a guess, and a low one ends the run with its work unfinished.
+ * A failed run still reports what its agent saved.
  * The agent's own delegation hooks still apply.
  */
 function trackedDelegation(
   delegation: AgentExecutionOptions["delegation"],
   maxStepsFor: (agentId: string) => Promise<number>,
+  savedWorkFor: (agentId: string) => MastraAgentDefinition["savedWork"],
 ): NonNullable<AgentExecutionOptions["delegation"]> {
   return {
     ...delegation,
+    onDelegationComplete: async (context) => {
+      const result = await delegation?.onDelegationComplete?.(context);
+      if (context.success) return result;
+      const saved = savedWorkFor(context.primitiveId)?.(context.result.subAgentToolResults ?? []);
+      // Mastra uses `resultText` as the failure message the calling agent reads.
+      return saved
+        ? { ...result, resultText: `${toError(context.error).message}\n${saved}` }
+        : result;
+    },
     onDelegationStart: async (context) => {
       context.requestContext.set(MASTRA_DELEGATION_CALL_KEY, context.toolCallId);
       const result = await delegation?.onDelegationStart?.(context);
@@ -1151,14 +1173,18 @@ export async function buildAgents(opts: {
           ...definitionOptions,
           ...(def.agents?.length
             ? {
-                delegation: trackedDelegation(def.defaultOptions?.delegation, async (agentId) => {
-                  const { maxSteps } = await stepBudgetOptions(
-                    config,
-                    maxStepsOf(definitions[agentId]),
-                  );
-                  // Mastra cannot clear the calling model's own guess, so lift it instead.
-                  return maxSteps ?? Number.MAX_SAFE_INTEGER;
-                }),
+                delegation: trackedDelegation(
+                  def.defaultOptions?.delegation,
+                  async (agentId) => {
+                    const { maxSteps } = await stepBudgetOptions(
+                      config,
+                      maxStepsOf(definitions[agentId]),
+                    );
+                    // Mastra cannot clear the calling model's own guess, so lift it instead.
+                    return maxSteps ?? Number.MAX_SAFE_INTEGER;
+                  },
+                  (agentId) => definitions[agentId]?.savedWork,
+                ),
               }
             : {}),
           ...(def.isTaskComplete
@@ -1506,10 +1532,16 @@ function resolveRunModel(
         "Records the model serving each step and uses the resuming request's credential after a run resumes.",
       async processInputStep({ model: current, requestContext }) {
         if (!requestContext) return undefined;
-        const started = selected.get(requestContext);
-        if (started) {
-          started.find(({ model }) => model.modelId === current.modelId)?.select(requestContext);
-          return undefined;
+        const own = selected
+          .get(requestContext)
+          ?.find(({ model }) => model.modelId === current.modelId);
+        if (own) {
+          own.select(requestContext);
+          // Mastra also resolves a delegated agent's model for the resuming request, but the
+          // resumed run still holds the model it started with.
+          return current === (own.model as unknown)
+            ? undefined
+            : { model: own.model as unknown as ProcessInputStepResult["model"] };
         }
         const models = renewed.get(requestContext) ?? new Map<string, Promise<SelectedModel>>();
         renewed.set(requestContext, models);

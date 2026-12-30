@@ -48,7 +48,7 @@ export * as workspaces from "./src/workspaces.ts";
 export * from "./src/workspaces.ts";
 export * as writer from "./src/writer.ts";
 export { tool, createAgent, FALLBACK_AGENT_ID, DEFAULT_AGENT_MAX_STEPS, backgroundTurnsAvailable, DEFAULT_TOOL_WORKFLOW_INSTRUCTIONS, MCP_SKILL_ROUTING_INSTRUCTIONS, CODE_MODE_ROUTING_INSTRUCTIONS, DEFAULT_STYLE_INSTRUCTIONS, buildAgents, approvalGatedToolIds } from "./src/agents.ts";
-export type { MastraTools, AppKitToolOptions, ToolkitOptions, MastraPluginToolkitProvider, MastraPlugins, MastraAgentTools, MastraToolsFn, MastraAgentWorkspaceResolver, CompletionCheckContext, MastraAgentDefinition, AnyMastraAgentDefinition, MastraStorageConfigOverride, MastraMemoryConfigOverride, AgentDefaultModel, BuiltAgents, MastraOutputProcessorFactory } from "./src/agents.ts";
+export type { MastraTools, AppKitToolOptions, ToolkitOptions, MastraPluginToolkitProvider, MastraPlugins, MastraAgentTools, MastraToolsFn, MastraAgentWorkspaceResolver, CompletionCheckContext, DelegatedToolResult, MastraAgentDefinition, AnyMastraAgentDefinition, MastraStorageConfigOverride, MastraMemoryConfigOverride, AgentDefaultModel, BuiltAgents, MastraOutputProcessorFactory } from "./src/agents.ts";
 export { summarizeApproval } from "./src/approval-summary.ts";
 export { chartPlanSchema, planToEchartsOption, CHART_TASK_BUDGET_MS, chartPlannerRequestSchema, chartToolOutputSchema, prepareChart, fetchChart, buildRenderDataTool } from "./src/chart.ts";
 export type { ChartPlannerRequest, ChartToolOutput, PrepareChartOptions, FetchChartOptions } from "./src/chart.ts";

@@ -135,6 +135,8 @@ pass straight to Mastra:
   to a tool that takes a file.
 - `agents`: ids of registered agents this one can delegate to. Mastra gives the
   parent an `agent-<id>` tool and passes the conversation, including attached files.
+- `savedWork(toolResults)`: describe what a delegated run saved before it failed. The
+  parent receives the text with the error, so it can still give the user the result.
 
 List an agent's id in `mcp.featuredAgents` to give MCP clients an `agent_<id>` tool.
 

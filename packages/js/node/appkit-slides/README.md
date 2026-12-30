@@ -127,7 +127,10 @@ the native `dbx-slides-whole-deck` and `dbx-slides-bulk-edit` skills. It plans t
 sequence first, fills the skills' editorial layouts and deck templates in place, runs
 writes from Code Mode, looks at the rendered result and fixes problems. It reuses a saved
 brand, or creates one, when `generator()` is registered, and places the photos that brand
-collected from the official website.
+collected from the official website. It cannot change or regenerate a saved brand.
+
+If a delegated build fails after it started a deck, the calling agent receives the deck's
+link with the error. The deck keeps every change saved up to that point.
 
 A run is not finished until the deck validates, has no severity 3 lint finding and
 has no empty placeholder. A second model then looks at every slide, up to twice, and

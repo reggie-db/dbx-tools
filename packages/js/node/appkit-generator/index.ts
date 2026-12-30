@@ -31,7 +31,7 @@ export type { BrandArtworkInput, BrandArtworkGenerator } from "./src/artwork.ts"
 export { isFirstPartyAsset, discoverBrandAssets, discoverPagePhotos, discoverMobileAppVisuals } from "./src/assets.ts";
 export type { DiscoveredBrandAssets, DiscoveredMobileAppVisuals, DiscoveredPhoto } from "./src/assets.ts";
 export { brandGenerator } from "./src/brand-generator.ts";
-export { updateBrandHistory, editBrandHistory, mergeBrandHistory } from "./src/brand-history.ts";
+export { findSavedBrand, updateBrandHistory, editBrandHistory, mergeBrandHistory } from "./src/brand-history.ts";
 export { DEFAULT_GENERATOR_TIMEOUT_MS, GeneratorConfigSchema, GENERATOR_CONFIG_SCHEMA, resolveGeneratorConfig } from "./src/config.ts";
 export type { GeneratorPluginConfig, ResolvedGeneratorConfig } from "./src/config.ts";
 export { buildGeneratorDashboard, createGeneratorDashboard } from "./src/dashboard.ts";

@@ -439,3 +439,128 @@ describe("Mastra tools whose credential is rejected partway", () => {
     assert.equal((await run(program(["lookup"], true))).success, true);
   });
 });
+
+/** The endpoint's answer to an expired user token, which the AI SDK keeps as response fields. */
+const expiredToken = () =>
+  new Response("Invalid Token", {
+    status: 403,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "www-authenticate":
+        'Bearer error="invalid_token", error_description="The access token expired"',
+    },
+  });
+
+describe("a delegated agent whose credential expires mid-run", () => {
+  const FALLBACK = "databricks-meta-llama-3-1-8b-instruct";
+
+  for (const durable of [false, true]) {
+    const kind = durable ? "durable" : "plain";
+
+    it(`pauses the ${kind} main run without trying fallback models, then finishes it`, async () => {
+      const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
+      const calls: string[] = [];
+      let expired = false;
+      let answered = 0;
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const call = new Request(input as string, init);
+        if (!call.url.startsWith(host)) return originalFetch(input, init);
+        if (call.method !== "POST") {
+          return Response.json({
+            endpoints: [MODEL, FALLBACK].map((name) => ({ name, task: "llm/v1/chat" })),
+          });
+        }
+        const body = (await call.json()) as { model?: string; messages: unknown };
+        const child = JSON.stringify(body.messages).includes("Build the deck.");
+        const token = call.headers.get("authorization")!;
+        calls.push(`${child ? "child" : "parent"} ${token}`);
+        if (expired && token === "Bearer first") return expiredToken();
+        const frame = (delta: object, finish_reason: string | null) =>
+          `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 0, model: MODEL, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+        const [name, args] = child ? ["save", "{}"] : ["agent-builder", '{"prompt":"go"}'];
+        const toolCall = { index: 0, id: `call-${answered}`, type: "function" };
+        const wantsTool = child ? token === "Bearer first" : answered === 0;
+        answered += 1;
+        const frames = wantsTool
+          ? frame(
+              {
+                role: "assistant",
+                tool_calls: [{ ...toolCall, function: { name, arguments: args } }],
+              },
+              null,
+            ) + frame({}, "tool_calls")
+          : frame({ role: "assistant", content: "Done." }, null) + frame({}, "stop");
+        return new Response(`${frames}data: [DONE]\n\n`, {
+          headers: { "content-type": "text/event-stream" },
+        });
+      }) as typeof fetch;
+      const plain = { ambientTools: false, codeMode: false as const, workspace: () => undefined };
+      const built = await buildAgents({
+        config: {
+          agentMaxStepsCheck: false,
+          backgroundTurns: durable ? undefined : false,
+          agents: {
+            support: { ...plain, instructions: "Delegate.", model: MODEL, agents: ["builder"] },
+            builder: {
+              ...plain,
+              description: "Builds a deck.",
+              instructions: "Build the deck.",
+              model: [MODEL, FALLBACK],
+              modelOverride: false,
+              tools: () => ({
+                save: createTool({
+                  id: "save",
+                  description: "Save the deck.",
+                  inputSchema: z.object({}),
+                  execute: async () => {
+                    expired = true;
+                    return "saved";
+                  },
+                }),
+              }),
+            },
+          },
+        },
+        context: undefined,
+        log: log.logger("test/credential-pause"),
+      });
+      const mastra = new Mastra({
+        agents: built.agents,
+        storage: new InMemoryStore(),
+        logger: false,
+      });
+      const agent = mastra.getAgent("support");
+      const run = await agent.stream("Make a deck", {
+        requestContext: signedIn(host, "first", 600_000),
+        closeOnSuspend: true,
+      });
+      const chunks = await read(run);
+      assert.deepEqual(
+        chunks.filter(({ type }) => type === "error" || type === "tool-error"),
+        [],
+      );
+      // The expired token is tried once on the child's first model, never on its fallback.
+      assert.deepEqual(calls, ["parent Bearer first", "child Bearer first", "child Bearer first"]);
+      const { runs } = await agent.listSuspendedRuns({ resourceId: "alice", threadId: "thread" });
+      const pending = runs.find((entry) => entry.runId === run.runId)!.toolCalls[0]!;
+      assert.deepEqual(pending.suspendPayload, { reason: "reauth-required", trigger: "rejected" });
+
+      const resumed = await agent.resumeStream(
+        { reauthorized: true },
+        {
+          runId: run.runId,
+          toolCallId: pending.toolCallId,
+          requestContext: signedIn(host, "second", 600_000),
+        },
+      );
+      const after = await read(resumed);
+      assert.deepEqual(
+        after.filter(({ type }) => type === "error" || type === "tool-error"),
+        [],
+      );
+      assert.match(text(after), /Done\./);
+      assert.deepEqual(calls.slice(3), ["child Bearer second", "parent Bearer second"]);
+      await mastra.shutdown();
+    });
+  }
+});

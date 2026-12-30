@@ -9,6 +9,17 @@ import {
   type UpdateBrandHistoryRequest,
 } from "@dbx-tools/shared-generator";
 
+/** Saved brand a name refers to, by its display names or the name it was requested with. */
+export function findSavedBrand(
+  current: readonly BrandHistoryEntry[],
+  name: string,
+): BrandHistoryEntry | undefined {
+  const key = (value: string | undefined) => value?.trim().toLowerCase();
+  return current.find(({ request, package: saved }) =>
+    [request.name, saved.brand.name, saved.brand.shortName].some((each) => key(each) === key(name)),
+  );
+}
+
 /** Add or replace one request-derived brand and retain the newest bounded list. */
 export function updateBrandHistory(
   current: readonly BrandHistoryEntry[],

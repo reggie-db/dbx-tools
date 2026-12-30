@@ -7,17 +7,17 @@
  * @module
  */
 import { createAgent, type MastraAgentDefinition } from "@dbx-tools/appkit-mastra";
-import { SLIDES_PLUGIN_NAME } from "@dbx-tools/shared-slides";
+import { SLIDES_PLUGIN_NAME, slidesDeckLink } from "@dbx-tools/shared-slides";
 import { StreamErrorRetryProcessor } from "@mastra/core/processors";
 
-import { DECK_LINK, deckCompletion } from "./_deck-completion.ts";
+import { DECK_LINK, deckCompletion, lastDeckId } from "./_deck-completion.ts";
 
 /** Tools whose results the model has to see, so they stay outside Code Mode. */
 const DIRECT_TOOLS = [
   "list_brands",
   "get_brand",
   "get_default_brand",
-  "generate_brand",
+  "create_brand",
   `${SLIDES_PLUGIN_NAME}_deck_render`,
   `${SLIDES_PLUGIN_NAME}_deck_sheet`,
 ];
@@ -50,9 +50,11 @@ const INSTRUCTIONS = [
   "   slides from the editorial index and read the card of each layout you choose. Return only the",
   "   sections and slots you need. Brand tools are direct calls outside Code Mode.",
   "2. For a new deck about any organization or product, call list_brands first and read its saved",
-  "   brand with get_brand. If it has none, create it with generate_brand. Do this even when the",
+  "   brand with get_brand. If it has none, create it with create_brand. Do this even when the",
   "   content is invented or the request says unofficial. Use get_default_brand only when the deck is",
-  "   about no organization, or when generate_brand fails. For an existing deck, keep its brand and style unless asked to change them;",
+  "   about no organization, or when create_brand fails. A saved brand is used as it is: never create",
+  "   it again to find another logo, image or color; work with what it has and say what is missing.",
+  "   For an existing deck, keep its brand and style unless asked to change them;",
   "   read neighboring and typical slides first and save a named version before touching more than three.",
   "   Set a new deck's display and text fonts from the brand with deck_brand_set. When the brand's",
   "   typography has faces or a webFont with a fileRef, use those files even if the typeface is",
@@ -65,7 +67,7 @@ const INSTRUCTIONS = [
   "   image and visual focus. Pick a starter whose sequence fits, fill it in place and add missing layouts",
   "   from the skills. If no starter fits the length or story, assemble individual skill slides from blank.",
   "   Mix light evidence pages with a bold opener, a numerical or visual high point and a clear decision.",
-  "4. Confirm the target with deck_get_info. In the write program fetch the chosen slide files in parallel",
+  "4. Return deckId from the program that creates a deck. Confirm the target with deck_get_info. In the write program fetch the chosen slide files in parallel",
   "   and JSON.parse each contents[0].text. Use those actual objects or the starter's slides as the basis",
   "   for most pages. Fill by block id and pointer, preserve distinctive geometry, labels and rules, remove",
   "   unused prompts and notes, recompute data geometry. Adapt, don't rebuild from memory. Return component",
@@ -124,11 +126,18 @@ export function deckBuilder(overrides: Partial<MastraAgentDefinition> = {}): Mas
     tools: async (plugins) =>
       (await plugins.generator?.toolkit({
         prefix: "",
-        only: ["list_brands", "get_brand", "get_default_brand", "generate_brand"],
+        only: ["list_brands", "get_brand", "get_default_brand", "create_brand"],
       })) ?? {},
     workspace: () => undefined,
     codeMode: { transport: "auto", direct: DIRECT_TOOLS, timeout: 120_000 },
     attachmentReferences: true,
+    savedWork: (toolResults) => {
+      const deck = lastDeckId(toolResults);
+      return deck
+        ? `It stopped while working on [this deck](${slidesDeckLink(deck)}), which keeps every change ` +
+            "saved so far. Give the user that link and say the deck may be unfinished."
+        : undefined;
+    },
     isTaskComplete: deckCompletion({
       models: [DESIGN_MODEL, LAST_MODEL],
       rounds: REVIEW_ROUNDS,

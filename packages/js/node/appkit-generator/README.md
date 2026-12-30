@@ -126,6 +126,9 @@ and item counts. `start_brand_generation` returns immediately; read its events
 with `get_brand_generation`. Cancelling observation does not cancel the durable
 run; use `cancel_brand_generation` explicitly.
 
+`create_brand` returns the caller's saved brand when one has that name, and otherwise
+generates and saves it. Give it to agents that need a brand but must not replace one.
+
 Read-only tools cover saved-brand reads and KPI research plus typed planning. Mutating tools
 provision schemas, materialize data, and create dashboard or Genie assets under
 the requesting user's OBO context. They are never auto-inherited.

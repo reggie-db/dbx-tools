@@ -227,6 +227,32 @@ describe("withCaller", () => {
     assert.equal(suspensions.length, 1);
   });
 
+  it("reads a model error's 403 invalid token as a rejected credential", async () => {
+    // AI SDK model errors keep the response apart from the message.
+    const modelError = (response: object) =>
+      Object.assign(new Error("Forbidden"), { statusCode: 403 }, response);
+    const expired = 'Bearer error="invalid_token", error_description="The access token expired"';
+    for (const response of [
+      { responseHeaders: { "www-authenticate": expired }, responseBody: "Invalid Token" },
+      { responseBody: "Invalid Token" },
+    ]) {
+      const { tool, suspensions } = toolContext(userContext("alice"));
+      await withCaller(tool, { ...options, replaySafe: true }, async () => {
+        throw new Error("model call failed", { cause: modelError(response) });
+      });
+      assert.equal(suspensions.length, 1);
+    }
+
+    const denied = toolContext(userContext("alice"));
+    await assert.rejects(
+      withCaller(denied.tool, { ...options, replaySafe: true }, async () => {
+        throw modelError({ responseBody: "User does not have permission on this endpoint" });
+      }),
+      /Forbidden/,
+    );
+    assert.equal(denied.suspensions.length, 0);
+  });
+
   it("fails rather than suspending again after a continuation", async () => {
     const { tool, suspensions } = toolContext(userContext("alice", 1_000), { reauthorized: true });
     await assert.rejects(

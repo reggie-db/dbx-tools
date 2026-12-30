@@ -3,7 +3,8 @@ import { describe, expect, it } from "bun:test";
 import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
-import { deckCompletion, type DeckReview } from "../src/_deck-completion.ts";
+import { deckBuilder } from "../src/deck-builder.ts";
+import { deckCompletion, type DeckReview, lastDeckId } from "../src/_deck-completion.ts";
 
 const PIXEL =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -152,5 +153,41 @@ describe("deck completion check", () => {
   it("delivers a valid deck when the reviewer is unavailable", async () => {
     const { check } = checker({ problems: new Error("Rate limit exceeded"), review: REVIEW });
     expect((await check(DECK)).score).toBe(1);
+  });
+});
+
+describe("deck a failed run was working on", () => {
+  const call = (toolName: string, args: object, result: unknown = {}) => ({
+    toolName,
+    toolCallId: toolName,
+    args,
+    result,
+  });
+
+  it("reads the last deck from direct calls, programs and program results", () => {
+    const direct = call("slides_deck_render", { targetDeck: "q4-review" });
+    const program = (code: string) => call("execute_typescript", { code }, { success: true });
+    expect(lastDeckId([direct])).toBe("q4-review");
+    for (const code of [
+      'const targetDeck="q4-review"; await external_slides_deck_lint({ targetDeck });',
+      'await external_slides_deck_get_info({ targetDeck: "q4-review" });',
+      "const deck = 'q4-review';",
+    ]) {
+      expect(lastDeckId([program(code)])).toBe("q4-review");
+    }
+    const created = { success: true, result: { deckId: "new-deck", revision: 1 } };
+    expect(lastDeckId([direct, call("execute_typescript", { code: "" }, created)])).toBe(
+      "new-deck",
+    );
+    expect(lastDeckId([direct, call("list_brands", {}, [])])).toBe("q4-review");
+    expect(lastDeckId([call("list_brands", {}, []), program("return 1;")])).toBeUndefined();
+  });
+
+  it("gives the calling agent the deck link", () => {
+    const { savedWork } = deckBuilder();
+    expect(savedWork?.([call("slides_deck_render", { targetDeck: "q4-review" })])).toContain(
+      `](${slidesDeckLink("q4-review")})`,
+    );
+    expect(savedWork?.([])).toBeUndefined();
   });
 });

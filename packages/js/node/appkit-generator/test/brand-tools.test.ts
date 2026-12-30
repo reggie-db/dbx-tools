@@ -108,6 +108,7 @@ describe("generator brand tools", () => {
       const names = definitions.map((tool) => tool.name);
       for (const name of [
         "generate_brand",
+        "create_brand",
         "start_brand_generation",
         "list_brands",
         "get_brand",
@@ -122,7 +123,7 @@ describe("generator brand tools", () => {
       ]) {
         assert.ok(names.includes(name), name);
       }
-      for (const name of ["generate_brand", "repair_brand_icon"]) {
+      for (const name of ["generate_brand", "create_brand", "repair_brand_icon"]) {
         const definition = definitions.find((tool) => tool.name === name) as Pick<
           Tool,
           "mcp" | "toModelOutput"
@@ -161,7 +162,7 @@ describe("generator brand tools", () => {
         sources: [{ url: "https://example.com/brand", fetched: true }],
         visualReferences: [],
       };
-      for (const name of ["generate_brand", "get_brand", "get_default_brand"]) {
+      for (const name of ["generate_brand", "create_brand", "get_brand", "get_default_brand"]) {
         const definition = plugin.getAgentTools().find((tool) => tool.name === name);
         assert.equal(typeof definition?.toModelOutput, "function");
         const modelOutput = definition!.toModelOutput!(output) as {
@@ -462,6 +463,37 @@ describe("generator brand tools", () => {
         { resourceId: "alice" },
       );
       assert.equal(histories.get("alice")!.length, 1);
+    } finally {
+      await mastra.shutdown();
+    }
+  });
+
+  it("creates a brand once and never replaces the saved one", async () => {
+    let researched = 0;
+    const { plugin, mastra, histories } = fixture({
+      ...operations,
+      researchBrand: (...args) => {
+        researched += 1;
+        return operations.researchBrand(...args);
+      },
+    });
+    const create = (args: object, resourceId = "alice") =>
+      plugin.executeAgentTool("create_brand", args, undefined, { resourceId });
+    try {
+      await create({ name: "Tesla" });
+      const [entry] = histories.get("alice")!;
+      assert.equal(entry!.request.name, "Tesla");
+      // Asking again for a better logo is how a run replaced the brand it had just saved.
+      for (const name of [" tesla ", entry!.package.brand.name]) {
+        assert.deepEqual(await create({ name, prompt: "Find the white logo." }), entry);
+      }
+      assert.deepEqual(histories.get("alice"), [entry]);
+      assert.equal(researched, 1);
+      // AppKit reports invalid input to the model instead of throwing.
+      await create({ name: "Other", historyId: entry!.id });
+      assert.deepEqual(histories.get("alice"), [entry]);
+      await create({ name: "Tesla" }, "bob");
+      assert.equal(researched, 2);
     } finally {
       await mastra.shutdown();
     }

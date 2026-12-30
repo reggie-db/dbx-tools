@@ -324,6 +324,23 @@ export function runAsCaller<T>(caller: ResolvedCaller, fn: () => T): T {
   return getCallerContext() ? runAsServicePrincipal(fn) : fn();
 }
 
+/**
+ * Whether a request failed with a 403 that reports an invalid token. AppKit reads a 403's
+ * message and SDK body, while AI SDK model errors keep the response in these fields.
+ */
+function isInvalidTokenResponse(error: Error): boolean {
+  const { statusCode, responseHeaders, responseBody } = error as Error & {
+    statusCode?: number;
+    responseHeaders?: Record<string, string>;
+    responseBody?: string;
+  };
+  return (
+    statusCode === 403 &&
+    (/\berror="?invalid_token\b/i.test(responseHeaders?.["www-authenticate"] ?? "") ||
+      /\binvalid (?:access )?token\b/i.test(responseBody ?? ""))
+  );
+}
+
 /** Find a credential rejection behind wrapper errors. */
 function isRejectedCredential(error: unknown): boolean {
   const seen = new Set<unknown>();
@@ -332,7 +349,7 @@ function isRejectedCredential(error: unknown): boolean {
     current instanceof Error && !seen.has(current);
     current = current.cause
   ) {
-    if (current instanceof IdentityExpiredError) return true;
+    if (current instanceof IdentityExpiredError || isInvalidTokenResponse(current)) return true;
     seen.add(current);
   }
   return false;

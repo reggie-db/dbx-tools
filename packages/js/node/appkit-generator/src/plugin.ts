@@ -54,6 +54,7 @@ import {
   BrandGenerationRunsResponseSchema,
   BrandPackageSchema,
   CancelBrandGenerationRequestSchema,
+  CreateBrandRequestSchema,
   DeleteBrandHistoryRequestSchema,
   RepairBrandIconRequestSchema,
   UpdateBrandHistoryRequestSchema,
@@ -85,7 +86,12 @@ import { MASTRA_RESOURCE_ID_KEY, RequestContext } from "@mastra/core/request-con
 import { getWorkflowStepOutput } from "@mastra/core/workflows";
 import { z } from "zod";
 import { repairBrandArtwork } from "./artwork.ts";
-import { editBrandHistory, mergeBrandHistory, updateBrandHistory } from "./brand-history.ts";
+import {
+  editBrandHistory,
+  findSavedBrand,
+  mergeBrandHistory,
+  updateBrandHistory,
+} from "./brand-history.ts";
 import {
   resolveGeneratorConfig,
   type GeneratorPluginConfig,
@@ -253,6 +259,26 @@ export class GeneratorPlugin
           execute: async (input, signal) => {
             signal?.throwIfAborted();
             return this.generateSavedBrand(userKey(), input, context, signal);
+          },
+        }),
+        {
+          mcp: { _meta: { [STREAMING_TOOL_META_KEY]: true } },
+          toModelOutput: compactBrandModelOutput,
+        },
+      ),
+      create_brand: Object.assign(
+        defineTool({
+          description:
+            "Return the saved brand with this name, or research and save one when there is none. " +
+            "It never changes a saved brand.",
+          schema: CreateBrandRequestSchema,
+          annotations: { effect: "write", requiresUserContext: true },
+          autoInheritable: false,
+          execute: async (input, signal) => {
+            signal?.throwIfAborted();
+            const identity = userKey();
+            const saved = findSavedBrand(await this.readBrandHistory(identity), input.name);
+            return saved ?? this.generateSavedBrand(identity, input, context, signal);
           },
         }),
         {

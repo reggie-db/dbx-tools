@@ -53,6 +53,18 @@ export const BrandGenerationRequestSchema = z
   })
   .describe("Request to research one brand and generate its portable branding package.");
 
+/** Input for creating a brand only when none with this name is saved. */
+export const CreateBrandRequestSchema = z
+  .strictObject({
+    name: BrandGenerationRequestSchema.shape.name
+      .unwrap()
+      .describe("Brand, organization or product name."),
+    prompt: BrandGenerationRequestSchema.shape.prompt,
+    website: BrandGenerationRequestSchema.shape.website,
+  })
+  .describe("Request to reuse a saved brand by name, or to create it.");
+export type CreateBrandRequest = z.infer<typeof CreateBrandRequestSchema>;
+
 /** Validated brand-generation request. */
 export type BrandGenerationRequest = z.infer<typeof BrandGenerationRequestSchema>;
 

@@ -433,7 +433,11 @@ request's credential. Other tools in the same step keep running.
 Model steps pause the same way when the token is about to expire or the serving
 endpoint rejects it. The chat shows this as a **Refresh databricks sign in** step,
 which the model never sees. This covers agents whose model the plugin resolves; a
-model instance or resolver that you supply manages its own credential.
+model instance or resolver that you supply manages its own credential. An expired
+token does not count as a model failure, so fallback models are not tried with it.
+
+When another agent is doing the work, such as the Deck Builder, the main chat pauses.
+Continue resumes that agent where it stopped, with the new credential.
 
 - Only the user who started the run can continue it, from the same conversation.
 - A paused tool never falls back to the app's service principal.
