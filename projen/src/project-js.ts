@@ -62,6 +62,7 @@ import {
 import { PnpmWorkspaceState, type DBXToolsPNPMWorkspaceOptions } from "./pnpm-workspace.ts";
 import type { DBXToolsProject, DBXToolsProjectOptions as CommonProjectOptions } from "./project.ts";
 import { PROJEN_VERSION } from "./projen-version.ts";
+import { Oxlint } from "./oxlint.ts";
 import { applyCompiledPublish } from "./publish.ts";
 import { generatePythonNodeBindings } from "./python-node-bindings.ts";
 import { DBXToolsRelease, type ReleaseDocsOptions } from "./release.ts";
@@ -520,8 +521,8 @@ function defaultTypeScriptProjectOptions(options: DBXToolsTypeScriptProjectOptio
     entrypointTypes: "index.ts",
     typescriptVersion: options.typescriptVersion ?? "^5.9.3",
     projenrcTs: false,
-    // ESLint is configured once on the ROOT (see initProject) and lints the whole
-    // tree, so packages don't emit their own config. A caller can still override.
+    // Oxlint is configured once on the ROOT (see initProject) and lints the whole
+    // tree; Projen's built-in ESLint stays off.
     eslint: false,
     devDeps: [...(base.devDeps ?? [])],
     ...options,
@@ -1260,7 +1261,7 @@ class WorkspaceValidationTasks extends Component {
     const pythonTests = project.tasks.tryFind("py:test:all") ?? project.tasks.tryFind("py:test");
     if (pythonTests) this.testAll.spawn(pythonTests);
     const lanes = [
-      "eslint",
+      "lint",
       "format:check",
       "python-node-runtime:check",
       "python-node-bindings:check",
@@ -1295,14 +1296,14 @@ function taskHasLifecycle(task: Task): boolean {
 }
 
 /**
- * Ignore each codegen-declaring package's generated modules from root ESLint.
- * Those modules are read-only (ts-to-zod); lint `--fix` otherwise EACCES-crashes
+ * Ignore each codegen-declaring package's generated modules from root Oxlint.
+ * Those modules are read-only (ts-to-zod); `lint:fix` otherwise EACCES-crashes
  * on them. Runs in `preSynthesize` so mixin-added typed config is visible.
  */
-class EslintIgnoreCodegen extends Component {
+class OxlintIgnoreCodegen extends Component {
   public override preSynthesize(): void {
-    const eslint = javascript.Eslint.of(this.project);
-    if (!eslint) return;
+    const oxlint = Oxlint.of(this.project);
+    if (!oxlint) return;
     const rootAbs = resolve(this.project.outdir);
     for (const sub of this.project.subprojects) {
       if (!(sub instanceof DBXToolsTypeScriptProject)) continue;
@@ -1312,65 +1313,9 @@ class EslintIgnoreCodegen extends Component {
       // package may hold hand-written modules next to its generated ones
       // (shared-genie generates `dashboards.ts` beside a hand-written
       // `genie-model.ts`), and a blanket `src/**` would silently stop linting
-      // them - the failure mode being invisible, since ESLint just reports less.
+      // them - the failure mode being invisible, since the linter just reports less.
       for (const module of codegenModulePaths(sub.dbxToolsConfig.codegenInputs)) {
-        eslint.addIgnorePattern(`${rel}/${module}`);
-      }
-    }
-  }
-}
-
-/** Require package implementation files to import their own modules relatively. */
-class EslintWorkspaceImports extends Component {
-  private readonly configured = new Set<string>();
-
-  public override preSynthesize(): void {
-    const eslint = javascript.Eslint.of(this.project);
-    if (!eslint) return;
-    const root = this.project as DBXToolsNodeProject | DBXToolsTypeScriptProject;
-    const rootAbs = resolve(root.outdir);
-    const configure = (directory: string, packageName: string): void => {
-      const rel = toPosix(relative(rootAbs, directory));
-      const key = `${rel}:${packageName}`;
-      if (this.configured.has(key)) return;
-      this.configured.add(key);
-      eslint.addOverride({
-        files: [`${rel ? `${rel}/` : ""}**/*.{ts,tsx}`],
-        rules: {
-          "no-restricted-imports": [
-            "error",
-            {
-              patterns: [
-                {
-                  group: [packageName, `${packageName}/**`],
-                  message: "Use relative imports within this package.",
-                },
-              ],
-            },
-          ],
-        },
-      });
-    };
-
-    const members = root.node
-      .findAll()
-      .filter(
-        (candidate): candidate is DBXToolsNodeProject | DBXToolsTypeScriptProject =>
-          candidate !== root &&
-          (candidate instanceof DBXToolsNodeProject ||
-            candidate instanceof DBXToolsTypeScriptProject),
-      );
-    for (const member of members) {
-      configure(member.outdir, member.package.packageName);
-    }
-    if (members.length === 0 && root.extraWorkspaceMembers.length === 0) {
-      configure(root.outdir, root.package.packageName);
-    }
-    for (const member of root.extraWorkspaceMembers) {
-      const directory = resolve(rootAbs, member);
-      const packageName = readPackageManifest(directory)?.name;
-      if (typeof packageName === "string" && packageName.trim()) {
-        configure(directory, packageName);
+        oxlint.addIgnorePattern(`${rel}/${module}`);
       }
     }
   }
@@ -1557,6 +1502,9 @@ function initProject(
   // project. READMEs are hand-written and owned outside projen, so drop the
   // generated one (and never mark it read-only) - both root and child.
   project.tryRemoveFile("README.md");
+  // Projen's NodeProject ignores ESLint's cache by default; this engine lints with
+  // Oxlint, which keeps no cache.
+  project.gitignore.removePatterns("# Optional eslint cache", ".eslintcache");
 
   if (project.parent) {
     project.package.file.readonly = true;
@@ -1667,106 +1615,46 @@ function initProject(
     project.annotateGenerated(`/${member}/index*.ts`);
   }
 
-  // ESLint lives ONLY on the root and lints every package. `projectService` resolves
-  // each file to its own package tsconfig (so type-aware rules work tree-wide), and
-  // `import/no-extraneous-dependencies` still checks each file against its nearest
-  // package.json. Formatting defers to the root Prettier to avoid rule/formatter
-  // conflicts (e.g. quote style). The normal task is check-only so CI never
-  // repairs the worktree it is meant to validate; `eslint:fix` is the explicit
-  // local mutation path.
-  const eslint = new javascript.Eslint(project, {
+  // Oxlint lives ONLY on the root and lints every package in one process. Type-aware
+  // rules resolve each file's nearest tsconfig, and the engine plugin checks imports
+  // against each file's nearest package.json. Formatting defers to the root Prettier.
+  // The normal task is check-only so CI never repairs the worktree it is meant to
+  // validate; `lint:fix` is the explicit local mutation path.
+  const oxlint = new Oxlint(project, {
     dirs: [
       ...roots,
       ...project.extraWorkspaceMembers,
       ...(configuredAppRoot ? [configuredAppRoot] : []),
     ],
-    fileExtensions: [".ts", ".tsx"],
-    projectService: true,
-    prettier: false,
-    tsconfigPath:
-      project instanceof typescript.TypeScriptProject
-        ? (project.tsconfig?.fileName ?? "./tsconfig.json")
-        : "./tsconfig.json",
-    commandOptions: {
-      fix: false,
-      extraArgs: [
-        "--cache",
-        "--cache-strategy",
-        "content",
-        "--cache-location",
-        ".tmp/eslint/",
-        "--ignore-pattern",
-        "!/.projenrc.ts",
-      ],
-    },
   });
-  const eslintExtends = eslint.config.extends as () => string[];
-  eslint.config.extends = (): string[] =>
-    eslintExtends().filter((entry) => entry !== "plugin:prettier/recommended");
-  if (eslint.config.plugins instanceof Set) eslint.config.plugins.delete("prettier");
-  project.addTask("eslint:fix", {
-    description: "Fix ESLint issues across the codebase",
-    exec: "bun run eslint -- --fix",
-  });
-  // Generated read-only outputs (barrels, app scripts, and codegen). ESLint
-  // --fix cannot rewrite files owned by the barrel generator, codegen, or projen.
+  // Generated read-only outputs (barrels, app scripts, and codegen). `lint:fix`
+  // cannot rewrite files owned by the barrel generator, codegen, or projen.
   for (const root of roots) {
-    eslint.addIgnorePattern(`${root}/**/index*.ts`);
+    oxlint.addIgnorePattern(`${root}/**/index*.ts`);
   }
-  eslint.addIgnorePattern("**/src/generated/**");
+  oxlint.addIgnorePattern("**/src/generated/**");
   for (const member of project.extraWorkspaceMembers) {
-    eslint.addIgnorePattern(`${member}/index*.ts`);
+    oxlint.addIgnorePattern(`${member}/index*.ts`);
   }
   if (configuredAppRoot) {
-    eslint.addIgnorePattern(`${configuredAppRoot}/index*.ts`);
-    eslint.addIgnorePattern(`${configuredAppRoot}/client/vite.config.ts`);
+    oxlint.addIgnorePattern(`${configuredAppRoot}/index*.ts`);
+    oxlint.addIgnorePattern(`${configuredAppRoot}/client/vite.config.ts`);
   }
   // The generated bun app scripts + unmanaged overrides live at the package root,
-  // outside any `src/**` tsconfig include, so the type-aware parser cannot resolve
-  // them to a project. ESLint still cannot parse them.
-  eslint.addIgnorePattern("**/dev.ts");
-  eslint.addIgnorePattern("**/build.ts");
+  // outside any `src/**` tsconfig include, so type-aware rules cannot resolve them.
+  oxlint.addIgnorePattern("**/dev.ts");
+  oxlint.addIgnorePattern("**/build.ts");
   for (const override of BUN_APP_OVERRIDES) {
-    eslint.addIgnorePattern(`**/${override}`);
+    oxlint.addIgnorePattern(`**/${override}`);
   }
   // Codegen inputs may be added by mixins after construction; ignore their
   // generated modules once typed package configuration is final.
-  new EslintIgnoreCodegen(project);
-  new EslintWorkspaceImports(project);
-  eslint.addRules({
-    "import/no-relative-packages": "error",
-    // Monorepo tooling legitimately uses devDeps (typescript, tsx, projen) in src.
-    "import/no-extraneous-dependencies": [
-      "error",
-      { devDependencies: true, optionalDependencies: false, peerDependencies: true },
-    ],
-    "@typescript-eslint/no-shadow": "off",
-    "no-bitwise": "off",
-    "@typescript-eslint/member-ordering": "off",
-  });
-  eslint.addOverride({
+  new OxlintIgnoreCodegen(project);
+  oxlint.addOverride({
     files: ["**/test/**/*.ts", "**/test/**/*.tsx"],
     // node:test `describe`/`it` return promises by design.
-    rules: { "@typescript-eslint/no-floating-promises": "off" },
+    rules: { "typescript/no-floating-promises": "off" },
   });
-  if (eslint.config?.settings) {
-    // eslint-plugin-import knows Node built-ins but not Bun's test module.
-    eslint.config.settings["import/core-modules"] = ["bun:test"];
-  }
-  // Point the TS import resolver at every package tsconfig, not just the root's
-  // (which only includes `.projenrc.ts`), so `import/no-unresolved` resolves
-  // cross-package imports.
-  const tsResolver = eslint.config?.settings?.["import/resolver"]?.typescript;
-  if (tsResolver) {
-    tsResolver.project = [
-      "tsconfig.json",
-      ...roots.map((r) => `${r}/**/tsconfig.json`),
-      ...project.extraWorkspaceMembers.map((member) => `${member}/tsconfig.json`),
-      ...(configuredAppRoot
-        ? [`${configuredAppRoot}/tsconfig.client.json`, `${configuredAppRoot}/tsconfig.server.json`]
-        : []),
-    ];
-  }
 
   const enabledTagMixins = resolveEnabledTagMixins(options.defaultTagMixins);
   const omitPrefixes = resolveOmitRelativePrefix(options.omitRelativePrefix);

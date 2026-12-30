@@ -1,11 +1,11 @@
 {
   "files": [
-    ".eslintrc.json",
     ".gitattributes",
     ".github/pull_request_template.md",
     ".github/workflows/docs.yml",
     ".github/workflows/release.yml",
     ".gitignore",
+    ".oxlintrc.json",
     ".prettierignore",
     ".prettierrc.json",
     ".projen/deps.json",

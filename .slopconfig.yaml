@@ -21,7 +21,6 @@ ignore:
   - "**/node_modules/**"
   - "**/jspm_packages/**"
   - "**/*.tsbuildinfo"
-  - "**/.eslintcache"
   - "**/*.tgz"
   - "**/.yarn-integrity"
   - "**/.cache"

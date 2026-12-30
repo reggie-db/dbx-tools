@@ -111,7 +111,7 @@ describe("workspace validation tasks", () => {
     assert.deepEqual(tasks.root.tasks.test.steps?.[0]?.shell, ["sh", "-c"]);
     assert.match(
       testCommand,
-      /bun run --parallel --no-exit-on-error eslint test:unit test:integration/,
+      /bun run --parallel --no-exit-on-error lint test:unit test:integration/,
     );
     assert.match(
       testCommand,
@@ -126,7 +126,7 @@ describe("workspace validation tasks", () => {
     ]);
     assert.match(
       buildSteps.find((step) => step.exec)?.exec ?? "",
-      /bun run --parallel --no-exit-on-error compile eslint test:unit test:integration/,
+      /bun run --parallel --no-exit-on-error compile lint test:unit test:integration/,
     );
   });
 
@@ -214,15 +214,15 @@ describe("workspace validation tasks", () => {
   });
 
   it("checks lint without mutating and exposes fixes explicitly", () => {
-    const lintStep = tasks.root.tasks.eslint.steps?.[0];
-    const fixStep = tasks.root.tasks["eslint:fix"].steps?.[0];
+    const lintStep = tasks.root.tasks.lint.steps?.[0];
+    const fixStep = tasks.root.tasks["lint:fix"].steps?.[0];
     const lintCommand = lintStep?.exec ?? (lintStep?.execArgs ?? []).join(" ");
     const fixCommand = fixStep?.exec ?? (fixStep?.execArgs ?? []).join(" ");
     assert.doesNotMatch(lintCommand, /--fix/);
     assert.match(lintCommand, /\bpackages\b/);
     assert.match(lintCommand, /\btooling$/);
     assert.doesNotMatch(lintCommand, /\bprojen\b/);
-    assert.equal(fixCommand, "bun run eslint -- --fix");
+    assert.equal(fixCommand, "bun run lint -- --fix");
   });
 
   it("forwards sync flags to the focused sync task", () => {

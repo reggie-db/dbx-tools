@@ -35,12 +35,15 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "incremental": true,
-    "tsBuildInfoFile": "../.tmp/tsbuildinfo/projen.tsbuildinfo"
+    "tsBuildInfoFile": "../.tmp/tsbuildinfo/projen.tsbuildinfo",
+    "allowJs": true,
+    "checkJs": true
   },
   "include": [
     "src/**/*.ts",
     "index.ts",
-    "tasks/**/*.ts"
+    "tasks/**/*.ts",
+    "oxlint/**/*.js"
   ],
   "exclude": [
     "node_modules"

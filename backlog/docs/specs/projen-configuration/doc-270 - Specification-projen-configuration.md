@@ -42,7 +42,7 @@ Workspace package declarations SHALL be expressed as typed records. These record
 - **THEN** synthesis fails with an error that names the declaration and the unknown identifier
 
 ### Requirement: Configuration sources are type-checked and linted
-Every TypeScript file under `projenrc/` SHALL be included in the type-check and ESLint lanes on the same terms as `.projenrc.ts`.
+Every TypeScript file under `projenrc/` SHALL be included in the type-check and lint lanes on the same terms as `.projenrc.ts`.
 
 #### Scenario: Type error in a module
 - **WHEN** a `projenrc/` module contains a type error

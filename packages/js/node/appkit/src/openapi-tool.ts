@@ -5,8 +5,7 @@
  */
 
 import { readJsonFile } from "@dbx-tools/core";
-import { isRecord } from "@dbx-tools/shared-core";
-import { urlBuilder, type UrlBuilder } from "@dbx-tools/shared-core";
+import { isRecord, urlBuilder, type UrlBuilder } from "@dbx-tools/shared-core";
 import type { JSONSchema7 } from "json-schema";
 import { z } from "zod";
 

@@ -88,10 +88,8 @@ const DEFAULT_CATALOG: Catalog = {
 /**
  * Build allowances every workspace needs. These matter for the Databricks Apps
  * pnpm install (which reads `pnpm-workspace.yaml`) and for bun (mirrored into the
- * root `package.json` `trustedDependencies`): `unrs-resolver` is the native
- * binding behind `eslint-import-resolver-typescript`, which projen's eslint
- * component adds to every generated project, and `esbuild` is still pulled in by
- * parts of the toolchain. Leaving either unlisted greets a freshly bootstrapped
+ * root `package.json` `trustedDependencies`): `esbuild` is still pulled in by
+ * parts of the toolchain. Leaving it unlisted greets a freshly bootstrapped
  * workspace with an "Ignored build scripts" warning on its first install.
  */
 const DEFAULT_ALLOW_BUILDS: AllowBuilds = {
@@ -99,7 +97,6 @@ const DEFAULT_ALLOW_BUILDS: AllowBuilds = {
   "@databricks/appkit-ui": true,
   esbuild: true,
   protobufjs: true,
-  "unrs-resolver": true,
   // The `bun` npm package (a peer of `bun-plugin-tailwind`) ships a `bun.exe`
   // placeholder and downloads the real platform binary in its postinstall. Left
   // unbuilt, that `.exe` shim lands in `node_modules/.bin/bun` and makes projen's
@@ -149,7 +146,7 @@ export interface DBXToolsPNPMWorkspaceOptions {
 /**
  * The accumulated members, catalog, and build allowances behind the root's
  * `pnpm-workspace.yaml`, exposed as `project.pnpmWorkspace`. ROOT-only, so the
- * field is `undefined` on a child package (like projen's `project.eslint`).
+ * field is `undefined` on a child package (like projen's `project.prettier`).
  *
  * NOT a projen component and NOT a file: projen's native `PnpmWorkspaceYaml`
  * owns both, and this owns only the options object it renders.

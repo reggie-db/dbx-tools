@@ -10,8 +10,10 @@ import { applyPackageSpecs } from "../projenrc/package-spec.ts";
 import { NODE_PACKAGE_SPECS } from "../projenrc/packages/node.ts";
 import { configureTasks } from "../projenrc/tasks.ts";
 
-it("bounds ESLint project-service memory without dropping workspace lint coverage", () => {
+it("lints every workspace root and the repository tooling in one Oxlint run", () => {
   const outdir = mkdtempSync(join(tmpdir(), "lint-groups-"));
+  const previous = process.env.PROJEN_DISABLE_POST;
+  process.env.PROJEN_DISABLE_POST = "1";
   try {
     const root = new projectJs.DBXToolsNodeProject({
       name: "lint-groups-fixture",
@@ -28,20 +30,23 @@ it("bounds ESLint project-service memory without dropping workspace lint coverag
       });
     }
     configureLint(root);
-    const steps = root.tasks.tryFind("eslint")!.steps;
-    const patterns = steps.flatMap((step) => step.execArgs?.slice(-1) ?? []);
-    assert.ok(patterns.includes("packages/js/node/first"));
-    assert.ok(patterns.includes("packages/js/node/second"));
-    assert.ok(patterns.includes(".projenrc.ts"));
-    assert.ok(patterns.includes("projenrc"));
-    assert.ok(!patterns.includes("packages/js"));
-    assert.equal(new Set(patterns).size, patterns.length);
-    for (const step of steps) {
-      assert.equal(step.execArgs?.[0], "eslint");
-      assert.ok(step.execArgs?.includes("--cache"));
-      assert.equal(step.receiveArgs, true);
-    }
+    root.synth();
+    const manifest = JSON.parse(readFileSync(join(outdir, ".projen/tasks.json"), "utf8")) as {
+      tasks: Record<string, { steps?: Array<{ execArgs?: string[]; receiveArgs?: boolean }> }>;
+    };
+    const steps = manifest.tasks.lint?.steps ?? [];
+    assert.equal(steps.length, 1);
+    assert.deepEqual(steps[0]?.execArgs, [
+      "oxlint",
+      "packages/js",
+      ".projenrc.ts",
+      "projenrc",
+      "test",
+    ]);
+    assert.equal(steps[0]?.receiveArgs, true);
   } finally {
+    if (previous === undefined) delete process.env.PROJEN_DISABLE_POST;
+    else process.env.PROJEN_DISABLE_POST = previous;
     rmSync(outdir, { recursive: true, force: true });
   }
 });

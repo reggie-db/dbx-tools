@@ -24,8 +24,6 @@ import {
   type BrandGenerationRequest,
   type BrandGenerationProgressEvent,
   type BrandPackage,
-} from "@dbx-tools/shared-generator";
-import {
   KpiResearchResultSchema,
   GeneratedAssetsSchema,
   GeneratedSchemaSchema,

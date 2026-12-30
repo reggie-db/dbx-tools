@@ -9,8 +9,6 @@ import {
   workspaceTestFiles,
   workspaceTestTier,
 } from "@dbx-tools/projen";
-import type { Linter } from "eslint";
-import { LegacyESLint } from "eslint/use-at-your-own-risk";
 import type { TasksManifest } from "projen";
 
 const root = resolve(import.meta.dirname, "..");
@@ -92,55 +90,19 @@ it("selects exact files and colocated demo tests while requiring an explicit smo
   assert.deepEqual(selectWorkspaceTests(root, graph, "focused", [demo]), [resolve(root, demo)]);
 });
 
-it("rejects direct live boundaries in correctness tests but permits smoke and fake clocks", async () => {
+it("scopes the live-boundary lint policy to correctness tests", () => {
   const config = JSON.parse(
-    readFileSync(resolve(root, ".eslintrc.json"), "utf8").replace(/^\/\/.*\n/, ""),
-  ) as Linter.LegacyConfig;
-  const policy = config.overrides?.find(
-    (override) => override.rules?.["@typescript-eslint/no-restricted-imports"],
-  );
+    readFileSync(resolve(root, ".oxlintrc.json"), "utf8").replace(/^\/\/.*\n/, ""),
+  ) as {
+    overrides?: Array<{
+      files: string[];
+      excludeFiles?: string[];
+      rules: Record<string, unknown>;
+    }>;
+  };
+  const policy = config.overrides?.find((override) => override.rules["no-restricted-imports"]);
   assert.ok(policy);
-  const eslint = new LegacyESLint({
-    useEslintrc: false,
-    baseConfig: {
-      parser: "@typescript-eslint/parser",
-      parserOptions: { ecmaVersion: "latest", sourceType: "module" },
-      plugins: ["@typescript-eslint"],
-      overrides: [policy],
-    },
-  });
-  for (const code of [
-    'import { spawn as launch } from "node:child_process"; launch("bun");',
-    'import { spawn } from "@dbx-tools/core"; spawn("bun");',
-    'import { createServer } from "node:http"; createServer();',
-    "Bun.serve({}); Bun.sleep(10);",
-    "setTimeout(() => {}, 10);",
-    "globalThis.setInterval(() => {}, 10);",
-  ]) {
-    const [ordinary] = await eslint.lintText(code, { filePath: "test/boundary.test.ts" });
-    assert.ok(ordinary!.errorCount > 0, code);
-    const [smoke] = await eslint.lintText(code, { filePath: "test/boundary.smoke.test.ts" });
-    assert.equal(smoke!.errorCount, 0, code);
-  }
-  const [deterministic] = await eslint.lintText(
-    'import { setSystemTime } from "bun:test"; import type { spawn } from "@dbx-tools/core"; setSystemTime(new Date(0)); await Promise.resolve();',
-    { filePath: "test/fake-clock.test.ts" },
-  );
-  assert.equal(deterministic!.errorCount, 0);
-
-  const violations = (await eslint.lintFiles(workspaceTestFiles(root))).flatMap((result) =>
-    result.messages
-      .filter(
-        (message) =>
-          message.severity === 2 &&
-          ["@typescript-eslint/no-restricted-imports", "no-restricted-syntax"].includes(
-            message.ruleId ?? "",
-          ),
-      )
-      .map(
-        (message) =>
-          `${relative(root, result.filePath)}:${message.line}:${message.column} ${message.message}`,
-      ),
-  );
-  assert.deepEqual(violations, []);
+  assert.ok(policy.files.some((glob) => glob.includes(".{test,spec}.")));
+  assert.deepEqual(policy.excludeFiles, ["**/*.smoke.{test,spec}.*"]);
+  assert.ok(policy.rules["dbx-tools/no-restricted-syntax"]);
 });

@@ -55,12 +55,10 @@ const globalBun = (globalThis as { Bun?: BunLike }).Bun;
  * `.write`, which our structural {@link ProcessLike} shape does not satisfy
  * nominally.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const globalProcessStdErr: any =
   globalProcess && typeof globalProcess.stderr?.write === "function"
     ? globalProcess.stderr
     : undefined;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const globalProcessStdOut: any =
   globalProcess && typeof globalProcess.stdout?.write === "function"
     ? globalProcess.stdout

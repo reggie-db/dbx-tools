@@ -10,8 +10,6 @@ import {
   decodeGatewayRequest,
   encodeGatewayResponse,
   encodeGatewayStream,
-} from "@dbx-tools/model-protocol";
-import {
   createDatabricksLanguageModel,
   type DatabricksLanguageModelOptions,
   type DatabricksLanguageModelProtocol,

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -83,12 +83,12 @@ describe("workspace package imports", () => {
     assert.ok(project.tsconfig?.include.includes("src/**/*.tsx"));
   });
 
-  it("requires relative imports within each package", () => {
+  it("lints every package root in one type-aware Oxlint run with the engine plugin", () => {
     process.env.PROJEN_DISABLE_POST = "1";
-    const directory = mkdtempSync(join(tmpdir(), "dbx-tools-project-js-eslint-"));
+    const directory = mkdtempSync(join(tmpdir(), "dbx-tools-project-js-lint-"));
     temporaryDirectories.push(directory);
     const root = new DBXToolsNodeProject({
-      name: "eslint-fixture",
+      name: "lint-fixture",
       scope: "fixture",
       outdir: directory,
       defaultTagMixins: false,
@@ -100,62 +100,42 @@ describe("workspace package imports", () => {
     });
     root.synth();
 
-    const config = JSON.parse(
-      readFileSync(join(directory, ".eslintrc.json"), "utf8").replace(/^\s*\/\/.*$/gm, ""),
-    ) as {
-      overrides: Array<{
-        files: string[];
-        rules: Record<string, unknown>;
-      }>;
-    };
-    const override = config.overrides.find((candidate) =>
-      candidate.files.includes("packages/core/**/*.{ts,tsx}"),
-    );
-    assert.deepEqual(override?.rules["no-restricted-imports"], [
-      "error",
-      {
-        patterns: [
-          {
-            group: ["@fixture/core", "@fixture/core/**"],
-            message: "Use relative imports within this package.",
-          },
-        ],
-      },
-    ]);
-  });
-
-  it("uses a content cache without delegating formatting to ESLint", () => {
-    process.env.PROJEN_DISABLE_POST = "1";
-    const directory = mkdtempSync(join(tmpdir(), "dbx-tools-project-js-eslint-cache-"));
-    temporaryDirectories.push(directory);
-    const root = new DBXToolsNodeProject({
-      name: "eslint-cache-fixture",
-      scope: "fixture",
-      outdir: directory,
-      defaultTagMixins: false,
-    });
-    root.synth();
-
     const tasks = JSON.parse(readFileSync(join(directory, ".projen/tasks.json"), "utf8")) as {
-      tasks: Record<string, { steps?: Array<{ execArgs?: string[] }> }>;
+      tasks: Record<string, { steps?: Array<{ exec?: string; execArgs?: string[] }> }>;
     };
-    const eslintArgs = tasks.tasks.eslint?.steps?.[0]?.execArgs ?? [];
-    assert.deepEqual(eslintArgs.slice(0, 10), [
-      "eslint",
-      "--ext",
-      ".ts,.tsx",
-      "--cache",
-      "--cache-strategy",
-      "content",
-      "--cache-location",
-      ".tmp/eslint/",
-      "--ignore-pattern",
-      "!/.projenrc.ts",
-    ]);
-    assert.equal(eslintArgs.at(-1), "packages");
+    assert.deepEqual(
+      tasks.tasks.lint?.steps?.map((step) => step.execArgs),
+      [["oxlint", "packages"]],
+    );
+    assert.equal(tasks.tasks["lint:fix"]?.steps?.[0]?.exec, "bun run lint -- --fix");
+    assert.equal(tasks.tasks.eslint, undefined);
+    assert.equal(existsSync(join(directory, ".eslintrc.json")), false);
+
     const config = JSON.parse(
-      readFileSync(join(directory, ".eslintrc.json"), "utf8").replace(/^\s*\/\/.*$/gm, ""),
-    ) as { extends?: string[] };
-    assert.equal(config.extends?.includes("plugin:prettier/recommended"), false);
+      readFileSync(join(directory, ".oxlintrc.json"), "utf8").replace(/^\s*\/\/.*$/gm, ""),
+    ) as {
+      jsPlugins: string[];
+      options: { typeAware?: boolean };
+      rules: Record<string, unknown>;
+    };
+    assert.deepEqual(config.jsPlugins, ["@dbx-tools/projen/oxlint-plugin"]);
+    assert.equal(config.options.typeAware, true);
+    for (const rule of [
+      "typescript/no-floating-promises",
+      "dbx-tools/no-relative-packages",
+      "dbx-tools/no-self-package-imports",
+      "dbx-tools/no-extraneous-dependencies",
+    ]) {
+      assert.ok(config.rules[rule], rule);
+    }
+    const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as {
+      devDependencies: Record<string, string>;
+    };
+    assert.ok(manifest.devDependencies.oxlint);
+    assert.ok(manifest.devDependencies["oxlint-tsgolint"]);
+    assert.equal(
+      Object.keys(manifest.devDependencies).some((name) => name.includes("eslint")),
+      false,
+    );
   });
 });

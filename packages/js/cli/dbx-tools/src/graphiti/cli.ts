@@ -14,8 +14,8 @@ import {
   type CliServiceCliDependencies,
   type CliServiceDefinition,
   type CliServiceInstallOptions,
+  serviceTrayIcon,
 } from "@dbx-tools/cli-service";
-import { serviceTrayIcon } from "@dbx-tools/cli-service";
 import { defineDatabricksService } from "@dbx-tools/cli-service/databricks";
 import { GraphitiCliOptionsSchema, type GraphitiOptions } from "@dbx-tools/shared-graphiti";
 import { Command } from "commander";

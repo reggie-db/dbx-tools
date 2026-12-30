@@ -9,8 +9,6 @@ import {
   normalizeLakeboxStatus,
   SshCommand,
   SshSession,
-} from "@dbx-tools/lakebox";
-import {
   isLakeboxUnavailable,
   LakeboxApiError,
   LakeboxClient,

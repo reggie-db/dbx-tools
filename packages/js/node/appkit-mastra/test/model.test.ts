@@ -12,7 +12,7 @@ import { isRecord } from "@dbx-tools/shared-core";
 import { AiDecideRequestSchema, type ServingEndpointSummary } from "@dbx-tools/shared-model";
 import { RequestContext } from "@mastra/core/request-context";
 
-// eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
+// oxlint-disable-next-line dbx-tools/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
 import {

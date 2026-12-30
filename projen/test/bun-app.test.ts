@@ -109,9 +109,9 @@ describe("generated Bun app", () => {
   });
 });
 
-describe("Bun app eslint ignores", () => {
+describe("Bun app lint ignores", () => {
   it("ignores generated root scripts and unmanaged overrides", () => {
-    const raw = readFileSync(join(outdir, ".eslintrc.json"), "utf8").replace(/^\s*\/\/.*$/gm, "");
+    const raw = readFileSync(join(outdir, ".oxlintrc.json"), "utf8").replace(/^\s*\/\/.*$/gm, "");
     const patterns = JSON.parse(raw).ignorePatterns as string[];
     for (const pattern of [
       "**/dev.ts",
@@ -119,7 +119,7 @@ describe("Bun app eslint ignores", () => {
       "**/bun-dev.override.ts",
       "**/bun-build.override.ts",
     ]) {
-      assert.ok(patterns.includes(pattern), `missing eslint ignore: ${pattern}`);
+      assert.ok(patterns.includes(pattern), `missing lint ignore: ${pattern}`);
     }
   });
 });

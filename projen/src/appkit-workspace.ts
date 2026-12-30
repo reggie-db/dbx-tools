@@ -215,8 +215,9 @@ function configureTypeScript(project: javascript.NodeProject): void {
       moduleDetection: javascript.TypeScriptModuleDetection.FORCE,
       noEmit: true,
       jsx: javascript.TypeScriptJsxMode.REACT_JSX,
-      baseUrl: "./client",
-      paths: { "@/*": ["./src/*"] },
+      // No `baseUrl`: TypeScript resolves `paths` from this file, and TypeScript 7
+      // (which Oxlint's type-aware rules run on) removes the option.
+      paths: { "@/*": ["./client/src/*"] },
       incremental: true,
       tsBuildInfoFile: tsBuildInfoFile(project, "client"),
     },

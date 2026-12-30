@@ -12,8 +12,8 @@ import { DBXToolsNodeProject, DBXToolsTypeScriptProject } from "../src/project-j
  */
 function synthIgnorePatterns(): string[] {
   process.env.PROJEN_DISABLE_POST = "1";
-  const outdir = mkdtempSync(join(tmpdir(), "codegen-eslint-"));
-  const root = new DBXToolsNodeProject({ name: "codegen-eslint-fixture", outdir });
+  const outdir = mkdtempSync(join(tmpdir(), "codegen-lint-"));
+  const root = new DBXToolsNodeProject({ name: "codegen-lint-fixture", outdir });
   const pkgDir = join(outdir, "packages/shared/generated");
   mkdirSync(join(pkgDir, "src"), { recursive: true });
   writeFileSync(join(pkgDir, "src/dashboards.ts"), "export const generated = 1;\n");
@@ -26,14 +26,14 @@ function synthIgnorePatterns(): string[] {
   pkg.dbxToolsConfig.codegenInputs.push("node_modules/some-sdk/dist/apis/dashboards/model.d.ts");
   root.synth();
 
-  const raw = readFileSync(join(outdir, ".eslintrc.json"), "utf8").replace(/^\s*\/\/.*$/gm, "");
+  const raw = readFileSync(join(outdir, ".oxlintrc.json"), "utf8").replace(/^\s*\/\/.*$/gm, "");
   return (JSON.parse(raw) as { ignorePatterns: string[] }).ignorePatterns;
 }
 
-describe("codegen eslint ignores", () => {
+describe("codegen lint ignores", () => {
   const patterns = synthIgnorePatterns();
 
-  // Generated modules are written read-only, and the lint task runs with `--fix`,
+  // Generated modules are written read-only, and `lint:fix` runs with `--fix`,
   // which EACCES-crashes on a read-only file. So they have to be ignored.
   it("ignores the module a codegen input generates", () => {
     assert.ok(
@@ -45,7 +45,7 @@ describe("codegen eslint ignores", () => {
   // The ignore must name the generated MODULE, not a blanket `<pkg>/src/**`: a codegen
   // package is not entirely generated - shared-genie generates `dashboards.ts` next to
   // a hand-written `genie-model.ts`. A blanket ignore stops linting the hand-written
-  // module, and the symptom is invisible - ESLint simply reports fewer problems.
+  // module, and the symptom is invisible - the linter simply reports fewer problems.
   it("does not ignore a hand-written module in the same package", () => {
     assert.equal(patterns.includes("packages/shared/generated/src/**"), false);
     for (const pattern of patterns) {

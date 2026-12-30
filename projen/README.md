@@ -342,7 +342,7 @@ calls the concern-specific configuration functions in order, and calls
   configuration.
 
 Every module begins with an ownership JSDoc block. Exported declarations are
-documented, and `projenrc/**/*.ts` is included in the root TypeScript and ESLint
+documented, and `projenrc/**/*.ts` is included in the root TypeScript and lint
 lanes. Keep generic behavior in `@dbx-tools/projen`; these modules should only
 describe this repository.
 
@@ -526,7 +526,7 @@ syntax compiles without adding a library, global, or type dependency.
 Keep the generated tsconfigs package-local. Each package build config owns its
 `rootDir`, declaration output, package-specific globals, and publish boundary.
 Projen also places a no-emit config in each `test/` directory so TypeScript 6,
-editors, and type-aware ESLint resolve the nearest project for test files. A
+editors, and type-aware Oxlint resolve the nearest project for test files. A
 single config per runtime folder would merge package output boundaries and would
 remove that nearest-config behavior. The runtime tag mixins already centralize
 the environment differences without replacing the package configs.
@@ -576,7 +576,7 @@ rootProject.synth();
 
 `generateCodegen()` reads the serialized `dbxToolsConfig.codegenInputs` and
 writes generated schema modules. They are written read-only, and the root
-ESLint task runs with an explicit separate fix task, so each generated module is
+lint task has an explicit separate fix task, so each generated module is
 added to `ignorePatterns` at synth. Each module is named individually using
 `codegen.codegenModulePaths()`, never as a blanket `<package>/src/**`. A codegen
 package may hold hand-written modules beside its generated ones, and those must
@@ -696,6 +696,50 @@ them with `bun run <task>`, including `sync`, `barrels`, `clean`, and the config
 [@dbx-tools/cli](../packages/js/cli/dbx-tools/README.md) is only needed to
 bootstrap a folder that has no `.projenrc.ts` or toolchain yet.
 
+## Lint with Oxlint
+
+Every root gets the `Oxlint` component: a generated `.oxlintrc.json`, `oxlint` and
+`oxlint-tsgolint` dev dependencies, and the `lint` (check-only) and `lint:fix`
+tasks. One type-aware Oxlint process lints every package root, so there is no
+per-package task splitting or result cache. Projen's built-in ESLint stays off.
+
+Rules Oxlint does not implement natively come from the engine's JS plugin,
+`@dbx-tools/projen/oxlint-plugin`, under the `dbx-tools/` prefix. Each rule reads
+the nearest `package.json`, so it needs no per-package configuration:
+
+| Rule                                   | Checks                                                   |
+| -------------------------------------- | -------------------------------------------------------- |
+| `dbx-tools/no-relative-packages`       | Relative imports that cross into another package         |
+| `dbx-tools/no-self-package-imports`    | A package importing itself by name instead of relatively |
+| `dbx-tools/no-extraneous-dependencies` | Value imports missing from the nearest manifest          |
+| `dbx-tools/no-restricted-syntax`       | ESLint-style `{ selector, message }` AST selectors       |
+
+The plugin ships as plain ESM because Node does not strip TypeScript types
+beneath `node_modules`, which is where consumers install it. Extend the
+configuration from a root projenrc:
+
+```ts
+import { oxlint } from "@dbx-tools/projen";
+
+const lint = oxlint.Oxlint.of(root)!;
+lint.addLintPattern("scripts");
+lint.addRules({ "typescript/no-explicit-any": "warn" });
+lint.addOverride({
+  files: ["**/*.test.ts"],
+  excludeFiles: ["**/*.smoke.test.ts"],
+  rules: {
+    "dbx-tools/no-restricted-syntax": [
+      "error",
+      { selector: "CallExpression[callee.name='setTimeout']", message: "Use a fake clock." },
+    ],
+  },
+});
+```
+
+Oxlint's default rule category is off, so only configured rules run. Type-aware
+rules run on the TypeScript 7 compiler, which rejects removed options such as
+`baseUrl`; the generated tsconfigs resolve `paths` without it.
+
 ## Run tasks from the root
 
 Every repo-wide task lives on the root. `compile` runs one incremental
@@ -724,7 +768,7 @@ Tests launching real processes, compilers, package managers, installers, or
 network listeners, calling external services, or depending on real clocks use
 `.smoke.test.ts` filenames and the separate `test:smoke` tier. Mocked clients,
 controlled promises, fixed clocks, and deterministic integrations do not require
-smoke classification. ESLint rejects direct process, listener, and real-clock
+smoke classification. Oxlint rejects direct process, listener, and real-clock
 primitives in non-smoke tests; reviewers must also check indirect library startup.
 Python uses the registered `smoke` marker for the same boundary.
 

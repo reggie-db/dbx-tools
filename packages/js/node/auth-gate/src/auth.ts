@@ -9,8 +9,7 @@
  */
 
 import { passkey } from "@better-auth/passkey";
-import { type AuthStatus, SESSION_COOKIE_NAME } from "@dbx-tools/shared-auth";
-import { auth as sharedAuth } from "@dbx-tools/shared-auth";
+import { type AuthStatus, SESSION_COOKIE_NAME, auth as sharedAuth } from "@dbx-tools/shared-auth";
 import { log, isDatabricksAppAddress, isDatabricksAppEnv, toError } from "@dbx-tools/shared-core";
 import { APIError, betterAuth, type BetterAuthOptions } from "better-auth";
 import { emailOTP } from "better-auth/plugins";

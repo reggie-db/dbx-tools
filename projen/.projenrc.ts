@@ -36,7 +36,8 @@ const project = new typescript.TypeScriptProject({
   projenrcTs: false,
   typescriptVersion: "^5.9.3",
   // Consumed as TypeScript source via bun (its `main`/`exports` point at .ts),
-  // so there is no build/emit step to wire and no jest/eslint ceremony.
+  // so there is no build/emit step to wire and no jest or lint ceremony; the
+  // repository root lints this package.
   sampleCode: false,
   jest: false,
   eslint: false,
@@ -66,8 +67,12 @@ const project = new typescript.TypeScriptProject({
       allowImportingTsExtensions: true,
       incremental: true,
       tsBuildInfoFile: "../.tmp/tsbuildinfo/projen.tsbuildinfo",
+      // The Oxlint JS plugin ships as plain ESM (Node will not strip types beneath
+      // `node_modules`); JSDoc keeps it typechecked.
+      allowJs: true,
+      checkJs: true,
     },
-    include: ["index.ts", "src/**/*.ts", "tasks/**/*.ts"],
+    include: ["index.ts", "src/**/*.ts", "tasks/**/*.ts", "oxlint/**/*.js"],
   },
   deps: [
     "@clack/prompts@^1.7.0",
@@ -113,6 +118,8 @@ project.package.addField("exports", {
     "./tasks/pypi-trusted-publisher-instructions.ts",
   "./python-release-packaging": "./src/python-packaging.ts",
   "./release-packaging": "./src/npm-packaging.ts",
+  // Loaded by Oxlint from the generated root `.oxlintrc.json`.
+  "./oxlint-plugin": "./oxlint/plugin.js",
   // Loaded by generated AppKit `client/vite.config.ts`; the root barrel would pull
   // the whole generator into the Vite config.
   "./package.json": "./package.json",
@@ -126,7 +133,10 @@ project.package.addField("exports", {
 // modules, and the `tasks/` scripts a consumer runs as
 // `bun <engine>/tasks/*.ts` are all present. Runtime shims belong to the
 // standalone Python package, not the generator.
-project.package.addField("files", ["index.ts", "src", "tasks"]);
+project.package.addField("files", ["index.ts", "src", "tasks", "oxlint"]);
+
+// The repository root lints with Oxlint, which keeps no cache.
+project.gitignore.removePatterns("# Optional eslint cache", ".eslintcache");
 
 // Keep `.projenrc.ts`/`projenrc/` out of the published tarball.
 project.npmignore?.exclude(".projenrc.ts", "projenrc/");

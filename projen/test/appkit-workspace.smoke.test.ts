@@ -174,7 +174,7 @@ it("lints an application root when no package roots are configured", () => {
   const tasks = JSON.parse(readFileSync(join(root, ".projen/tasks.json"), "utf8")) as {
     tasks: Record<string, { steps?: Array<{ execArgs?: string[] }> }>;
   };
-  assert.ok(tasks.tasks.eslint?.steps?.[0]?.execArgs?.includes("packages/app"));
+  assert.ok(tasks.tasks.lint?.steps?.[0]?.execArgs?.includes("packages/app"));
 });
 
 it("generates only the minimal AppKit and Bun configuration", () => {
@@ -208,7 +208,7 @@ it("generates only the minimal AppKit and Bun configuration", () => {
     ".npmrc",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    "eslint.config.js",
+    ".oxlintrc.json",
     ".prettierrc.json",
     "postcss.config.js",
     "tailwind.config.ts",
