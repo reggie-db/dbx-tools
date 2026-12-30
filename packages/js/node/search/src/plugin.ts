@@ -294,10 +294,11 @@ export class SearchPlugin extends ToolRegistryPlugin<SearchPluginConfig> {
     }
     const documents = spec.documents ?? [];
     // Infer a managed-direct-access schema from the first seed row when not given.
+    const firstDocument = documents[0];
     const schema =
       spec.schema ??
-      (documents.length > 0 && !spec.sourceTable
-        ? this.inferSchema(documents[0], spec.primaryKey ?? "id", spec.textColumn ?? "text")
+      (firstDocument && !spec.sourceTable
+        ? this.inferSchema(firstDocument, spec.primaryKey ?? "id", spec.textColumn ?? "text")
         : undefined);
     const { signal } = this.backgroundAbort;
     try {

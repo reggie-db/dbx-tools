@@ -92,8 +92,8 @@ interface ResolvedLakebaseIndex {
   config: LakebaseAiSearchIndexConfig;
 }
 
-function routeParam(value: string | string[]): string {
-  return Array.isArray(value) ? (value[0] ?? "") : value;
+function routeParam(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
 /** Lakebase implementation of the native AppKit `aiSearch` contract. */
@@ -267,7 +267,7 @@ export class LakebaseAiSearchPlugin extends Plugin<LakebaseAiSearchConfig> {
     };
   }
 
-  exports() {
+  override exports() {
     return {
       providerKind: "lakebase" as const,
       query: this.query.bind(this),

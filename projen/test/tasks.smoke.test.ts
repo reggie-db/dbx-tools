@@ -99,16 +99,90 @@ describe("workspace validation tasks", () => {
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   });
 
+  // Package tests are type-checked in one `typecheck:tests` lane outside `compile`,
+  // each with its own build-info file; a self-synthesized member's tests join only when theirs is
+  // separate from the member's.
+  it("type-checks package and member tests in a validation lane", () => {
+    process.env.PROJEN_DISABLE_POST = "1";
+    const outdir = mkdtempSync(join(tmpdir(), "workspace-test-configs-"));
+    const json = (path: string, value: unknown) => {
+      mkdirSync(join(outdir, path, ".."), { recursive: true });
+      writeFileSync(join(outdir, path), JSON.stringify(value));
+    };
+    json("tooling/tsconfig.json", {
+      compilerOptions: { tsBuildInfoFile: "../.tmp/a.tsbuildinfo" },
+    });
+    json("tooling/test/tsconfig.json", {
+      extends: "../tsconfig.json",
+      compilerOptions: { tsBuildInfoFile: "../../.tmp/b.tsbuildinfo" },
+    });
+    writeFileSync(join(outdir, "tooling/test/a.test.ts"), "export {};\n");
+    json("shared-info/tsconfig.json", {
+      compilerOptions: { tsBuildInfoFile: "../.tmp/c.tsbuildinfo" },
+    });
+    json("shared-info/test/tsconfig.json", { extends: "../tsconfig.json" });
+    writeFileSync(join(outdir, "shared-info/test/a.test.ts"), "export {};\n");
+    const root = new DBXToolsNodeProject({
+      name: "workspace-test-configs-fixture",
+      outdir,
+      defaultTagMixins: false,
+      extraWorkspaceMembers: ["tooling", "shared-info"],
+    });
+    for (const name of ["tested", "untested"]) {
+      new DBXToolsTypeScriptProject({
+        parent: root,
+        outdir: `packages/${name}`,
+        name: `@fixture/${name}`,
+      });
+    }
+    mkdirSync(join(outdir, "packages/tested/test"), { recursive: true });
+    writeFileSync(join(outdir, "packages/tested/test/a.test.ts"), "export {};\n");
+    root.synth();
+
+    const manifest = JSON.parse(
+      readFileSync(join(outdir, ".projen/tasks.json"), "utf8"),
+    ) as TaskManifest;
+    assert.deepEqual(manifest.tasks.compile!.steps?.[0]?.execArgs, [
+      "bunx",
+      "tsc",
+      "--build",
+      "tsconfig.json",
+      "packages/tested/tsconfig.json",
+      "packages/untested/tsconfig.json",
+      "tooling/tsconfig.json",
+      "shared-info/tsconfig.json",
+    ]);
+    assert.deepEqual(manifest.tasks["typecheck:tests"]!.steps?.[0]?.execArgs, [
+      "bunx",
+      "tsc",
+      "--build",
+      "packages/tested/test/tsconfig.json",
+      "tooling/test/tsconfig.json",
+    ]);
+    assert.match(manifest.tasks.test!.steps?.[0]?.exec ?? "", / typecheck:tests /);
+    const testConfig = JSON.parse(
+      readFileSync(join(outdir, "packages/tested/test/tsconfig.json"), "utf8").replace(
+        /^\s*\/\/.*$/gm,
+        "",
+      ),
+    ) as { compilerOptions: Record<string, unknown> };
+    assert.equal(testConfig.compilerOptions.rootDir, null);
+    assert.equal(
+      testConfig.compilerOptions.tsBuildInfoFile,
+      "../../../.tmp/tsbuildinfo/packages-tested-test.tsbuildinfo",
+    );
+  });
+
   // A Projen monorepo root gets empty compile/test tasks, so `bun run build`
   // validated nothing. Synthesis composes child TypeScript configs and stable test
   // paths directly into the root task graph.
   it("covers every workspace member from root compile and test", () => {
     assert.deepEqual(
-      tasks.root.tasks.compile.steps?.map((step) => step.execArgs),
+      tasks.root.tasks.compile!.steps?.map((step) => step.execArgs),
       [["bunx", "tsc", "--build", "tsconfig.json", "packages/member/tsconfig.json"]],
     );
-    const testCommand = tasks.root.tasks.test.steps?.[0]?.exec ?? "";
-    assert.deepEqual(tasks.root.tasks.test.steps?.[0]?.shell, ["sh", "-c"]);
+    const testCommand = tasks.root.tasks.test!.steps?.[0]?.exec ?? "";
+    assert.deepEqual(tasks.root.tasks.test!.steps?.[0]?.shell, ["sh", "-c"]);
     assert.match(
       testCommand,
       /bun run --parallel --no-exit-on-error lint test:unit test:integration/,
@@ -117,7 +191,7 @@ describe("workspace validation tasks", () => {
       testCommand,
       /DBX_TOOLS_SEQUENTIAL_VALIDATION.*bun run --sequential --no-exit-on-error/,
     );
-    const buildSteps = tasks.root.tasks.build.steps ?? [];
+    const buildSteps = tasks.root.tasks.build!.steps ?? [];
     assert.deepEqual(buildSteps.map((step) => step.spawn).filter(Boolean), [
       "default",
       "pre-compile",
@@ -170,26 +244,26 @@ describe("workspace validation tasks", () => {
 
   it("partitions native Vitest and package runners while keeping smoke explicit", () => {
     const manifest = synthTasks(["test/browser.test.ts", "test/server.smoke.test.ts"]);
-    assert.deepEqual(manifest.root.tasks["test:unit:vitest:1"].steps?.[0]?.execArgs?.slice(-1), [
+    assert.deepEqual(manifest.root.tasks["test:unit:vitest:1"]!.steps?.[0]?.execArgs?.slice(-1), [
       "test/browser.test.ts",
     ]);
-    assert.deepEqual(manifest.root.tasks["test:smoke:vitest:1"].steps?.[0]?.execArgs?.slice(-1), [
+    assert.deepEqual(manifest.root.tasks["test:smoke:vitest:1"]!.steps?.[0]?.execArgs?.slice(-1), [
       "test/server.smoke.test.ts",
     ]);
-    assert.deepEqual(manifest.child.tasks["test:unit"].steps?.[0]?.execArgs?.slice(-1), [
+    assert.deepEqual(manifest.child.tasks["test:unit"]!.steps?.[0]?.execArgs?.slice(-1), [
       "test/browser.test.ts",
     ]);
-    assert.deepEqual(manifest.child.tasks["test:smoke"].steps?.[0]?.execArgs?.slice(-1), [
+    assert.deepEqual(manifest.child.tasks["test:smoke"]!.steps?.[0]?.execArgs?.slice(-1), [
       "test/server.smoke.test.ts",
     ]);
     for (const name of ["test", "build"]) {
       assert.doesNotMatch(
-        manifest.root.tasks[name].steps?.find((step) => step.exec)?.exec ?? "",
+        manifest.root.tasks[name]!.steps?.find((step) => step.exec)?.exec ?? "",
         /test:smoke/,
       );
     }
     assert.deepEqual(
-      manifest.root.tasks["test:all"].steps?.map((step) => step.spawn),
+      manifest.root.tasks["test:all"]!.steps?.map((step) => step.spawn),
       ["test:unit", "test:integration", "test:smoke", "py:test:all"],
     );
   });
@@ -214,8 +288,8 @@ describe("workspace validation tasks", () => {
   });
 
   it("checks lint without mutating and exposes fixes explicitly", () => {
-    const lintStep = tasks.root.tasks.lint.steps?.[0];
-    const fixStep = tasks.root.tasks["lint:fix"].steps?.[0];
+    const lintStep = tasks.root.tasks.lint!.steps?.[0];
+    const fixStep = tasks.root.tasks["lint:fix"]!.steps?.[0];
     const lintCommand = lintStep?.exec ?? (lintStep?.execArgs ?? []).join(" ");
     const fixCommand = fixStep?.exec ?? (fixStep?.execArgs ?? []).join(" ");
     assert.doesNotMatch(lintCommand, /--fix/);
@@ -226,7 +300,7 @@ describe("workspace validation tasks", () => {
   });
 
   it("forwards sync flags to the focused sync task", () => {
-    assert.deepEqual(tasks.root.tasks.sync.steps, [
+    assert.deepEqual(tasks.root.tasks.sync!.steps, [
       {
         execArgs: ["bun", "node_modules/@dbx-tools/projen/tasks/sync.ts"],
         receiveArgs: true,
@@ -237,7 +311,7 @@ describe("workspace validation tasks", () => {
   // Routine root tasks compose deterministic lanes directly and must not re-enter themselves.
   it("cannot recurse into the root task that delegates", () => {
     for (const task of [tasks.root.tasks.compile, tasks.root.tasks.test]) {
-      for (const step of task.steps ?? []) {
+      for (const step of task!.steps ?? []) {
         assert.notEqual(step.spawn, "compile");
         assert.notEqual(step.spawn, "test");
         assert.equal(step.cwd, undefined);
@@ -250,8 +324,8 @@ describe("workspace validation tasks", () => {
   // per-member step, and no member list baked into the task.
   it("needs no per-member step for a standalone workspace member", () => {
     const steps = [
-      ...(tasks.root.tasks.compile.steps ?? []),
-      ...(tasks.root.tasks.test.steps ?? []),
+      ...(tasks.root.tasks.compile!.steps ?? []),
+      ...(tasks.root.tasks.test!.steps ?? []),
     ];
     assert.equal(
       steps.some((step) => step.exec?.includes("tooling") || step.cwd === "tooling"),
@@ -290,7 +364,7 @@ describe("workspace validation tasks", () => {
   });
 
   it("does not swallow package test failures", () => {
-    assert.deepEqual(tasks.child.tasks.test.steps, [
+    assert.deepEqual(tasks.child.tasks.test!.steps, [
       { spawn: "test:unit" },
       { spawn: "test:integration" },
     ]);

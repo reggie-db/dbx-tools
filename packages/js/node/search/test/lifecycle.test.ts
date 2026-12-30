@@ -133,8 +133,8 @@ describe("search index lifecycle", () => {
     assert.equal(create.index_type, "DIRECT_ACCESS");
     const spec = create.direct_access_index_spec as Record<string, unknown>;
     const cols = spec.embedding_vector_columns as Array<Record<string, unknown>>;
-    assert.equal(cols[0].embedding_dimension, 1024);
-    assert.equal(cols[0].name, "embedding");
+    assert.equal(cols[0]!.embedding_dimension, 1024);
+    assert.equal(cols[0]!.name, "embedding");
   });
 
   it("creates a self-managed direct-access index by default (auto-resolving the dimension)", async () => {
@@ -152,8 +152,8 @@ describe("search index lifecycle", () => {
     const spec = create.direct_access_index_spec as Record<string, unknown>;
     assert.equal(spec.embedding_source_columns, undefined);
     const cols = spec.embedding_vector_columns as Array<Record<string, unknown>>;
-    assert.equal(cols[0].name, "embedding");
-    assert.equal(cols[0].embedding_dimension, 1024);
+    assert.equal(cols[0]!.name, "embedding");
+    assert.equal(cols[0]!.embedding_dimension, 1024);
     const schema = JSON.parse(spec.schema_json as string) as Record<string, string>;
     assert.equal(schema.id, "string");
     assert.equal(schema.text, "string");

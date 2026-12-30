@@ -67,7 +67,7 @@ const ReasoningControl = ({
         max={efforts.length}
         step={1}
         value={[selectedIndex]}
-        onValueChange={([index]) => onChange(index === 0 ? undefined : efforts[index - 1])}
+        onValueChange={([index = 0]) => onChange(index === 0 ? undefined : efforts[index - 1])}
       />
     </div>
   );

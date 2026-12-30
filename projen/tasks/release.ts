@@ -8,7 +8,11 @@ import { log, parse, sleep, toError } from "@dbx-tools/shared-core";
 import type { Command } from "commander";
 import { z } from "zod";
 import { parsedTaskOptions, runTaskMain, taskCommand } from "./cli.ts";
-import { LocalPublishOptionsSchema, publishLocalRelease } from "./local-publish.ts";
+import {
+  LocalPublishOptionsSchema,
+  publishLocalRelease,
+  resolveLocalRegistry,
+} from "./local-publish.ts";
 import { writeReleaseNotes } from "./release-notes.ts";
 import { assertReleaseVersion } from "./release-version.ts";
 import {
@@ -17,6 +21,12 @@ import {
   taskCommandSucceeds,
   tryTaskCommand,
 } from "../src/_task-command.ts";
+import {
+  compiledPublishDirectories,
+  compilePublishOutput,
+  withPublishBuildLock,
+} from "../src/_workspace-compile.ts";
+import { COMPILED_DIR } from "../src/publish.ts";
 import { RELEASE_INSTALL_ENV, RELEASE_WORKFLOW_FILE } from "../src/release-context.ts";
 import {
   RELEASE_INSTALL_MODES,
@@ -374,12 +384,12 @@ function pushAnnotatedReleaseTag(options: {
   }
 }
 
-export function prepareReleaseBranch(options: {
+export async function prepareReleaseBranch(options: {
   readonly branch: string;
-  readonly beforePush?: () => void;
+  readonly beforePush?: () => void | Promise<void>;
   readonly remote: string;
   readonly root: string;
-}): void {
+}): Promise<void> {
   const { beforePush, branch, remote, root } = options;
   const sourceBranch = captureTaskCommand(root, "git", ["branch", "--show-current"], {
     check: true,
@@ -461,7 +471,7 @@ export function prepareReleaseBranch(options: {
   }
 
   try {
-    beforePush?.();
+    await beforePush?.();
     const validationStatus = captureTaskCommand(
       root,
       "git",
@@ -646,12 +656,35 @@ export async function runRelease(
       env: { ...process.env, ...RELEASE_INSTALL_ENV },
     });
   }
-  prepareReleaseBranch({
+  const localPublish = (options.localPublish ?? true) && releasePublishesLocally(options.publish);
+  const localRegistry = options.npm === false ? "false" : (options.localRegistry ?? "auto");
+  // Local npm publication needs a clean compile. When validation compiles anyway, make
+  // that compile the clean one so publication only has to confirm it is current.
+  const cleanValidationCompile =
+    localValidation &&
+    localPublish &&
+    (options.validationTasks ?? []).includes("compile") &&
+    resolveLocalRegistry(localRegistry) !== undefined;
+  let reuseCompile = false;
+  await prepareReleaseBranch({
     branch,
     remote,
     root,
-    beforePush: () => {
+    beforePush: async () => {
       for (const task of localValidation ? (options.validationTasks ?? []) : []) {
+        if (task === "compile" && cleanValidationCompile) {
+          await withPublishBuildLock(root, () =>
+            compilePublishOutput({
+              root,
+              directories: compiledPublishDirectories(root, COMPILED_DIR),
+              outDir: COMPILED_DIR,
+              clean: true,
+              fallback: false,
+              log: (message) => logger.info(message),
+            }),
+          );
+          reuseCompile = true;
+        }
         runTaskCommand(root, "bun", ["run", task]);
       }
     },
@@ -775,20 +808,23 @@ export async function runRelease(
   // Restore local deploys: when a non-standard (loopback) npm or uv registry is
   // configured, publish the freshly tagged version to it directly. Detection and
   // publishing are owned by local-publish.ts; this no-ops on standard registries.
-  if ((options.localPublish ?? true) && releasePublishesLocally(options.publish)) {
+  if (localPublish) {
     await publishLocalRelease({
       head,
       localPypi: options.pypi === false ? "false" : (options.localPypi ?? "auto"),
-      localRegistry: options.npm === false ? "false" : (options.localRegistry ?? "auto"),
+      localRegistry,
       pythonRoot: options.pythonRoot ?? "packages/py",
+      reuseCompile,
       root,
       version,
     });
   }
 
   if (options.demoDeploy) {
+    // The release already validated this commit locally or delegated it to CI, so the
+    // deployment only rebuilds its post-compile artifacts.
     const demoArgs = serializeArgs({
-      ...(localValidation ? {} : { validation: false }),
+      validation: false,
       ...(options.demoProfile ? { profile: options.demoProfile } : {}),
     });
     runTaskCommand(root, "bun", [

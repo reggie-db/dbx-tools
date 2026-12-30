@@ -61,7 +61,7 @@
           "spawn": "pre-compile"
         },
         {
-          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error compile lint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; else bun run --parallel --no-exit-on-error compile lint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; fi",
+          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error compile lint typecheck:tests format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; else bun run --parallel --no-exit-on-error compile lint typecheck:tests format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; fi",
           "shell": [
             "sh",
             "-c"
@@ -492,7 +492,8 @@
             "packages/demo",
             ".projenrc.ts",
             "projenrc",
-            "test"
+            "test",
+            "scripts"
           ],
           "receiveArgs": true
         }
@@ -804,7 +805,7 @@
       },
       "steps": [
         {
-          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error lint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; else bun run --parallel --no-exit-on-error lint format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; fi",
+          "exec": "if [ \"${DBX_TOOLS_SEQUENTIAL_VALIDATION:-0}\" = \"1\" ]; then bun run --sequential --no-exit-on-error lint typecheck:tests format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; else bun run --parallel --no-exit-on-error lint typecheck:tests format:check python-node-runtime:check python-node-bindings:check graphiti:python-sync:check py test:unit test:integration docs:check-source docs:check-readmes; fi",
           "shell": [
             "sh",
             "-c"
@@ -1146,6 +1147,70 @@
             "test/lakebase-plugin.test.ts"
           ],
           "cwd": "packages/js/node/search"
+        }
+      ]
+    },
+    "typecheck:tests": {
+      "name": "typecheck:tests",
+      "description": "Type-check package tests against their packages",
+      "steps": [
+        {
+          "execArgs": [
+            "bunx",
+            "tsc",
+            "--build",
+            "packages/js/cli/args/test/tsconfig.json",
+            "packages/js/cli/dbx-tools/test/tsconfig.json",
+            "packages/js/cli/service/test/tsconfig.json",
+            "packages/js/node/appkit/test/tsconfig.json",
+            "packages/js/node/appkit-generator/test/tsconfig.json",
+            "packages/js/node/appkit-lakebox/test/tsconfig.json",
+            "packages/js/node/appkit-mastra/test/tsconfig.json",
+            "packages/js/node/appkit-memory/test/tsconfig.json",
+            "packages/js/node/appkit-model-gateway/test/tsconfig.json",
+            "packages/js/node/appkit-slides/test/tsconfig.json",
+            "packages/js/node/appkit-tunnel/test/tsconfig.json",
+            "packages/js/node/appkit-web-search/test/tsconfig.json",
+            "packages/js/node/auth/test/tsconfig.json",
+            "packages/js/node/auth-fetch/test/tsconfig.json",
+            "packages/js/node/auth-gate/test/tsconfig.json",
+            "packages/js/node/cache/test/tsconfig.json",
+            "packages/js/node/core/test/tsconfig.json",
+            "packages/js/node/databricks/test/tsconfig.json",
+            "packages/js/node/dev/test/tsconfig.json",
+            "packages/js/node/email/test/tsconfig.json",
+            "packages/js/node/fs/test/tsconfig.json",
+            "packages/js/node/genie/test/tsconfig.json",
+            "packages/js/node/genie-code/test/tsconfig.json",
+            "packages/js/node/lakebase/test/tsconfig.json",
+            "packages/js/node/lakebox/test/tsconfig.json",
+            "packages/js/node/mastra-code-mode/test/tsconfig.json",
+            "packages/js/node/model/test/tsconfig.json",
+            "packages/js/node/model-protocol/test/tsconfig.json",
+            "packages/js/node/path/test/tsconfig.json",
+            "packages/js/node/postgres/test/tsconfig.json",
+            "packages/js/node/search/test/tsconfig.json",
+            "packages/js/node/tunnel/test/tsconfig.json",
+            "packages/js/shared/appkit/test/tsconfig.json",
+            "packages/js/shared/auth/test/tsconfig.json",
+            "packages/js/shared/core/test/tsconfig.json",
+            "packages/js/shared/email-template/test/tsconfig.json",
+            "packages/js/shared/fs/test/tsconfig.json",
+            "packages/js/shared/generator/test/tsconfig.json",
+            "packages/js/shared/genie/test/tsconfig.json",
+            "packages/js/shared/graphiti/test/tsconfig.json",
+            "packages/js/shared/lakebox/test/tsconfig.json",
+            "packages/js/shared/mastra/test/tsconfig.json",
+            "packages/js/shared/model/test/tsconfig.json",
+            "packages/js/shared/model-gateway/test/tsconfig.json",
+            "packages/js/shared/search/test/tsconfig.json",
+            "packages/js/shared/slides/test/tsconfig.json",
+            "packages/js/ui/appkit/test/tsconfig.json",
+            "packages/js/ui/lakebox/test/tsconfig.json",
+            "packages/js/ui/mastra/test/tsconfig.json",
+            "packages/js/ui/slides/test/tsconfig.json",
+            "projen/test/tsconfig.json"
+          ]
         }
       ]
     },

@@ -85,6 +85,8 @@ const root = new projectJs.DBXToolsNodeProject({
     "@dbx-tools/cli-args@workspace:*",
     "@dbx-tools/cli-service@workspace:*",
     "@dbx-tools/core@workspace:*",
+    // The demo deploy script reads the demo's agent identifiers.
+    "@dbx-tools/demo@workspace:*",
     "@dbx-tools/dev@workspace:*",
     "@dbx-tools/lakebase@workspace:*",
     "@dbx-tools/model@workspace:*",
@@ -100,7 +102,9 @@ const root = new projectJs.DBXToolsNodeProject({
     "commander@catalog:",
     "marked@catalog:",
     "node-stdlib-browser@^1.3.1",
+    // The demo deploy script grants Lakebase schemas through node-postgres.
     "pg@catalog:",
+    "@types/pg@catalog:",
     "pynect@catalog:",
     "sharp@catalog:",
     "whatwg-url@14.2.0",
@@ -115,7 +119,6 @@ bunfig.addOverride("install.linker", "isolated");
 bunfig.addOverride("install.globalStore", true);
 
 root.rootTsconfig?.config?.addInclude("projenrc/**/*.ts");
-root.rootTsconfig?.config?.addInclude("scripts/chat-trace-probe*.ts");
 applyPackageSpecs(root, PACKAGE_SPECS);
 configureLint(root);
 configureTasks(root);

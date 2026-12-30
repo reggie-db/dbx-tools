@@ -8,13 +8,12 @@ import { agentStorageSchemaName } from "@dbx-tools/appkit-mastra";
 import { createAuthClient } from "@dbx-tools/auth";
 import { parseArgv } from "@dbx-tools/cli-args";
 import { spawn } from "@dbx-tools/core";
+import { DEMO_AGENT_IDS } from "@dbx-tools/demo/shared/agent-ids.ts";
 import { LakebaseClient, parseAddress } from "@dbx-tools/lakebase";
 import { log, toError } from "@dbx-tools/shared-core";
 import { Client } from "pg";
 import { parse } from "yaml";
 import { z } from "zod";
-
-import { DEMO_AGENT_IDS } from "../packages/demo/shared/agent-ids.ts";
 
 const logger = log.logger("demo:deploy");
 const ROOT = process.cwd();
@@ -50,9 +49,18 @@ export const DemoDeployOptionsSchema = z.object({
   validation: z
     .boolean()
     .default(true)
-    .describe("Run the repository check before deployment")
+    .describe("Run the repository check before deployment; otherwise only run post-compile")
     .meta({ env: [], short: false }),
 });
+
+/**
+ * Root task that prepares the deployment. `check` ends with post-compile; without
+ * validation, post-compile still builds the demo client and plugin manifests the
+ * bundle ships.
+ */
+export function preDeployTask(validation: boolean): "check" | "post-compile" {
+  return validation ? "check" : "post-compile";
+}
 
 function bundleTarget(config: z.infer<typeof BundleConfigSchema>): string {
   const targets = Object.entries(config.targets ?? {});
@@ -173,7 +181,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   await client.token({ login: true, refresh: true });
   const selection = ["--target", target, ...(client.profile ? ["--profile", client.profile] : [])];
 
-  if (options.validation) await run([process.execPath, "run", "check"], ROOT);
+  await run([process.execPath, "run", preDeployTask(options.validation)], ROOT);
   await run(
     [
       process.execPath,

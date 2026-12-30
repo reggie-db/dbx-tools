@@ -45,7 +45,7 @@ function child() {
   };
 }
 
-function attempt(disabled?: "npm" | "python") {
+function attempt(disabled?: "npm" | "python", reuseCompile?: boolean) {
   const root = mkdtempSync(join(tmpdir(), "local-release-"));
   fixtures.push(root);
   const jobs = [child(), child(), child(), child()];
@@ -64,6 +64,7 @@ function attempt(disabled?: "npm" | "python") {
     pythonRoot: "python",
     localRegistry: disabled === "npm" ? "false" : "http://127.0.0.1:4873/",
     localPypi: disabled === "python" ? "false" : "http://127.0.0.1:3141/user/dev/",
+    ...(reuseCompile === undefined ? {} : { reuseCompile }),
   };
   const spawn: NonNullable<Parameters<typeof publishLocalRelease>[1]> = (cwd, command, args) => {
     assert.equal(cwd, root);
@@ -113,6 +114,19 @@ describe("local release publication", () => {
     assert.equal(basename(python), "publish-python.ts");
   });
 
+  for (const reuseCompile of [false, true]) {
+    it(`${reuseCompile ? "passes" : "omits"} --reuse-compile for the npm build`, async () => {
+      const run = attempt("python", reuseCompile);
+      const result = run.start();
+      assert.equal(run.calls[0]![1], localPublishTaskPath("publish.ts"));
+      assert.equal(run.calls[0]!.includes("--reuse-compile"), reuseCompile);
+      run.jobs[0]!.succeed();
+      await run.upload;
+      run.jobs[1]!.succeed();
+      assert.deepEqual(await result, { npm: true, python: false });
+      run.clean();
+    });
+  }
   for (const first of [0, 1]) {
     it(`gates uploads with builder ${first} finishing first`, async () => {
       const run = attempt();

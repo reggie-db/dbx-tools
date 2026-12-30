@@ -42,6 +42,7 @@ it("lints every workspace root and the repository tooling in one Oxlint run", ()
       ".projenrc.ts",
       "projenrc",
       "test",
+      "scripts",
     ]);
     assert.equal(steps[0]?.receiveArgs, true);
   } finally {

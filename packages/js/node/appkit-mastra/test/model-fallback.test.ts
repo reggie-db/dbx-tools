@@ -31,7 +31,8 @@ function workspace(limited: readonly string[]) {
   const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
   const served: string[] = [];
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const call = new Request(input, init);
+    const call =
+      input instanceof Request ? new Request(input, init) : new Request(String(input), init);
     if (!call.url.startsWith(host)) return originalFetch(input, init);
     if (call.method !== "POST" || !call.url.includes("/serving-endpoints")) {
       return Response.json({

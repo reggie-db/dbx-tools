@@ -597,7 +597,7 @@ function rewriteServingResponseStreamLine(line: string): string {
   const content = lineEnding ? line.slice(0, -lineEnding.length) : line;
   const match = /^(data:\s*)(.*)$/.exec(content);
   if (!match) return line;
-  const payload = match[2].trim();
+  const payload = (match[2] ?? "").trim();
   if (payload === "[DONE]") return line;
   if (payload === "null" || payload === ": keepalive") return "";
   const parsed = parseRecord(payload);

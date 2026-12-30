@@ -3,11 +3,12 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": "..",
+    "rootDir": null,
     "types": [
       "node",
       "bun"
-    ]
+    ],
+    "tsBuildInfoFile": "../../../../../.tmp/tsbuildinfo/packages-js-node-model-test.tsbuildinfo"
   },
   "include": [
     "**/*.ts"

@@ -39,9 +39,9 @@ const tools = (rule?: string, slides = 1) => ({
       themes: z.array(z.string()),
     }),
     execute: async ({ slideIds }) => ({ slideIds }),
-    toModelOutput: ({ slideIds }: { slideIds: string[] }) => ({
+    toModelOutput: (output: unknown) => ({
       type: "content" as const,
-      value: slideIds.map(() => ({
+      value: (output as { slideIds: string[] }).slideIds.map(() => ({
         type: "image-data" as const,
         data: PIXEL,
         mediaType: "image/png",

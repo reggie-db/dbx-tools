@@ -405,7 +405,7 @@ describe("DBXToolsPythonWorkspace", () => {
       for (const [name, module, source] of [
         ["auth", "client", "export function authenticate(): void {}\n"],
         ["core", "config", "export function configure(): void {}\n"],
-      ]) {
+      ] as const) {
         const directory = join(bindingsOutdir, "node_modules/@fixture", name);
         mkdirSync(directory, { recursive: true });
         writeFileSync(

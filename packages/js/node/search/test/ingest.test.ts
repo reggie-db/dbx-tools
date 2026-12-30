@@ -39,7 +39,7 @@ describe("documentSetHash", () => {
   });
 
   it("changes when any document's content changes", () => {
-    const edited = [DOCS[0], { ...DOCS[1], text: "edited" }];
+    const edited = [DOCS[0]!, { ...DOCS[1]!, text: "edited" }];
     assert.notEqual(documentSetHash(DOCS), documentSetHash(edited));
     assert.notEqual(documentSetHash(DOCS), documentSetHash(DOCS.slice(0, 1)));
   });

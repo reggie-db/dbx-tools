@@ -113,18 +113,18 @@ export class MontySandbox extends MastraSandbox {
   }
 
   /** Warm the shared crash-isolated worker pool. */
-  async start(): Promise<void> {
+  override async start(): Promise<void> {
     await montyContext();
   }
 
   /** The process-wide pool stays warm; this instance carries no open session. */
-  async stop(): Promise<void> {}
+  override async stop(): Promise<void> {}
 
   /** The process-wide pool stays warm; each command closes its own checkout. */
-  async destroy(): Promise<void> {}
+  override async destroy(): Promise<void> {}
 
   /** Execute Python source and map Monty output to Mastra's command result. */
-  async executeCommand(
+  override async executeCommand(
     command: string,
     args: string[] = [],
     options: ExecuteCommandOptions = {},
@@ -233,7 +233,7 @@ export class MontySandbox extends MastraSandbox {
     return this.status === "running";
   }
 
-  getInfo(): SandboxInfo {
+  override getInfo(): SandboxInfo {
     return {
       id: this.id,
       name: this.name,
@@ -248,7 +248,7 @@ export class MontySandbox extends MastraSandbox {
     };
   }
 
-  getInstructions(): string {
+  override getInstructions(): string {
     return [
       "Commands run as Python source in the Pydantic Monty fallback.",
       "Pass Python code directly rather than shell syntax.",

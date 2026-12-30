@@ -160,7 +160,7 @@ export type FileSystemErrorCode =
 
 /** Filesystem operation failure with a portable code and optional path. */
 export class FileSystemError extends Error {
-  readonly name = "FileSystemError";
+  override readonly name = "FileSystemError";
 
   constructor(
     readonly code: FileSystemErrorCode,

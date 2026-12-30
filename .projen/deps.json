@@ -41,6 +41,11 @@
       "type": "build"
     },
     {
+      "name": "@dbx-tools/demo",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/dev",
       "version": "workspace:*",
       "type": "build"
@@ -98,6 +103,11 @@
     {
       "name": "@types/node",
       "version": "^24.6.0",
+      "type": "build"
+    },
+    {
+      "name": "@types/pg",
+      "version": "catalog:",
       "type": "build"
     },
     {

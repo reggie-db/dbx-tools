@@ -383,9 +383,11 @@ describe("Mastra serving API selection", () => {
         modelId: "databricks-gpt-test",
         workspaceClient: client,
       });
-      await assert.rejects(
-        model.doGenerate({ prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }] }),
-      );
+      await assert.rejects(async () => {
+        await model.doGenerate({
+          prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+        });
+      });
 
       assert.deepEqual(invocations, [
         { url: `${host.origin}/ai-gateway/mlflow/v1/responses`, model: "system.ai.gpt-test" },

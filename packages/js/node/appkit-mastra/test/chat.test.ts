@@ -457,7 +457,7 @@ describe("background chat routes", () => {
     });
 
     assert.deepEqual(
-      (await built.agents.analyst.listErrorProcessors()).map((processor) => processor.id),
+      (await built.agents.analyst!.listErrorProcessors()).map((processor) => processor.id),
       [
         "provider-history-compat",
         "prefill-error-handler",
@@ -480,7 +480,7 @@ describe("background chat routes", () => {
       context: undefined,
       log,
     });
-    const agent = built.agents.analyst;
+    const agent = built.agents.analyst!;
     const options = await agent.getDefaultOptions();
     const error = new Error("tool failed");
 
@@ -508,7 +508,7 @@ describe("background chat routes", () => {
       context: undefined,
       log: logger("test/chat"),
     });
-    const agent = built.agents.analyst;
+    const agent = built.agents.analyst!;
     agent.listActiveRuns = (async () => ({
       runs: [
         {
@@ -605,7 +605,7 @@ describe("background chat routes", () => {
       log: logger("test/chat"),
     });
 
-    const options = await built.agents.analyst.getDefaultOptions({ requestContext });
+    const options = await built.agents.analyst!.getDefaultOptions({ requestContext });
     assert.equal(options.maxSteps, 25);
     assert.deepEqual(options.memory, { thread: "thread-7", resource: "resource-7" });
     assert.equal(typeof options.onFinish, "function");

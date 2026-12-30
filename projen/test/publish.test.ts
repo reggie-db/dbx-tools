@@ -17,6 +17,9 @@ import { dirname, join } from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
 import {
   clearCompiledPublishOutput,
+  compiledPublishDirectories,
+  compiledPublishTargets,
+  compilePublishOutput,
   releaseCompileGroups,
   WORKSPACE_COMPILER,
 } from "../src/_workspace-compile.ts";
@@ -328,5 +331,33 @@ describe("release compile groups", () => {
       () => clearCompiledPublishOutput(root, directories, COMPILED_DIR),
       /Invalid workspace TypeScript build info/,
     );
+  });
+  for (const clean of [true, false]) {
+    it(`${clean ? "clears" : "keeps"} output when the release compile cannot be grouped`, async () => {
+      const { root, directories } = fixture({ scripts: { compile: "make" } });
+      write(join(root, "a/lib/index.js"), "compiled");
+      write(join(root, ".tmp/a.tsbuildinfo"), "{}");
+      const ran = await compilePublishOutput({
+        root,
+        directories,
+        outDir: COMPILED_DIR,
+        clean,
+        fallback: false,
+      });
+      assert.equal(ran, false);
+      assert.equal(existsSync(join(root, "a/lib/index.js")), !clean);
+      assert.equal(existsSync(join(root, ".tmp/a.tsbuildinfo")), !clean);
+    });
+  }
+
+  it("selects public members whose publishConfig points at compiled output", () => {
+    const { root } = fixture();
+    write(join(root, "pnpm-workspace.yaml"), "packages:\n  - a\n  - b\n  - c\n");
+    const publishConfig = { exports: { ".": { import: "./lib/index.js" } } };
+    write(join(root, "a/package.json"), { name: "a", publishConfig });
+    write(join(root, "b/package.json"), { name: "b", private: true, publishConfig });
+    write(join(root, "c/package.json"), { name: "c", publishConfig: { access: "public" } });
+    assert.deepEqual(compiledPublishDirectories(root, COMPILED_DIR), [join(root, "a")]);
+    assert.deepEqual(compiledPublishTargets(publishConfig, COMPILED_DIR), ["./lib/index.js"]);
   });
 });

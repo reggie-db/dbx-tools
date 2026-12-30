@@ -53,7 +53,8 @@ const QueuedSteerList = ({
       const rest = order.filter((id) => id !== draggingId);
       let insertAt = rest.length;
       for (let index = 0; index < rest.length; index += 1) {
-        const chip = steerChipRefs.current.get(rest[index]);
+        const id = rest[index];
+        const chip = id === undefined ? undefined : steerChipRefs.current.get(id);
         if (!chip) continue;
         const bounds = chip.getBoundingClientRect();
         if (pointerY < bounds.top + bounds.height / 2) {

@@ -67,7 +67,7 @@ describe("search config", () => {
   it("unions the default index into the known set and resolves it by alias", () => {
     const config = resolveSearchConfig({ index: "main.support.docs" });
     assert.equal(config.defaultIndex, "main.support.docs");
-    assert.equal(config.indexes[0].alias, "docs");
+    assert.equal(config.indexes[0]!.alias, "docs");
     assert.equal(resolveIndexName(config, "docs"), "main.support.docs");
     assert.equal(resolveIndexName(config, undefined), "main.support.docs");
   });

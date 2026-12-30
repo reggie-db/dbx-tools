@@ -1168,9 +1168,8 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   // Kept behind `drainQueueRef` so `driveStream` can reach it without a
   // definition cycle.
   drainQueueRef.current = (threadId: string) => {
-    const queued = getSession(threadId).queuedSteers;
-    if (queued.length === 0) return;
-    const [head] = queued;
+    const [head] = getSession(threadId).queuedSteers;
+    if (!head) return;
     updateSession(threadId, (session) => ({
       ...session,
       queuedSteers: removeSteerFromQueue(session.queuedSteers, head.id),

@@ -76,8 +76,9 @@ export async function runPythonNodeBindings(
     values.binding === undefined
       ? undefined
       : bindingIndex(values.binding, configs.length, values.project);
-  const config = selectedBinding === undefined ? configs[0] : configs[selectedBinding];
-  if (!config) throw new Error("Expected at least one Node binding configuration");
+  const selectedConfig = selectedBinding === undefined ? configs[0] : configs[selectedBinding];
+  if (!selectedConfig) throw new Error("Expected at least one Node binding configuration");
+  const config = selectedConfig;
   const inputFingerprint = pythonNodeBindingInputFingerprint(root, configs);
   if (
     selectedBinding === undefined &&
@@ -294,11 +295,12 @@ export async function runPythonNodeBindings(
       for (const message of result.logs) logger.error(message);
       throw new Error(`Could not bundle ${config.entrypoint}`);
     }
-    if (result.outputs.length !== 1) {
+    const [output] = result.outputs;
+    if (!output || result.outputs.length !== 1) {
       throw new Error(`Expected one JavaScript bundle, received ${result.outputs.length}`);
     }
 
-    const bundled = (await result.outputs[0].text()).replace(/[ \t]+$/gm, "");
+    const bundled = (await output.text()).replace(/[ \t]+$/gm, "");
     const runtime = `${header({
       tool: "projen/tasks/python-node-bindings.ts",
       source: runtimeSource,
@@ -812,10 +814,10 @@ export async function runPythonNodeBindings(
         const signatures = checker
           .getTypeOfSymbolAtLocation(property, declaration)
           .getCallSignatures();
-        if (signatures.length !== 1) {
+        const [signature] = signatures;
+        if (!signature || signatures.length !== 1) {
           throw new Error(`${path}.${property.name} must have exactly one call signature`);
         }
-        const signature = signatures[0];
         const parameters = signature.getParameters().map((parameter) => {
           const parameterDeclaration = parameter.valueDeclaration ?? parameter.declarations?.[0];
           if (!parameterDeclaration) {
@@ -968,8 +970,8 @@ export async function runPythonNodeBindings(
   function withoutUndefined(type: ts.Type): ts.Type {
     if (!type.isUnion()) return type;
     const retained = type.types.filter((candidate) => !(candidate.flags & ts.TypeFlags.Undefined));
-    if (retained.length !== 1) return type;
-    return retained[0];
+    const [only] = retained;
+    return only && retained.length === 1 ? only : type;
   }
 
   function pythonDataclass(record: PythonRecord): string {

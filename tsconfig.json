@@ -15,8 +15,8 @@
     ".projenrc.ts",
     "test/**/*.ts",
     "test/**/*.tsx",
-    "projenrc/**/*.ts",
-    "scripts/chat-trace-probe*.ts"
+    "scripts/**/*.ts",
+    "projenrc/**/*.ts"
   ],
   "exclude": [
     "node_modules",
