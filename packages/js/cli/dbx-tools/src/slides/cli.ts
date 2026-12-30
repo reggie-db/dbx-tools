@@ -4,7 +4,7 @@
  * @module
  */
 
-import { buildDeck, DeckBuildOptionsSchema } from "@dbx-tools/appkit-slides/build";
+import { buildDeck, DeckBuildOptionsSchema } from "@dbx-tools/appkit-slides/deck-build";
 import { addArgs, parseArgs } from "@dbx-tools/cli-args";
 import { Command } from "commander";
 

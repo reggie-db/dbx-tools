@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { it } from "node:test";
+import { GitIgnore } from "@dbx-tools/path";
 import type { TasksManifest } from "projen";
 
 const root = resolve(import.meta.dir, "../..");
@@ -39,4 +40,23 @@ it("does not give a direct package script a duplicate Projen task owner", () => 
     .map(([name]) => name);
   const duplicateOwners = directScripts.filter((name) => name in tasks.tasks);
   assert.deepEqual(duplicateOwners, []);
+});
+
+it("exports no hand-written module that Git ignores", () => {
+  // An ignored module exists on its author's computer but not in the tagged release checkout.
+  const ignored = GitIgnore.loadSync(root);
+  const exported = [...new Bun.Glob("packages/**/index*.ts").scanSync(root)]
+    .filter((file) => !/(?:^|\/)(?:node_modules|lib|dist|\.tmp)\//.test(file))
+    .flatMap((file) =>
+      [...readFileSync(resolve(root, file), "utf8").matchAll(/from "\.\/([^"]+)"/g)].map(
+        ([, module]) => join(file, "..", module!),
+      ),
+    );
+  assert.ok(exported.length > 0);
+  assert.deepEqual(
+    [...new Set(exported)].filter(
+      (file) => ignored.ignores(file) && !file.split("/").includes("generated"),
+    ),
+    [],
+  );
 });

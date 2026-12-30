@@ -63,9 +63,9 @@
         "types": "./lib/index.d.ts",
         "default": "./lib/index.js"
       },
-      "./build": {
-        "types": "./lib/index.build.d.ts",
-        "default": "./lib/index.build.js"
+      "./deck-build": {
+        "types": "./lib/index.deck-build.d.ts",
+        "default": "./lib/index.deck-build.js"
       },
       "./package.json": "./package.json"
     }
@@ -80,7 +80,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
-    "./build": "./index.build.ts",
+    "./deck-build": "./index.deck-build.ts",
     "./package.json": "./package.json"
   },
   "files": [

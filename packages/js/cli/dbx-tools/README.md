@@ -377,7 +377,7 @@ Each command is a thin parser over a package you can import directly:
 | `lakebase-proxy` | [`@dbx-tools/lakebase/proxy`](../../node/lakebase)                              |
 | `model-gateway`  | [`@dbx-tools/appkit-model-gateway/standalone`](../../node/appkit-model-gateway) |
 | `opencode`       | [`@dbx-tools/opencode`](../../node/opencode)                                    |
-| `slides`         | [`@dbx-tools/appkit-slides/build`](../../node/appkit-slides)                    |
+| `slides`         | [`@dbx-tools/appkit-slides/deck-build`](../../node/appkit-slides)               |
 | `tunnel`         | [`@dbx-tools/tunnel/standalone`](../../node/tunnel)                             |
 
 To embed a command's Commander parser instead, import `buildProgram` from the

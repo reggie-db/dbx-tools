@@ -145,7 +145,7 @@ dbx slides "A 12 slide plan for Acme's store launch" --profile <name> \
 ```
 
 `--brand` takes what `dbx brand` wrote. Without it the builder researches the brand and
-saves it beside the deck for next time. `@dbx-tools/appkit-slides/build` exposes the same
+saves it beside the deck for next time. `@dbx-tools/appkit-slides/deck-build` exposes the same
 `buildDeck(request, options)` to scripts.
 
 Add `@mastra/quickjs` to the app's own dependencies. It runs the Code Mode programs

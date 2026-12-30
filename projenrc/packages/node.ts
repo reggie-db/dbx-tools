@@ -37,7 +37,7 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     workspaceDeps: ["appkit", "appkit-mastra", "shared-core", "shared-slides"],
     deps: ["http-proxy-3@^1.23.3"],
     catalogDeps: ["@databricks/appkit", "@dbx-tools/slides", "@mastra/core", "zod"],
-    // Only the `./build` entrypoint loads these, so a deployed app does not install them.
+    // Only the `./deck-build` entrypoint loads these, so a deployed app does not install them.
     optionalWorkspacePeers: ["appkit-generator"],
     optionalCatalogPeers: ["@mastra/quickjs"],
     devCatalogDeps: ["vitest", "@mastra/mcp"],
