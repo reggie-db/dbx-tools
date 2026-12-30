@@ -41,7 +41,7 @@ export const CLI_UI_PACKAGE_SPECS = [
     description: "Responsive iframe host and host-owned deck picker for external slides",
     devDeps: [DOM_TEST_DEPENDENCY],
     workspaceDeps: ["shared-slides", "ui"],
-    catalogDeps: ["@databricks/appkit-ui", "lucide-react"],
+    catalogDeps: ["@databricks/appkit-ui", "@dbx-tools/slides", "lucide-react", "sonner"],
   },
   {
     identifier: "cli-args",

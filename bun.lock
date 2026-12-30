@@ -1266,6 +1266,7 @@
       "name": "@dbx-tools/shared-slides",
       "version": "0.11.113",
       "dependencies": {
+        "@dbx-tools/slides": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -1389,8 +1390,10 @@
       "dependencies": {
         "@databricks/appkit-ui": "catalog:",
         "@dbx-tools/shared-slides": "workspace:*",
+        "@dbx-tools/slides": "catalog:",
         "@dbx-tools/ui": "workspace:*",
         "lucide-react": "catalog:",
+        "sonner": "catalog:",
       },
       "devDependencies": {
         "@types/react": "catalog:",
@@ -1477,7 +1480,7 @@
     "@databricks/sdk-modelserving": "0.53.0",
     "@databricks/sdk-postgres": "0.52.0",
     "@dbx-tools/dbx-model-catalog": "^0.8.1",
-    "@dbx-tools/slides": "0.1.12",
+    "@dbx-tools/slides": "0.1.13",
     "@fontsource/dm-sans": "5.3.0",
     "@mastra/ai-sdk": "1.12.1",
     "@mastra/client-js": "1.62.0",
@@ -1553,6 +1556,7 @@
     "shiki": "^3.0.0",
     "smol-toml": "1.8.0",
     "socks": "^2.8.10",
+    "sonner": "2.0.7",
     "sql-formatter": "^15.6.9",
     "ssh2": "^1.17.0",
     "streamdown": "^2.5.0",
@@ -1907,7 +1911,7 @@
 
     "@dbx-tools/shared-slides": ["@dbx-tools/shared-slides@workspace:packages/js/shared/slides"],
 
-    "@dbx-tools/slides": ["@dbx-tools/slides@0.1.12", "", { "dependencies": { "@antfu/install-pkg": "^2.1.0", "commander": "14.0.3", "fireargs": "^0.6.2", "loqkit": "1.0.0", "tar": "7.5.22", "zod": "4.6.1" }, "bin": { "dbx-slides-server": "./dist/bin.js" } }, "sha512-1MbTRKqanv7oSQqTJZsWZGtDZ/b3pKFb04YLZgrNMJz7Qov/xXmkLy0AqXdVyP+ruY5O+RQyOkrhfpvR6AYVjA=="],
+    "@dbx-tools/slides": ["@dbx-tools/slides@0.1.13", "", { "dependencies": { "@antfu/install-pkg": "^2.1.0", "commander": "14.0.3", "fireargs": "^0.6.2", "loqkit": "1.0.0", "tar": "7.5.22", "zod": "4.6.1" }, "bin": { "dbx-slides-server": "./dist/bin.js" } }, "sha512-DVJPDiPQzT4EkLXqcXSJm81EFt/UKNB6IkFjd492nGVB/mlQEahSVAYcZYkrZJdA5Ov5UzBQmmG/jRvi2SFX/g=="],
 
     "@dbx-tools/tunnel": ["@dbx-tools/tunnel@workspace:packages/js/node/tunnel"],
 

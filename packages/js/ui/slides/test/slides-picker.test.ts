@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import {
+  SlidesThemeMessageSchema,
+  SlidesNotificationModeMessageSchema,
+  SlidesNotificationResponseSchema,
+} from "@dbx-tools/slides/embed";
 import { Window } from "happy-dom";
+import type { ToastT } from "sonner";
 
 type Deck = {
   id: string;
@@ -254,6 +260,204 @@ const show = async (title: string, visible = true) => {
   await react.act(async () => reveal.get(coverIn(title))!(visible));
   await flush();
 };
+
+const loadFrame = async () => {
+  const frame = container.querySelector("iframe")!;
+  const messages: unknown[] = [];
+  // The test DOM does not load iframe documents.
+  const source = frame.contentWindow ?? ({} as WindowProxy);
+  Object.defineProperty(source, "postMessage", {
+    configurable: true,
+    value: (message: unknown) => messages.push(message),
+  });
+  Object.defineProperty(frame, "contentWindow", { configurable: true, value: source });
+  await react.act(async () => frame.dispatchEvent(new Event("load")));
+  await flush();
+  return {
+    messages,
+    send: async (data: unknown, origin = window.location.origin, sender = source) => {
+      await react.act(async () =>
+        window.dispatchEvent(new MessageEvent("message", { data, origin, source: sender })),
+      );
+      await flush();
+    },
+  };
+};
+
+describe("native embedding appearance and notifications", () => {
+  it("sends brand font names, resolved host tokens and optional font stylesheets again after changes", async () => {
+    const { BrandProvider } = await import("@dbx-tools/ui/branding/react");
+    document.documentElement.style.setProperty("--primary", "#ee3322");
+    document.documentElement.style.setProperty("--background", "#ffffff");
+    document.documentElement.style.setProperty("--border", "var(--unresolved)");
+    await react.act(async () =>
+      root.render(
+        react.createElement(BrandProvider, {
+          context: {
+            typography: {
+              sans: '"Brand Sans", sans-serif',
+              display: '"Brand Display", serif',
+              mono: '"Brand Mono", monospace',
+            },
+          },
+          children: react.createElement(SlidesHost, {
+            themeTokens: { fontStylesheets: ["/fonts/brand.css"], radius: "8px" },
+          }),
+        }),
+      ),
+    );
+    await flush();
+    const { messages } = await loadFrame();
+    const appearances = () =>
+      messages.flatMap((message) => {
+        const parsed = SlidesThemeMessageSchema.safeParse(message);
+        return parsed.success ? [parsed.data] : [];
+      });
+    expect(appearances().at(-1)).toEqual({
+      type: "dbx-slides:theme",
+      theme: "light",
+      tokens: {
+        fontFamily: '"Brand Sans", sans-serif',
+        headingFontFamily: '"Brand Display", serif',
+        monoFontFamily: '"Brand Mono", monospace',
+        primary: "#ee3322",
+        background: "#ffffff",
+        fontStylesheets: ["/fonts/brand.css"],
+        radius: "8px",
+      },
+    });
+    await react.act(async () => {
+      document.documentElement.classList.add("dark");
+      document.documentElement.style.setProperty("--background", "#101010");
+    });
+    await flush();
+    expect(appearances().at(-1)?.theme).toBe("dark");
+    expect(appearances().at(-1)?.tokens?.background).toBe("#101010");
+    const reloaded = await loadFrame();
+    expect(
+      reloaded.messages.some(
+        (message) => SlidesThemeMessageSchema.safeParse(message).data?.theme === "dark",
+      ),
+    ).toBe(true);
+    expect(
+      reloaded.messages.some(
+        (message) => SlidesNotificationModeMessageSchema.safeParse(message).data?.mode === "host",
+      ),
+    ).toBe(true);
+  });
+
+  it("updates AppKit toasts by id, rejects untrusted messages and returns actions and dismissals", async () => {
+    await mount();
+    const { toast } = await import("sonner");
+    const { messages, send } = await loadFrame();
+    expect(
+      messages.some(
+        (message) => SlidesNotificationModeMessageSchema.safeParse(message).data?.mode === "host",
+      ),
+    ).toBe(true);
+    const notice = {
+      type: "dbx-slides:notification",
+      id: "export-1",
+      status: "working",
+      text: "Export in progress",
+      persistent: true,
+    };
+    const current = (id = notice.id) =>
+      toast
+        .getToasts()
+        .filter((entry): entry is ToastT => !("dismiss" in entry))
+        .find((entry) => String(entry.id).endsWith(`:${id}`));
+    await send(notice, "https://untrusted.test");
+    await send(notice, window.location.origin, window);
+    await send({ ...notice, status: "invalid" });
+    expect(current()).toBeUndefined();
+    await send(notice);
+    const working = current()!;
+    expect(working.type).toBe("loading");
+    expect(working.duration).toBe(Infinity);
+    await send({
+      ...notice,
+      status: "success",
+      text: "Export finished",
+      persistent: false,
+      actionLabel: "Open",
+    });
+    const completed = toast
+      .getToasts()
+      .filter((entry): entry is ToastT => !("dismiss" in entry))
+      .find((entry) => entry.id === working.id)!;
+    expect(completed.title).toBe("Export finished");
+    expect(completed.type).toBe("success");
+    expect(completed.duration).toBe(5000);
+    const action = completed.action;
+    if (!action || typeof action !== "object" || !("onClick" in action)) {
+      throw new Error("Missing native action");
+    }
+    await react.act(async () => Reflect.apply(action.onClick, undefined, []));
+    const responses = () =>
+      messages.flatMap((message) => {
+        const parsed = SlidesNotificationResponseSchema.safeParse(message);
+        return parsed.success ? [parsed.data] : [];
+      });
+    expect(responses()).toEqual([
+      { type: "dbx-slides:notification-response", id: notice.id, response: "action" },
+    ]);
+    // An action followed by Sonner dismissal must not invoke the native callback twice.
+    completed.onDismiss?.(completed);
+    expect(responses()).toHaveLength(1);
+    await send({ ...notice, id: "dismiss", status: "error" });
+    const dismissed = current("dismiss")!;
+    dismissed.onDismiss?.(dismissed);
+    expect(responses().at(-1)?.response).toBe("dismiss");
+    await send({ ...notice, id: "settled" });
+    const settled = current("settled")!;
+    await send({ type: "dbx-slides:notification-dismiss", id: "settled" });
+    expect(
+      toast
+        .getToasts()
+        .filter((entry): entry is ToastT => !("dismiss" in entry))
+        .find((entry) => entry.id === settled.id),
+    ).toBeUndefined();
+  });
+
+  it("leaves notifications native when requested and clears old frame notices on replacement", async () => {
+    await mount({ notifications: "native" });
+    const { toast } = await import("sonner");
+    let frame = await loadFrame();
+    expect(
+      frame.messages.some(
+        (message) => SlidesNotificationModeMessageSchema.safeParse(message).success,
+      ),
+    ).toBe(false);
+    await mount({ notifications: "host" });
+    frame = await loadFrame();
+    await frame.send({
+      type: "dbx-slides:notification",
+      id: "old-frame",
+      status: "error",
+      text: "Old frame failure",
+      persistent: true,
+      actionLabel: "Retry",
+    });
+    const old = toast
+      .getToasts()
+      .filter((entry): entry is ToastT => !("dismiss" in entry))
+      .find((entry) => entry.title === "Old frame failure")!;
+    expect(old).toBeTruthy();
+    await mount({ deckId: "pitch" });
+    expect(
+      toast
+        .getToasts()
+        .filter((entry): entry is ToastT => !("dismiss" in entry))
+        .some((entry) => entry.id === old.id),
+    ).toBe(false);
+    const before = frame.messages.length;
+    if (old.action && typeof old.action === "object" && "onClick" in old.action) {
+      Reflect.apply(old.action.onClick, undefined, []);
+    }
+    expect(frame.messages).toHaveLength(before);
+  });
+});
 
 describe("deck covers", () => {
   it("loads a cover when its row is shown and reuses it until the deck changes", async () => {

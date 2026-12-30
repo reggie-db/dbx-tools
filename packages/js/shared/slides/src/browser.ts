@@ -1,4 +1,9 @@
 /** Browser-safe configuration and URL builders for an external slides host. */
+import type {
+  SlidesThemeMessage,
+  SlidesNotificationModeMessage,
+  SlidesNotificationResponse,
+} from "@dbx-tools/slides/embed";
 import { z } from "zod";
 
 /** Native viewer request to expand its embedding host when iframe fullscreen is unavailable. */
@@ -8,20 +13,20 @@ export const SlidesFullscreenMessageSchema = z
   })
   .describe("Viewer-to-host fullscreen message, accepted only from the active iframe.");
 
-/** Messages the embedding page sends the frame. The editor acts on the theme alone. */
-export const SlidesHostMessageSchema = z
-  .discriminatedUnion("type", [
-    z.strictObject({
-      type: z.literal("dbx-slides:theme"),
-      theme: z.enum(["light", "dark"]).describe("Light or dark of the page around the frame."),
-    }),
-    z.strictObject({
-      type: z.literal("dbx-slides:present"),
-      on: z.boolean().describe("Hide the viewer chrome while the page fills the screen."),
-    }),
-  ])
-  .describe("Host-to-frame message, accepted only from the same origin.");
-export type SlidesHostMessage = z.infer<typeof SlidesHostMessageSchema>;
+/** Presentation chrome control not included in the native embed schema exports. */
+export const SlidesPresentMessageSchema = z
+  .strictObject({
+    type: z.literal("dbx-slides:present"),
+    on: z.boolean().describe("Hide the viewer chrome while the page fills the screen."),
+  })
+  .describe("Host-to-viewer presentation control, accepted only from the same origin.");
+
+/** Host messages derive appearance and notification contracts from the native owner. */
+export type SlidesHostMessage =
+  | SlidesThemeMessage
+  | SlidesNotificationModeMessage
+  | SlidesNotificationResponse
+  | z.infer<typeof SlidesPresentMessageSchema>;
 
 /** Registered AppKit slides plugin name. */
 export const SLIDES_PLUGIN_NAME = "slides";

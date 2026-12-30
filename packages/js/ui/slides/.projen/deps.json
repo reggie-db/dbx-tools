@@ -51,12 +51,22 @@
       "type": "runtime"
     },
     {
+      "name": "@dbx-tools/slides",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
       "name": "@dbx-tools/ui",
       "version": "workspace:*",
       "type": "runtime"
     },
     {
       "name": "lucide-react",
+      "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "sonner",
       "version": "catalog:",
       "type": "runtime"
     }

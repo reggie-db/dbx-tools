@@ -35,8 +35,10 @@
   "dependencies": {
     "@databricks/appkit-ui": "catalog:",
     "@dbx-tools/shared-slides": "workspace:*",
+    "@dbx-tools/slides": "catalog:",
     "@dbx-tools/ui": "workspace:*",
-    "lucide-react": "catalog:"
+    "lucide-react": "catalog:",
+    "sonner": "catalog:"
   },
   "main": "index.ts",
   "license": "Apache-2.0",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   SlidesClientConfigSchema,
+  SlidesPresentMessageSchema,
   slidesCoverUrl,
   slidesDeckIdFromLink,
   slidesDeckLink,
@@ -10,8 +11,16 @@ import {
   slidesServiceMcpUrl,
   slidesServiceUrl,
 } from "../src/browser.ts";
-
 describe("slides browser boundary", () => {
+  it("validates the host-owned presentation control", () => {
+    expect(SlidesPresentMessageSchema.parse({ type: "dbx-slides:present", on: true })).toEqual({
+      type: "dbx-slides:present",
+      on: true,
+    });
+    expect(
+      SlidesPresentMessageSchema.safeParse({ type: "dbx-slides:present", on: "true" }).success,
+    ).toBe(false);
+  });
   it("reads the deck back from its link, also behind a path proxy", () => {
     const origin = "https://app.example.com";
     const deck = (href: string) => slidesDeckIdFromLink(new URL(href, origin), origin);

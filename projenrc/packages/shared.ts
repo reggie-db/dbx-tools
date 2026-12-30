@@ -8,7 +8,7 @@ export const SHARED_PACKAGE_SPECS = [
     identifier: "shared-slides",
     tag: "shared",
     description: "Browser-safe iframe and deck-list contracts for an external slides host",
-    catalogDeps: ["zod"],
+    catalogDeps: ["@dbx-tools/slides", "zod"],
   },
   {
     identifier: "shared-core",

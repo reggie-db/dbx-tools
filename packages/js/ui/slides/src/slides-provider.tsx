@@ -1,4 +1,4 @@
-import { usePluginClientConfig } from "@databricks/appkit-ui/react";
+import { Toaster, usePluginClientConfig } from "@databricks/appkit-ui/react";
 import {
   SLIDES_PLUGIN_NAME,
   SlidesClientConfigSchema,
@@ -9,6 +9,7 @@ import {
   type SlidesFrameMode,
   type SlidesHostMessage,
 } from "@dbx-tools/shared-slides";
+import type { SlidesThemeTokens, SlidesNotificationModeMessage } from "@dbx-tools/slides/embed";
 import {
   type ReactNode,
   type RefObject,
@@ -22,7 +23,8 @@ import {
 } from "react";
 import { SlidesActionFailure, callSlidesAction } from "./_action-client.ts";
 import { type SlidesSaveState, useSlidesBridge } from "./_bridge.ts";
-import { useHostTheme } from "./_host-theme.ts";
+import { useHostNotifications } from "./_host-notifications.ts";
+import { useHostAppearance } from "./_host-theme.ts";
 import { MOBILE_VIEWER_QUERY } from "./_mobile-query.ts";
 
 /** Mobile always uses the native viewer; wider screens use the native editor. */
@@ -130,6 +132,10 @@ export interface SlidesProviderProps {
   readonly deckId?: string;
   /** Notify the host when a different deck is selected. */
   readonly onDeckChange?: (id: string) => void;
+  /** Override native chrome tokens, including optional font-face stylesheet URLs. Decks are unchanged. */
+  readonly themeTokens?: SlidesThemeTokens;
+  /** AppKit renders frame notifications by default; native leaves them inside dbx-slides. */
+  readonly notifications?: SlidesNotificationModeMessage["mode"];
   readonly children: ReactNode;
 }
 
@@ -140,7 +146,13 @@ const failureMessage = (reason: unknown, fallback: string): string =>
  * Load the current identity's decks, own the iframe and its save bridge, and expose the deck
  * actions to {@link SlidesDeckPicker} and {@link SlidesFrame}. Place both anywhere below it.
  */
-export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProviderProps) {
+export function SlidesProvider({
+  deckId,
+  onDeckChange,
+  themeTokens,
+  notifications = "host",
+  children,
+}: SlidesProviderProps) {
   const config = SlidesClientConfigSchema.parse(usePluginClientConfig<unknown>(SLIDES_PLUGIN_NAME));
   const hostFileActions = config.fileActions === "host";
   const mobile = useMobileViewer();
@@ -151,6 +163,7 @@ export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProvide
   const [listNonce, setListNonce] = useState(0);
   const [frameNonce, setFrameNonce] = useState(0);
   const [loadedFrame, setLoadedFrame] = useState<string>();
+  const [frameLoad, setFrameLoad] = useState(0);
   const [frameFailure, setFrameFailure] = useState<string>();
   const [expanded, setExpanded] = useState(false);
   const [busyId, setBusyId] = useState<string>();
@@ -332,7 +345,14 @@ export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProvide
     });
 
   const ready = !loading && frameUrl !== undefined && loadedFrame === frameKey;
-  const theme = useHostTheme();
+  const appearance = useHostAppearance(themeTokens);
+  const toasterId = useHostNotifications(
+    frameRef,
+    `${frameKey}:${frameLoad}`,
+    config.serviceUrl,
+    ready,
+    notifications,
+  );
   const post = useCallback(
     (message: SlidesHostMessage) => {
       const origin = new URL(config.serviceUrl, window.location.href).origin;
@@ -342,11 +362,11 @@ export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProvide
   );
   // A frame that loads or is replaced has to be told both again.
   useEffect(() => {
-    if (ready && theme) post({ type: "dbx-slides:theme", theme });
-  }, [post, ready, frameKey, theme]);
+    if (ready && appearance) post(appearance);
+  }, [post, ready, frameKey, frameLoad, appearance]);
   useEffect(() => {
     if (ready) post({ type: "dbx-slides:present", on: expanded });
-  }, [post, ready, frameKey, expanded]);
+  }, [post, ready, frameKey, frameLoad, expanded]);
 
   const value: SlidesContextValue = {
     config,
@@ -449,7 +469,10 @@ export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProvide
       key: frameKey,
       ready,
       failure: error ?? frameFailure,
-      onLoad: () => setLoadedFrame(frameKey),
+      onLoad: () => {
+        setLoadedFrame(frameKey);
+        setFrameLoad((load) => load + 1);
+      },
       onError: () => setFrameFailure("Could not load the slides frame."),
       clearFailure: () => setFrameFailure(undefined),
     },
@@ -461,7 +484,14 @@ export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProvide
     },
   };
 
-  return <SlidesContext.Provider value={value}>{children}</SlidesContext.Provider>;
+  return (
+    <SlidesContext.Provider value={value}>
+      {children}
+      {notifications === "host" ? (
+        <Toaster id={toasterId} theme={appearance?.theme} closeButton />
+      ) : null}
+    </SlidesContext.Provider>
+  );
 }
 
 function useMobileViewer(): boolean {

@@ -29,13 +29,37 @@ discovery fails.
 ## Theme and full screen
 
 The frame follows the page's light or dark: a `light` or `dark` class on the root
-element wins, otherwise the system setting. It changes only the controls around
-the slides. Each deck keeps the colors it was made with.
+element wins, otherwise the system setting. It also receives the active
+`BrandProvider`'s body, heading, and monospace font names, plus the host's resolved
+AppKit surface, button, border, and notification colors. These change only the
+controls around the slides. Each deck keeps its own colors and typefaces.
+
+Pass `themeTokens` to `SlidesHost` or `SlidesProvider` to override supported native
+chrome tokens. Font faces loaded in the parent are not inherited by an iframe;
+provide font-only stylesheet URLs when the frame needs those files:
+
+```tsx
+<SlidesHost themeTokens={{ fontStylesheets: ["/fonts/brand.css"] }} />
+```
+
+The host must serve that stylesheet. Without a matching font face, the frame
+uses the next available family in the supplied font stack.
 
 The viewer's own full screen button fills the screen. Where the browser cannot do
 that for a frame, such as on an iPhone, the page shows the slide alone with a
 close button. Turn the phone to make the slide larger. Tap the right or left
 half, or swipe, to move between slides.
+
+## Notifications
+
+Slide notifications appear through AppKit's `Toaster`. Progress updates replace
+the same toast, persistent notices remain until resolved or dismissed, and
+actions such as Undo and Retry are sent back to the active frame. Messages from
+other windows or origins are ignored. Replacing the frame clears its notices.
+
+Pass `notifications="native"` to keep notifications inside dbx-slides instead.
+The host renders its own scoped toaster; no application-level toaster setup is
+required.
 
 ## Manage decks from the host
 
