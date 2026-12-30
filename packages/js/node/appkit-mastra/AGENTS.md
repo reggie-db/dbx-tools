@@ -81,6 +81,13 @@ The repository-wide rules in the root [AGENTS.md](../../../../AGENTS.md) also ap
   Keep schema and grant policy in `@dbx-tools/appkit`, not in individual MCP
   plugins. Never fall back to `public` after a permission failure.
 
+## Step budgets
+
+- A step budget is a hard limit only where AI Decide is off or unavailable. Otherwise it is the
+  first progress check, and `_step-budget.ts` alone decides whether the run continues.
+- Never set `maxSteps` next to that check, including from a definition's `defaultOptions` or a
+  delegation: Mastra enforces a numeric `maxSteps` even when `stopWhen` would continue.
+
 ## Durable Raw Events and run persistence
 
 Resolve credentials from the live `mastra__user` on the current request. Keep

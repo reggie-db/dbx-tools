@@ -486,6 +486,13 @@ describe("native Mastra continuation", () => {
       { name: "disabled checks", enabled: false, expectedSteps: 2, checks: [] },
       { name: "explicit per-call cap", enabled: true, callLimit: 3, expectedSteps: 3, checks: [2] },
       { name: "normal final answer", enabled: true, finalAt: 2, expectedSteps: 2, checks: [] },
+      {
+        name: "a definition's own step budget as its first check",
+        enabled: true,
+        definitionLimit: 2,
+        expectedSteps: 4,
+        checks: [2, 4],
+      },
     ]) {
       it(`${backgroundTurns ? "durable" : "plain"} agent honors ${scenario.name}`, async () => {
         const sp = serviceClient();
@@ -534,7 +541,7 @@ describe("native Mastra continuation", () => {
         });
         const built = await buildAgents({
           config: {
-            agentMaxSteps: 2,
+            agentMaxSteps: scenario.definitionLimit ? 20 : 2,
             agentMaxStepsCheck: scenario.enabled,
             agentMaxStepsCheckInterval: 2,
             agents: {
@@ -545,6 +552,9 @@ describe("native Mastra continuation", () => {
                 codeMode: false,
                 workspace: () => undefined,
                 instructions: "Inspect until done.",
+                ...(scenario.definitionLimit
+                  ? { defaultOptions: { maxSteps: scenario.definitionLimit } }
+                  : {}),
                 tools: {
                   inspect: createTool({
                     id: "inspect",
@@ -603,4 +613,103 @@ describe("native Mastra continuation", () => {
       });
     }
   }
+
+  it("lets a delegated run pass the calling model's step guess", async () => {
+    serviceClient();
+    let checks = 0;
+    decide(async () => answer((checks += 1) === 1 ? "continue" : "stop"));
+    let delegatedSteps = 0;
+    let supervisorSteps = 0;
+    const turn = (content: Record<string, unknown>, finishReason: "tool-calls" | "stop") => ({
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue({ type: "stream-start", warnings: [] });
+          if (finishReason === "stop") {
+            controller.enqueue({ type: "text-start", id: "answer" });
+            controller.enqueue({ type: "text-delta", id: "answer", delta: "Done." });
+            controller.enqueue({ type: "text-end", id: "answer" });
+          } else controller.enqueue(content);
+          controller.enqueue({
+            type: "finish",
+            finishReason,
+            usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+          });
+          controller.close();
+        },
+      }),
+    });
+    const definition = {
+      backgroundTurns: false,
+      ambientTools: false,
+      codeMode: false,
+      workspace: () => undefined,
+    } as const;
+    const built = await buildAgents({
+      config: {
+        agentMaxStepsCheck: true,
+        agentMaxStepsCheckInterval: 2,
+        agents: {
+          analyst: {
+            ...definition,
+            instructions: "Inspect until done.",
+            defaultOptions: { maxSteps: 4 },
+            model: new MastraLanguageModelV2Mock({
+              doStream: async () => {
+                delegatedSteps += 1;
+                assert.ok(delegatedSteps <= 7, "The delegated run must stop at its check");
+                return turn(
+                  {
+                    type: "tool-call",
+                    toolCallId: `inspect-${delegatedSteps}`,
+                    toolName: "inspect",
+                    input: "{}",
+                  },
+                  "tool-calls",
+                );
+              },
+            }),
+            tools: {
+              inspect: createTool({
+                id: "inspect",
+                description: "Inspect progress.",
+                inputSchema: z.object({}),
+                execute: async () => ({ message: "Verified another result." }),
+              }),
+            },
+          },
+          lead: {
+            ...definition,
+            instructions: "Delegate the inspection.",
+            agents: ["analyst"],
+            model: new MastraLanguageModelV2Mock({
+              doStream: async () => {
+                supervisorSteps += 1;
+                return turn(
+                  {
+                    type: "tool-call",
+                    toolCallId: "delegate",
+                    toolName: "agent-analyst",
+                    input: JSON.stringify({ prompt: "Inspect.", maxSteps: 3 }),
+                  },
+                  supervisorSteps === 1 ? "tool-calls" : "stop",
+                );
+              },
+            }),
+          },
+        },
+      },
+      context: undefined,
+      log: log.logger("test/step-budget"),
+    });
+    const mastra = new Mastra({ agents: built.agents, logger: false });
+    const result = await mastra.getAgent("lead").stream("Complete the inspection.", {
+      requestContext: new RequestContext(),
+    });
+    for await (const chunk of result.fullStream) {
+      assert.notEqual(chunk.type, "error", JSON.stringify(chunk));
+    }
+
+    // Checks at 4 and 6 steps end the run; neither the definition nor the guess of 3 caps it.
+    assert.equal(delegatedSteps, 6);
+  });
 });

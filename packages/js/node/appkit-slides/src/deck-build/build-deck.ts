@@ -119,7 +119,6 @@ export async function buildDeck(
       config: {
         modelWorkspaceClient: workspaceClient,
         codeMode: "auto",
-        agentMaxStepsCheck: false,
         workspaceSkills: false,
         genieOne: false,
         agents: {

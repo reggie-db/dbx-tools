@@ -132,6 +132,7 @@ export function deckBuilder(overrides: Partial<MastraAgentDefinition> = {}): Mas
       models: [DESIGN_MODEL, LAST_MODEL],
       rounds: REVIEW_ROUNDS,
     }),
+    // AI Decide takes over from here; this is a limit only where it is unavailable.
     defaultOptions: { maxSteps: 80, maxProcessorRetries: STEP_RETRIES },
     errorProcessors: [
       new StreamErrorRetryProcessor({

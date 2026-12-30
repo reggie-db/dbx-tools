@@ -797,14 +797,14 @@ async function resolveMastraTools<
  */
 function trackedDelegation(
   delegation: AgentExecutionOptions["delegation"],
-  maxStepsFor: (agentId: string) => number,
+  maxStepsFor: (agentId: string) => Promise<number>,
 ): NonNullable<AgentExecutionOptions["delegation"]> {
   return {
     ...delegation,
     onDelegationStart: async (context) => {
       context.requestContext.set(MASTRA_DELEGATION_CALL_KEY, context.toolCallId);
       const result = await delegation?.onDelegationStart?.(context);
-      return { modifiedMaxSteps: maxStepsFor(context.primitiveId), ...result };
+      return { modifiedMaxSteps: await maxStepsFor(context.primitiveId), ...result };
     },
   };
 }
@@ -1119,6 +1119,8 @@ export async function buildAgents(opts: {
       model: runModel.model,
       defaultOptions: async ({ requestContext }) => {
         const budget = await stepBudgetOptions(config, maxStepsOf(def));
+        // `budget` already carries the definition's step count; spreading it again would cap the run.
+        const { maxSteps: _budgeted, ...definitionOptions } = def.defaultOptions ?? {};
         let lastModel: string | undefined;
         const options: AgentExecutionOptions<undefined> = {
           ...budget,
@@ -1146,12 +1148,17 @@ export async function buildAgents(opts: {
           ...(def.requireToolApproval !== undefined
             ? { requireToolApproval: def.requireToolApproval }
             : {}),
-          ...def.defaultOptions,
+          ...definitionOptions,
           ...(def.agents?.length
             ? {
-                delegation: trackedDelegation(def.defaultOptions?.delegation, (agentId) =>
-                  maxStepsOf(definitions[agentId]),
-                ),
+                delegation: trackedDelegation(def.defaultOptions?.delegation, async (agentId) => {
+                  const { maxSteps } = await stepBudgetOptions(
+                    config,
+                    maxStepsOf(definitions[agentId]),
+                  );
+                  // Mastra cannot clear the calling model's own guess, so lift it instead.
+                  return maxSteps ?? Number.MAX_SAFE_INTEGER;
+                }),
               }
             : {}),
           ...(def.isTaskComplete

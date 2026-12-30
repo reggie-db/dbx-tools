@@ -577,8 +577,9 @@ export interface MastraPluginConfig extends BasePluginConfig {
    * `maxSteps` nor `stopWhen` is set.
    *
    * With {@link MastraPluginConfig.agentMaxStepsCheck} enabled, this is the
-   * first progress checkpoint rather than a hard limit. Otherwise it remains
-   * a hard limit.
+   * first progress checkpoint rather than a hard limit, as is an agent's own
+   * `defaultOptions.maxSteps` and the budget of a delegated run. Otherwise it
+   * remains a hard limit.
    */
   agentMaxSteps?: number;
   /** ai_decide progress-check policy. Defaults to "auto". */
