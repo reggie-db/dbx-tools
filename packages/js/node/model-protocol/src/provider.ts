@@ -25,6 +25,7 @@ import {
   rewriteServingResponseBody,
   rewriteServingResponseStream,
 } from "./serving-wire.ts";
+import { modelLimitsMiddleware, type DatabricksModelLimits } from "./model-limits.ts";
 
 /** Databricks inference protocol exposed through a Vercel AI SDK provider. */
 export type DatabricksLanguageModelProtocol = "chat" | "responses" | "anthropic";
@@ -69,12 +70,17 @@ export interface DatabricksLanguageModelOptions {
    * cache without it.
    */
   promptCacheKey?: string;
+  /**
+   * Documented model limits, normally from the model's catalog record; see
+   * {@link modelLimitsMiddleware}.
+   */
+  limits?: DatabricksModelLimits;
 }
 
 /** Inputs required to construct one request-scoped Databricks image model. */
 export type DatabricksImageModelOptions = Omit<
   DatabricksLanguageModelOptions,
-  "protocol" | "maxOutputTokens" | "promptCacheKey" | "unityGateway"
+  "protocol" | "maxOutputTokens" | "promptCacheKey" | "unityGateway" | "limits"
 >;
 
 const GeminiInlineDataSchema = z
@@ -353,6 +359,13 @@ export function createDatabricksLanguageModel(
     model,
     middleware: [
       emptyToolInputMiddleware,
+      ...(options.limits
+        ? [
+            modelLimitsMiddleware(options.limits, [
+              ...new Set([options.providerName ?? "anthropic", "anthropic"]),
+            ]),
+          ]
+        : []),
       ...(options.maxOutputTokens !== undefined
         ? [defaultSettingsMiddleware({ settings: { maxOutputTokens: options.maxOutputTokens } })]
         : []),

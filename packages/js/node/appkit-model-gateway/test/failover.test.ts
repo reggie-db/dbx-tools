@@ -17,6 +17,7 @@ import {
 } from "../src/failover.ts";
 import { ProfileFallback, type ModelGatewayProfile } from "../src/profile-fallback.ts";
 import { requestedFeatures } from "../src/router.ts";
+import { decodeGatewayRequest } from "@dbx-tools/model-protocol";
 
 const WORKSPACE = "https://failover.example.com";
 
@@ -176,7 +177,70 @@ describe("FailoverExecutor", () => {
     );
     assert.deepEqual(sent, []);
   });
+
+  it("sends an emulated forced tool call's note after the conversation was decoded", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+      const upstream = input instanceof Request ? input : new Request(String(input), init);
+      bodies.push((await upstream.json()) as Record<string, unknown>);
+      return anthropicStream();
+    }, originalFetch);
+    const { executor, request } = setup();
+    const claude: ModelTarget = {
+      ...target("databricks-claude-test"),
+      family: "claude",
+      capabilities: {
+        ...target("databricks-claude-test").capabilities,
+        responses: false,
+        openResponses: false,
+        anthropic: true,
+        forcedToolChoice: false,
+      },
+    };
+    const body = {
+      input: "Hello",
+      tools: [{ type: "function", name: "lookup", parameters: { type: "object", properties: {} } }],
+      tool_choice: "required",
+    };
+    // AI Decide decodes the conversation before choosing; that decode is cached.
+    decodeGatewayRequest("openai-responses", body);
+    const result = await executor.execute(
+      { strategy: "ai-decide", candidates: [{ target: claude }] },
+      request({ body, features: requestedFeatures(body) }),
+    );
+    const text = await result.response.text().catch((error: unknown) => String(error));
+    assert.equal(bodies.length, 1, `status ${result.response.status} ${text}`);
+    assert.deepEqual(bodies[0]!.tool_choice, { type: "auto" });
+    assert.match(JSON.stringify(bodies[0]!.messages), /calling one or more of the provided tools/);
+  });
 });
+
+/** Minimal Anthropic Messages stream that answers "ok". */
+function anthropicStream(): Response {
+  const events = [
+    {
+      type: "message_start",
+      message: {
+        id: "msg_1",
+        type: "message",
+        role: "assistant",
+        model: "claude",
+        content: [],
+        stop_reason: null,
+        usage: { input_tokens: 1, output_tokens: 0 },
+      },
+    },
+    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "ok" } },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } },
+    { type: "message_stop" },
+  ];
+  return new Response(
+    events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
 
 function setup(overrides: Partial<FailoverSettings> = {}) {
   let now = 1_000_000;

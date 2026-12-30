@@ -84,10 +84,21 @@ Completions, OpenAI Responses, and Anthropic Messages for buffered and
 streaming text and function-tool traffic. The model gateway sends embeddings
 directly and doesn't translate them through this package.
 
-Fallback translation preserves text, function tools, tool results, reasoning
-events, token usage, and finish reasons. It doesn't implement stateful
+Fallback translation preserves text, function tools, `tool_choice` and
+`allowed_tools`, tool results, reasoning events, token usage, and finish
+reasons. `decodeGatewayMessages` decodes a request's conversation once and
+caches it against the conversation array, so a router's decode and the chosen
+model's translation share it; a body that replaces the conversation decodes
+fresh. It doesn't implement stateful
 Responses features such as `previous_response_id`, `store: true`, or
 `background: true`.
+
+Pass `limits` to `createDatabricksLanguageModel` to apply documented model
+limits from the catalog. With `forcedToolChoice: false`, a call that forces a
+tool goes out as `toolChoice: "auto"` plus a note at the end of the
+conversation asking for that call (`forcedToolChoiceNote`). With
+`adaptiveThinkingOnly: true`, Anthropic `thinking: { type: "enabled" }`
+becomes `adaptive`.
 
 The Chat provider's request-scoped fetch removes unsupported fields, applies
 GPT 5.6 tool-call reasoning compatibility, strips provider reasoning blocks

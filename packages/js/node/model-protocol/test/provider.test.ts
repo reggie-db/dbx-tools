@@ -368,6 +368,46 @@ describe("Databricks AI SDK provider", () => {
     ]);
   });
 
+  it("applies documented Claude limits to forced tool calls and budgeted thinking", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const model = createDatabricksLanguageModel({
+      ...baseOptions,
+      modelId: "system.ai.claude-opus-5-6",
+      protocol: "anthropic",
+      unityGateway: true,
+      limits: { forcedToolChoice: false, adaptiveThinkingOnly: true },
+      fetch: async (input, init) => {
+        const request =
+          input instanceof Request
+            ? new Request(input, init)
+            : new Request(input instanceof URL ? input.href : input, init);
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return Response.json({
+          id: "msg_1",
+          type: "message",
+          role: "assistant",
+          model: "system.ai.claude-opus-5-6",
+          content: [{ type: "tool_use", id: "call_1", name: "lookup", input: {} }],
+          stop_reason: "tool_use",
+          usage: { input_tokens: 1, output_tokens: 1 },
+        });
+      },
+    });
+
+    await generateText({
+      model,
+      prompt: "Hi",
+      tools: { lookup: tool({ inputSchema: jsonSchema({ type: "object", properties: {} }) }) },
+      toolChoice: { type: "tool", toolName: "lookup" },
+      providerOptions: { anthropic: { thinking: { type: "enabled", budgetTokens: 2048 } } },
+    });
+
+    assert.equal(bodies.length, 1);
+    assert.deepEqual(bodies[0]!.tool_choice, { type: "auto" });
+    assert.deepEqual(bodies[0]!.thinking, { type: "adaptive" });
+    assert.match(JSON.stringify(bodies[0]!.messages), /calling the lookup tool/);
+  });
+
   it("sends the default output limit and prompt cache key on Unified Responses", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     const model = createDatabricksLanguageModel({

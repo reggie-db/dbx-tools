@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import {
-  emulateForcedToolChoice,
-  forcedToolChoice,
-  forcedToolChoiceNote,
-} from "../src/forced-tool-choice.ts";
+import { forcedToolChoiceNote } from "@dbx-tools/model-protocol";
+
+import { emulateForcedToolChoice, forcedToolChoice } from "../src/forced-tool-choice.ts";
 
 describe("forced tool choice emulation", () => {
   it("decodes what each protocol's forced choice requires", () => {

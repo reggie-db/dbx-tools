@@ -16,7 +16,7 @@ import {
 } from "@dbx-tools/model-protocol";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import type { GatewayRoute } from "@dbx-tools/shared-model-gateway";
-import { streamText, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
+import { streamText, type LanguageModel, type ToolSet } from "ai";
 
 import { gatewayModelTokenLimits } from "./models.ts";
 
@@ -32,12 +32,11 @@ export async function translateGatewayRequest(
     readonly fetch?: DatabricksLanguageModelOptions["fetch"];
     /** Per-conversation prompt-cache key, re-applied to the translated upstream body. */
     readonly promptCacheKey?: string;
-    readonly messages?: readonly ModelMessage[];
     readonly observation?: ModelTranslationObservation;
   } = {},
 ): Promise<Response> {
   const decoded = decodeGatewayRequest(route.clientProtocol, body);
-  const messages = options.messages ?? decoded.messages;
+  const messages = decoded.messages;
   logger.debug("decoded request", {
     clientProtocol: route.clientProtocol,
     messageCount: messages.length,

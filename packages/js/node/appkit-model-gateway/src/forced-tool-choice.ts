@@ -6,20 +6,15 @@
  * requests with `tool_choice: "auto"` and a short note at the end of the
  * conversation asking for the tool call. The note goes last so the cached
  * prompt prefix (tools, system prompt and earlier turns) stays the same.
+ * The note text is shared with `@dbx-tools/model-protocol`, which applies the
+ * same rule to AI SDK calls (Mastra).
  *
  * @module
  */
 
+import { forcedToolChoiceNote, type ForcedToolChoice } from "@dbx-tools/model-protocol";
 import { isRecord } from "@dbx-tools/shared-core";
 import type { ClientProtocol } from "@dbx-tools/shared-model";
-
-/** What a forced `tool_choice` requires, decoded from any client protocol. */
-export interface ForcedToolChoice {
-  /** The one tool to call, when the client names it. */
-  readonly tool?: string;
-  /** Tools the call must come from, from an `allowed_tools` choice. */
-  readonly allowed?: readonly string[];
-}
 
 /**
  * Decode a forced `tool_choice`: Chat and Responses `required` or a named
@@ -45,17 +40,6 @@ export function forcedToolChoice(choice: unknown): ForcedToolChoice | undefined 
     return tool ? { tool } : {};
   }
   return undefined;
-}
-
-/** The note asking the model for the tool call `forced` requires. */
-export function forcedToolChoiceNote(forced: ForcedToolChoice): string {
-  if (forced.tool) {
-    return `(Respond only by calling the ${forced.tool} tool. Do not reply with text alone.)`;
-  }
-  if (forced.allowed?.length) {
-    return `(Respond by calling one or more of these tools: ${forced.allowed.join(", ")}. Do not reply with text alone.)`;
-  }
-  return "(Respond by calling one or more of the provided tools. Do not reply with text alone.)";
 }
 
 /**

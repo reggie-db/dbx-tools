@@ -6,6 +6,7 @@ import type { ModelUsageReport, ModelGenerationReport } from "@dbx-tools/shared-
 import type { GatewayRoute, ModelCapabilities } from "@dbx-tools/shared-model-gateway";
 
 import { translateGatewayRequest } from "../src/translation.ts";
+import { decodeGatewayRequest } from "@dbx-tools/model-protocol";
 
 const CAPABILITIES: ModelCapabilities = {
   responses: true,
@@ -150,18 +151,20 @@ describe("model gateway translation", () => {
     assert.equal(await response.text(), responseBody);
   });
 
-  it("reuses caller-decoded messages without rebuilding them from the wire body", async () => {
+  it("translates the conversation of the body it is given, after an earlier decode", async () => {
     let upstreamBody = "";
+    // A router decodes the original conversation first; that decode is cached.
+    const original = { messages: [{ role: "user", content: "wire message" }] };
+    decodeGatewayRequest("openai-chat", original);
     const response = await translateGatewayRequest(
       route(),
       {
         model: "databricks-gpt-test",
-        messages: [{ role: "user", content: "wire message" }],
+        messages: [...original.messages, { role: "user", content: "added note" }],
       },
       new AbortController().signal,
       {
         client: workspaceClient(),
-        messages: [{ role: "user", content: "canonical message" }],
         fetch: async (_input, init) => {
           upstreamBody = String(init?.body ?? "");
           return new Response(
@@ -188,8 +191,8 @@ describe("model gateway translation", () => {
     );
 
     await response.text();
-    assert.match(upstreamBody, /canonical message/);
-    assert.doesNotMatch(upstreamBody, /wire message/);
+    assert.match(upstreamBody, /wire message/);
+    assert.match(upstreamBody, /added note/);
   });
 });
 

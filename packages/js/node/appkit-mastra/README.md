@@ -144,6 +144,15 @@ pass straight to Mastra:
 
 List an agent's id in `mcp.featuredAgents` to give MCP clients an `agent_<id>` tool.
 
+## Documented model limits
+
+Each model call follows the limits in the model's catalog record, as the model
+gateway does. A model that rejects a forced tool choice, such as Claude Opus
+5.6, gets `toolChoice: "auto"` and a note at the end of the conversation asking
+for the required call. An adaptive-only Claude gets adaptive thinking when a
+step sets budgeted `thinking` provider options. A gateway-only model uses its
+native Unity Gateway API: Anthropic Messages for Claude.
+
 ## Fall back to another model
 
 List several endpoints in an agent's `model`, or in the plugin's `defaultModel`:

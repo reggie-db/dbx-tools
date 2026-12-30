@@ -14,7 +14,8 @@ import { dynamicTool, jsonSchema, modelMessageSchema, type ModelMessage, type To
 
 /** AI SDK call settings decoded from a gateway request. */
 export interface DecodedGatewayRequest {
-  readonly messages: ModelMessage[];
+  /** Decoded conversation, shared by every decode of the same conversation; do not mutate. */
+  readonly messages: readonly ModelMessage[];
   readonly tools: ToolSet;
   readonly maxOutputTokens?: number;
   readonly temperature?: number;
@@ -135,20 +136,59 @@ function functionNamespaces(toolLists: readonly unknown[]): Map<string, string> 
   return resolved;
 }
 
-/** Decode one supported external protocol into AI SDK model messages and tools. */
-export function decodeGatewayRequest(
+/** Conversation decodes keyed by the request's conversation array. */
+const decodedConversations = new WeakMap<
+  object,
+  {
+    readonly protocol: ClientProtocol;
+    readonly preamble: unknown;
+    readonly messages: readonly ModelMessage[];
+  }
+>();
+
+/**
+ * Decode a request's conversation into AI SDK model messages, once per
+ * conversation. The result is cached against the conversation array itself
+ * (`input` or `messages`) and its system preamble, so AI Decide's decode and
+ * the chosen model's translation share one decode, while a per-attempt body
+ * that replaces the conversation (a forced-tool note, for one) decodes fresh.
+ * Nothing is added to the body, so nothing needs removing before it is sent.
+ */
+export function decodeGatewayMessages(
   protocol: ClientProtocol,
   body: Readonly<Record<string, unknown>>,
-): DecodedGatewayRequest {
-  const messages =
+): readonly ModelMessage[] {
+  const conversation = protocol === "openai-responses" ? body.input : body.messages;
+  const key = typeof conversation === "object" && conversation !== null ? conversation : undefined;
+  const preamble =
+    protocol === "openai-responses"
+      ? body.instructions
+      : protocol === "anthropic-messages"
+        ? body.system
+        : undefined;
+  const cached = key ? decodedConversations.get(key) : undefined;
+  if (cached?.protocol === protocol && cached.preamble === preamble) return cached.messages;
+  const raw =
     protocol === "openai-responses"
       ? decodeResponsesMessages(body)
       : protocol === "anthropic-messages"
         ? decodeAnthropicMessages(body)
         : decodeChatMessages(body);
+  const messages: readonly ModelMessage[] = modelMessageSchema
+    .array()
+    .parse(consolidateSystemMessages(raw));
+  if (key) decodedConversations.set(key, { protocol, preamble, messages });
+  return messages;
+}
+
+/** Decode one supported external protocol into AI SDK model messages and tools. */
+export function decodeGatewayRequest(
+  protocol: ClientProtocol,
+  body: Readonly<Record<string, unknown>>,
+): DecodedGatewayRequest {
   const tools = decodeTools(body.tools);
   return {
-    messages: modelMessageSchema.array().parse(consolidateSystemMessages(messages)),
+    messages: decodeGatewayMessages(protocol, body),
     tools,
     ...toolChoiceSetting(body.tool_choice, tools),
     ...numberSetting(body, "max_output_tokens", "max_tokens", "max_tokens_to_sample"),

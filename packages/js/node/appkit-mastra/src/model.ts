@@ -799,6 +799,14 @@ export async function buildModel(
   // the thread id keeps each conversation's prompt prefix cached between steps.
   const maxOutputTokens = endpoint?.catalog?.limits?.output;
   const threadId = context.get(MASTRA_THREAD_ID_KEY);
+  // Documented limits: a model that rejects a forced tool choice gets `auto` plus
+  // a note, and an adaptive-only Claude gets adaptive thinking, as in the gateway.
+  const limits = {
+    ...(endpoint?.catalog?.capabilities.forced_tool_choice === false
+      ? { forcedToolChoice: false }
+      : {}),
+    ...(policy.reasoningControl(endpoint) === "adaptive" ? { adaptiveThinkingOnly: true } : {}),
+  };
   return createDatabricksLanguageModel({
     modelId: gateway?.service ?? modelId,
     protocol: gateway ? gateway.protocol : servingApi(modelId),
@@ -809,6 +817,7 @@ export async function buildModel(
     fetch: modelFetch(client, host),
     ...(typeof maxOutputTokens === "number" && maxOutputTokens > 0 ? { maxOutputTokens } : {}),
     ...(typeof threadId === "string" && threadId ? { promptCacheKey: threadId } : {}),
+    ...(Object.keys(limits).length > 0 ? { limits } : {}),
   });
 }
 

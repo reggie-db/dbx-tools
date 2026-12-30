@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { modelMessageSchema } from "ai";
 
 import {
+  decodeGatewayMessages,
   decodeGatewayRequest,
   deduplicateGatewayRequest,
   restoreFunctionCallNamespaces,
@@ -215,6 +216,29 @@ describe("gateway tool_choice decoding", () => {
         allowed_tools: { mode: "auto", tools: [{ type: "function", function: { name: "a" } }] },
       }),
       { toolChoice: "auto", activeTools: ["a"] },
+    );
+  });
+});
+
+describe("gateway conversation decode cache", () => {
+  it("decodes a conversation once and again only when it is replaced", () => {
+    const input = [{ type: "message", role: "user", content: "hi" }];
+    const body = { instructions: "be terse", input };
+    const first = decodeGatewayMessages("openai-responses", body);
+    assert.equal(
+      decodeGatewayMessages("openai-responses", { ...body, reasoning: { effort: "high" } }),
+      first,
+    );
+    assert.equal(decodeGatewayRequest("openai-responses", body).messages, first);
+    const replaced = decodeGatewayMessages("openai-responses", {
+      ...body,
+      input: [...input, { type: "message", role: "user", content: "note" }],
+    });
+    assert.notEqual(replaced, first);
+    assert.equal(replaced.length, first.length + 1);
+    assert.notEqual(
+      decodeGatewayMessages("openai-responses", { ...body, instructions: "other" }),
+      first,
     );
   });
 });

@@ -472,7 +472,6 @@ export class ModelGateway {
         features,
         profiles,
         ...(selection.kind === "model" ? { requestedModel: selection.model } : {}),
-        ...(decoded ? { messages: decoded.messages } : {}),
         ...optionalPromptCacheKey(promptCacheKey(protocol, requestBody, headers)),
         observer: this.failoverObserver(eventRequest, plan.strategy),
       });
