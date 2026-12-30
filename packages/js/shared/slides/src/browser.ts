@@ -8,6 +8,21 @@ export const SlidesFullscreenMessageSchema = z
   })
   .describe("Viewer-to-host fullscreen message, accepted only from the active iframe.");
 
+/** Messages the embedding page sends the frame. The editor acts on the theme alone. */
+export const SlidesHostMessageSchema = z
+  .discriminatedUnion("type", [
+    z.strictObject({
+      type: z.literal("dbx-slides:theme"),
+      theme: z.enum(["light", "dark"]).describe("Light or dark of the page around the frame."),
+    }),
+    z.strictObject({
+      type: z.literal("dbx-slides:present"),
+      on: z.boolean().describe("Hide the viewer chrome while the page fills the screen."),
+    }),
+  ])
+  .describe("Host-to-frame message, accepted only from the same origin.");
+export type SlidesHostMessage = z.infer<typeof SlidesHostMessageSchema>;
+
 /** Registered AppKit slides plugin name. */
 export const SLIDES_PLUGIN_NAME = "slides";
 /** Default API prefix mounted by the AppKit slides plugin. */

@@ -26,6 +26,17 @@ user's decks, and starts the iframe without host-side data plumbing. It hides
 the frame until the selected deck is loaded and provides a retry state if deck
 discovery fails.
 
+## Theme and full screen
+
+The frame follows the page's light or dark: a `light` or `dark` class on the root
+element wins, otherwise the system setting. It changes only the controls around
+the slides. Each deck keeps the colors it was made with.
+
+The viewer's own full screen button fills the screen. Where the browser cannot do
+that for a frame, such as on an iPhone, the page shows the slide alone with a
+close button. Turn the phone to make the slide larger. Tap the right or left
+half, or swipe, to move between slides.
+
 ## Manage decks from the host
 
 When the plugin publishes `fileActions: "host"` (the managed runtime default),
@@ -82,10 +93,6 @@ same deck actions to custom controls.
 ## Keep selection in the host route
 
 Pass `deckId` and `onDeckChange` to `SlidesHost` or `SlidesProvider` when the
-host route owns deck selection. At 767 pixels and below, the frame opens only
-the external viewer. The mobile Expand slides control fills the app viewport
-even on mobile browsers that do not implement fullscreen for an iframe.
-Resizing across the breakpoint keeps the selected deck.
-
-This package does not implement editing, rendering, export, persistence, MCP
-Apps, or slides document state.
+host route owns deck selection. A window at most 767 pixels wide, or a phone on
+its side, opens only the external viewer. Opening the deck picker reads the deck
+list again, and the viewer reloads when the open deck has changed.

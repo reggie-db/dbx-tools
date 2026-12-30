@@ -1,5 +1,5 @@
 import { Button } from "@databricks/appkit-ui/react";
-import { MaximizeIcon, MinimizeIcon, RefreshCwIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { SlidesDeckPicker } from "./slides-deck-picker.tsx";
 import { SlidesFrame } from "./slides-frame.tsx";
 import { SlidesProvider, type SlidesProviderProps, useSlides } from "./slides-provider.tsx";
@@ -23,46 +23,31 @@ export function SlidesHost(props: SlidesHostProps) {
 function SlidesHostLayout() {
   const slides = useSlides();
   const { expanded, mobile, loading, hostFileActions, frame } = slides;
-  const compact = mobile || expanded;
-  const header = !loading && !frame.failure && (hostFileActions || compact);
+  // The expanded view is the slide alone, with one control to leave it. The viewer asks for it.
+  const presenting = expanded && !frame.failure;
+  const header = !presenting && !loading && !frame.failure && (hostFileActions || mobile);
 
   return (
     <main
-      className={`flex min-h-0 min-w-0 flex-col gap-3 p-3${expanded ? " fixed inset-0 z-50 h-dvh bg-background" : " relative h-full"}`}
+      className={`flex min-h-0 min-w-0 flex-col gap-3${expanded ? " fixed inset-0 z-50 h-dvh bg-background" : " relative h-full"}${presenting ? " [&_iframe]:rounded-none [&_iframe]:border-0" : " p-3"}`}
     >
       {header ? (
         <header className="flex shrink-0 items-center gap-2">
           <SlidesDeckPicker className="min-w-0 flex-1" />
-          {compact ? (
-            <>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={expanded ? "Close expanded slides" : "Expand slides"}
-                className="size-11 shrink-0"
-                onClick={() => slides.setExpanded(!expanded)}
-              >
-                {expanded ? (
-                  <MinimizeIcon className="size-4" />
-                ) : (
-                  <MaximizeIcon className="size-4" />
-                )}
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Refresh slides"
-                disabled={loading}
-                className="size-11 shrink-0"
-                onClick={slides.reload}
-              >
-                <RefreshCwIcon className="size-4" />
-              </Button>
-            </>
-          ) : null}
         </header>
       ) : null}
       <SlidesFrame />
+      {presenting ? (
+        <Button
+          variant="secondary"
+          size="icon"
+          aria-label="Close expanded slides"
+          className="absolute top-2 right-2 size-11 rounded-full opacity-70"
+          onClick={() => slides.setExpanded(false)}
+        >
+          <XIcon className="size-4" />
+        </Button>
+      ) : null}
     </main>
   );
 }

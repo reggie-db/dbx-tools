@@ -7,6 +7,7 @@ import {
   type SlidesClientConfig,
   type SlidesDeck,
   type SlidesFrameMode,
+  type SlidesHostMessage,
 } from "@dbx-tools/shared-slides";
 import {
   type ReactNode,
@@ -21,8 +22,10 @@ import {
 } from "react";
 import { SlidesActionFailure, callSlidesAction } from "./_action-client.ts";
 import { type SlidesSaveState, useSlidesBridge } from "./_bridge.ts";
+import { useHostTheme } from "./_host-theme.ts";
 
-const MOBILE_VIEWER_QUERY = "(max-width: 767px)";
+/** A narrow window, or a phone turned on its side, which is wide but short. */
+export const MOBILE_VIEWER_QUERY = "(max-width: 767px), (pointer: coarse) and (max-height: 500px)";
 
 /** Mobile always uses the native viewer; wider screens use the native editor. */
 export function slidesFrameMode(mobile: boolean): SlidesFrameMode {
@@ -168,7 +171,9 @@ export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProvide
 
   const mode = slidesFrameMode(mobile);
   const frameUrl = selected ? slidesFrameUrl(config.serviceUrl, selected.id, mode) : undefined;
-  const frameKey = `${frameNonce}:${mode}:${frameUrl}`;
+  // The viewer draws the deck once, so a newer revision in the list needs a new frame.
+  const revision = mode === "viewer" ? selected?.revision : undefined;
+  const frameKey = `${frameNonce}:${mode}:${revision}:${frameUrl}`;
   const bridge = useSlidesBridge(frameRef, frameKey);
 
   // Native routing needs a deck that exists and is not trashed to anchor each request.
@@ -328,6 +333,23 @@ export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProvide
       setNotice({ text: `Restored \u201c${deck.title}\u201d` });
     });
 
+  const ready = !loading && frameUrl !== undefined && loadedFrame === frameKey;
+  const theme = useHostTheme();
+  const post = useCallback(
+    (message: SlidesHostMessage) => {
+      const origin = new URL(config.serviceUrl, window.location.href).origin;
+      frameRef.current?.contentWindow?.postMessage(message, origin);
+    },
+    [config.serviceUrl],
+  );
+  // A frame that loads or is replaced has to be told both again.
+  useEffect(() => {
+    if (ready && theme) post({ type: "dbx-slides:theme", theme });
+  }, [post, ready, frameKey, theme]);
+  useEffect(() => {
+    if (ready) post({ type: "dbx-slides:present", on: expanded });
+  }, [post, ready, frameKey, expanded]);
+
   const value: SlidesContextValue = {
     config,
     hostFileActions,
@@ -427,7 +449,7 @@ export function SlidesProvider({ deckId, onDeckChange, children }: SlidesProvide
       ref: frameRef,
       url: frameUrl,
       key: frameKey,
-      ready: !loading && frameUrl !== undefined && loadedFrame === frameKey,
+      ready,
       failure: error ?? frameFailure,
       onLoad: () => setLoadedFrame(frameKey),
       onError: () => setFrameFailure("Could not load the slides frame."),

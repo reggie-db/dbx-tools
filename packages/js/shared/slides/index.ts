@@ -11,5 +11,5 @@ export { SlidesDeckSchema, SlidesDecksSchema, SLIDES_DECK_ACTIONS, SlidesDeckAct
 export type { SlidesDeck, SlidesDeckAction, SlidesDeckActionInput, SlidesDeckActionOutput, SlidesActionError } from "./src/actions.ts";
 export { SLIDES_BRIDGE_CHANNEL, SLIDES_BRIDGE_VERSION, SlidesBridgeScopeSchema, SlidesBridgeStateSchema, SlidesBridgeEventSchema, SlidesBridgeStatusSchema, SlidesBridgeResponseSchema, parseSlidesBridgeMessage, slidesBridgeRequest, slidesBridgeCancel } from "./src/bridge.ts";
 export type { SlidesBridgeScope, SlidesBridgeState, SlidesBridgeEvent, SlidesBridgeStatus, SlidesBridgeResponse } from "./src/bridge.ts";
-export { SlidesFullscreenMessageSchema, SLIDES_PLUGIN_NAME, SLIDES_BASE_PATH, SLIDES_ROUTES, SLIDES_HOST_PATH, SLIDES_LOCAL_USER, SLIDES_USER_HEADER, SLIDES_SERVICE_PATHS, SlidesClientConfigSchema, slidesMcpUrl, slidesCoverUrl, slidesServiceMcpUrl, slidesMcpTargetUrl, slidesFrameUrl, slidesServiceUrl } from "./src/browser.ts";
-export type { SlidesClientConfig, SlidesFrameMode } from "./src/browser.ts";
+export { SlidesFullscreenMessageSchema, SlidesHostMessageSchema, SLIDES_PLUGIN_NAME, SLIDES_BASE_PATH, SLIDES_ROUTES, SLIDES_HOST_PATH, SLIDES_LOCAL_USER, SLIDES_USER_HEADER, SLIDES_SERVICE_PATHS, SlidesClientConfigSchema, slidesMcpUrl, slidesCoverUrl, slidesServiceMcpUrl, slidesMcpTargetUrl, slidesFrameUrl, slidesServiceUrl } from "./src/browser.ts";
+export type { SlidesHostMessage, SlidesClientConfig, SlidesFrameMode } from "./src/browser.ts";

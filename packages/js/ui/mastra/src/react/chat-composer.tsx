@@ -467,9 +467,9 @@ export const ChatComposer = ({
           )}
           <InputGroupAddon
             align="block-end"
-            className="flex w-full flex-row flex-wrap items-center justify-between gap-2 px-3 pb-3 pt-1"
+            className="@container flex w-full flex-row flex-nowrap items-center justify-between gap-2 px-3 pb-3 pt-1"
           >
-            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {allowAttachments && (
                 <>
                   <input
@@ -510,44 +510,47 @@ export const ChatComposer = ({
                 <ClearConversationAction onClear={onClear} isLoadingHistory={isLoadingHistory} />
               )}
             </div>
-            <div className="ml-auto flex min-w-0 max-w-full items-center gap-1.5">
+            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5">
               {composerActions}
-              {workspaceLabel ? (
-                <Badge
-                  variant="outline"
-                  data-slot="workspace-indicator"
-                  title={workspaceLabel}
-                  aria-label={`Development workspace: ${workspaceLabel}`}
-                  className="max-w-36 shrink truncate rounded-full bg-muted/40 px-2 py-0.5 text-[10px] font-normal text-muted-foreground"
-                >
-                  {workspaceLabel}
-                </Badge>
-              ) : null}
-              {onModelChange &&
-                (modelChangeable ? (
-                  <ModelSelector
-                    models={models ?? []}
-                    model={model}
-                    defaultModelName={defaultModelName}
-                    defaultModelId={defaultModelId}
-                    defaultModelLoading={defaultModelLoading}
-                    reasoningEffort={reasoningEffort}
-                    onReasoningEffortChange={onReasoningEffortChange}
-                    onModelChange={onModelChange}
-                    actions={modelSelectorActions}
-                  />
-                ) : (
-                  <span className="flex max-w-[180px] items-center gap-1.5 truncate px-2 text-xs text-muted-foreground">
-                    {defaultModelLoading ? (
-                      <>
-                        <Spinner className="size-3 shrink-0" />
-                        <span className="sr-only">Loading default model</span>
-                      </>
-                    ) : (
-                      defaultModelName || "Default"
-                    )}
-                  </span>
-                ))}
+              {/* One row: in a narrow composer the workspace moves under the model. */}
+              <div className="flex min-w-0 items-center gap-1.5 @max-sm:flex-col-reverse @max-sm:items-end @max-sm:gap-0">
+                {workspaceLabel ? (
+                  <Badge
+                    variant="outline"
+                    data-slot="workspace-indicator"
+                    title={workspaceLabel}
+                    aria-label={`Development workspace: ${workspaceLabel}`}
+                    className="max-w-36 shrink truncate rounded-full bg-muted/40 px-2 py-0.5 text-[10px] font-normal text-muted-foreground @max-sm:max-w-full @max-sm:border-0 @max-sm:bg-transparent @max-sm:py-0 @max-sm:leading-tight"
+                  >
+                    {workspaceLabel}
+                  </Badge>
+                ) : null}
+                {onModelChange &&
+                  (modelChangeable ? (
+                    <ModelSelector
+                      models={models ?? []}
+                      model={model}
+                      defaultModelName={defaultModelName}
+                      defaultModelId={defaultModelId}
+                      defaultModelLoading={defaultModelLoading}
+                      reasoningEffort={reasoningEffort}
+                      onReasoningEffortChange={onReasoningEffortChange}
+                      onModelChange={onModelChange}
+                      actions={modelSelectorActions}
+                    />
+                  ) : (
+                    <span className="flex max-w-[180px] items-center gap-1.5 truncate px-2 text-xs text-muted-foreground">
+                      {defaultModelLoading ? (
+                        <>
+                          <Spinner className="size-3 shrink-0" />
+                          <span className="sr-only">Loading default model</span>
+                        </>
+                      ) : (
+                        defaultModelName || "Default"
+                      )}
+                    </span>
+                  ))}
+              </div>
               {canStop && onStop && !hasDraft ? (
                 <InputGroupButton
                   type="button"

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, mock } from "bun:test";
 import * as appkitUi from "@databricks/appkit-ui/react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MOBILE_VIEWER_QUERY } from "../src/slides-provider.tsx";
 
 mock.module("@databricks/appkit-ui/react", () => ({
   ...appkitUi,
@@ -34,7 +35,7 @@ describe("slides iframe mode", () => {
         configurable: true,
         value: {
           matchMedia: (query: string) => {
-            expect(query).toBe("(max-width: 767px)");
+            expect(query).toBe(MOBILE_VIEWER_QUERY);
             return { matches: mobile };
           },
         },
@@ -43,7 +44,6 @@ describe("slides iframe mode", () => {
       expect(html).toContain('role="status"');
       expect(html).toContain('aria-busy="true"');
       expect(html.includes('aria-label="Slides"')).toBe(false);
-      expect(html.includes('aria-label="Refresh slides"')).toBe(false);
       expect(html.includes("<iframe")).toBe(false);
     },
   );
