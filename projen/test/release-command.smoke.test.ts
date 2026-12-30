@@ -547,7 +547,7 @@ describe("direct release tags", () => {
     }
   });
 
-  it("runs each validation task once before bump without invoking the ESLint fixer", async () => {
+  it("runs each validation task once before bump without invoking the lint fixer", async () => {
     const { root } = fixture();
     try {
       writeFileSync(
@@ -559,9 +559,8 @@ describe("direct release tags", () => {
             scripts: {
               bump: "node bump.mjs",
               "version:check": "true",
-              "eslint:fix": "touch lint-fixed",
-              eslint:
-                'test ! -f generated.txt && test ! -f notes-started && printf "eslint\\n" >> ../validation-runs',
+              "lint:fix": "touch lint-fixed",
+              lint: 'test ! -f generated.txt && test ! -f notes-started && printf "lint\\n" >> ../validation-runs',
             },
           },
           null,
@@ -574,7 +573,7 @@ describe("direct release tags", () => {
         prefix: "v",
         remote: "origin",
         localPublish: false,
-        validationTasks: ["eslint"],
+        validationTasks: ["lint"],
         writeReleaseNotes: ({ root: notesRoot, version }) => {
           writeFileSync(join(notesRoot, "notes-started"), "");
           const destination = join(notesRoot, "docs", "releases", `v${version}.md`);
@@ -584,7 +583,7 @@ describe("direct release tags", () => {
         },
       });
       assert.equal(existsSync(join(root, "lint-fixed")), false);
-      assert.equal(readFileSync(join(root, "..", "validation-runs"), "utf8"), "eslint\n");
+      assert.equal(readFileSync(join(root, "..", "validation-runs"), "utf8"), "lint\n");
     } finally {
       rmSync(join(root, ".."), { recursive: true, force: true });
     }

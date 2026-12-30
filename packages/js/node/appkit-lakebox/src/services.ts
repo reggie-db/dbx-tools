@@ -6,8 +6,8 @@ import {
   type LakeboxBuiltInServiceName,
   type LakeboxService,
   type LakeboxUser,
+  lakeboxServicePath,
 } from "@dbx-tools/shared-lakebox";
-import { lakeboxServicePath } from "@dbx-tools/shared-lakebox";
 import { z } from "zod";
 import { desktopEnvironment, desktopHtmlHead, desktopOpenUrl } from "./desktop.ts";
 import { LAKEBOX_RUNTIME_ROOT, lakeboxServicePort } from "./user.ts";

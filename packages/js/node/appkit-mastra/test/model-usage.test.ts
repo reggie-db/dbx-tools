@@ -18,7 +18,7 @@ import { MastraLanguageModelV2Mock } from "@mastra/core/test-utils/llm-mock";
 import { createTool } from "@mastra/core/tools";
 import { Memory } from "@mastra/memory";
 import { z } from "zod";
-// eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
+// oxlint-disable-next-line dbx-tools/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
 import { buildAgents } from "../src/agents.ts";

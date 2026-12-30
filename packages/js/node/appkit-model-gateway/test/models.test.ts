@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ModelCapabilities, ModelTarget } from "@dbx-tools/shared-model-gateway";
-// eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
+// oxlint-disable-next-line dbx-tools/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
 import { codexModelSlug, gatewayModelTokenLimits, listModelsPayload } from "../src/models.ts";

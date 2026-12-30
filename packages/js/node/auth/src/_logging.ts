@@ -1,5 +1,4 @@
-import { fnvHash } from "@dbx-tools/shared-core";
-import { type Logger, logger } from "@dbx-tools/shared-core";
+import { fnvHash, type Logger, logger } from "@dbx-tools/shared-core";
 
 import { AuthError } from "./_errors.ts";
 import type { Token } from "./_types.ts";

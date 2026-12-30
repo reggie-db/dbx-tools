@@ -5,8 +5,8 @@ import {
   GenieMessageSchema,
   type GenieAgentTextMetadata,
   type GenieMessage,
+  humanizeStatus,
 } from "@dbx-tools/shared-genie";
-import { humanizeStatus } from "@dbx-tools/shared-genie";
 import { GenieAgentResultSchema, type ActivityPresentationData } from "@dbx-tools/shared-mastra";
 import {
   detectCodeLanguage,

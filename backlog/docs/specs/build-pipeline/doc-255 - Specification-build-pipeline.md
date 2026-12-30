@@ -17,49 +17,44 @@ rebuilds or writes.
 ## Requirements
 
 ### Requirement: Build keeps full validation coverage
-The `build` and `check` tasks SHALL keep running synthesis, type-checking, ESLint, Python lint, unit tests, integration tests, and Python tests. Making them faster MUST NOT drop any validation lane from these tasks.
+The `build` and `check` tasks SHALL keep running synthesis, type-checking, Oxlint, Python lint, unit tests, integration tests, and Python tests. Making them faster MUST NOT drop any validation lane from these tasks.
 
 #### Scenario: Full build covers every lane
 - **WHEN** a developer runs `bun run build`
-- **THEN** synthesis, type-check, ESLint, Python lint, unit, integration, and Python test lanes all execute
+- **THEN** synthesis, type-check, Oxlint, Python lint, unit, integration, and Python test lanes all execute
 
 ### Requirement: Independent lanes run concurrently
 Validation lanes that neither read nor write each other's outputs SHALL run concurrently. Wall-clock time for a full build SHALL be closer to the slowest lane than to the sum of all lanes.
 
 #### Scenario: Lanes overlap in time
 - **WHEN** `bun run build` runs on a warm checkout
-- **THEN** ESLint, unit tests, integration tests, and Python lanes start before type-check finishes, unless a lane documents a dependency on compile output
+- **THEN** Oxlint, unit tests, integration tests, and Python lanes start before type-check finishes, unless a lane documents a dependency on compile output
 
 ### Requirement: Every lane failure is reported
 When one validation lane fails, the task SHALL still finish the other lanes. It SHALL then report every failing lane, and exit non-zero if any lane failed.
 
 #### Scenario: Lint and unit failures both surface
-- **GIVEN** an ESLint error in `packages/js/node` and a failing unit test
+- **GIVEN** a lint error in `packages/js/node` and a failing unit test
 - **WHEN** `bun run test` runs
 - **THEN** the output identifies both failures, and the task exits non-zero
 
-#### Scenario: Later ESLint scopes are still checked
-- **GIVEN** an ESLint error in one package directory
-- **WHEN** the ESLint lane runs
+#### Scenario: Later lint scopes are still checked
+- **GIVEN** a lint error in one package directory
+- **WHEN** the lint lane runs
 - **THEN** errors in all other linted directories are also reported in the same run
 
-### Requirement: Lint reruns are incremental
-ESLint SHALL reuse results for unchanged files between local runs, using a content-based cache in a gitignored location. Release validation SHALL run ESLint without a reused cache.
+### Requirement: Lint checks the whole tree in one run
+The lint lane SHALL check every linted root, including type-aware rules, in a single Oxlint process without a reused result cache, so local and release runs evaluate every file the same way.
 
-#### Scenario: Warm lint run
-- **GIVEN** a successful ESLint run and no source changes
-- **WHEN** the ESLint lane runs again locally
-- **THEN** it completes substantially faster than the cold run and reports the same result
-
-#### Scenario: Release lint ignores cache
-- **WHEN** `release` validation runs ESLint
-- **THEN** every linted file is evaluated without results from a prior cache
+#### Scenario: Whole-tree lint
+- **WHEN** the lint lane runs
+- **THEN** one `oxlint` invocation covers every package root and the repository tooling, and completes in seconds rather than minutes
 
 ### Requirement: Formatting is evaluated once per file
 TypeScript sources SHALL be format-checked by exactly one tool per validation run. The repository SHALL provide a non-mutating format check that covers non-TypeScript files the formatter owns.
 
 #### Scenario: No duplicate formatting pass
-- **WHEN** the ESLint lane runs
+- **WHEN** the lint lane runs
 - **THEN** it does not re-run the formatter's full rule set over TypeScript files that the format check already covers
 
 ### Requirement: Type-check reruns are incremental

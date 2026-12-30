@@ -117,8 +117,7 @@ export const PACKAGE_TAG_MIXINS = {
       // generated `dev.ts`/`build.ts` use; no `vite/client`.
       types: ["bun"],
       // `@/` -> `src/` alias, resolved by both tsc and bun's bundler (bun reads
-      // tsconfig `paths`).
-      baseUrl: ".",
+      // tsconfig `paths`). No `baseUrl`: TypeScript 7 removes it.
       paths: { "@/*": ["./src/*"] },
     });
     // bun runs the generated scripts directly. `build` resets the compile task so

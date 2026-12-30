@@ -16,11 +16,11 @@ dependency order of remote publication, docs, and verification jobs.
 ## Requirements
 
 ### Requirement: Release validation runs each gate once
-Local release validation SHALL run each validation gate (ESLint, Python checks, unit and integration tests, docs checks) exactly once per release attempt. It MUST NOT run a separate auto-fix lint pass before validation.
+Local release validation SHALL run each validation gate (lint, Python checks, unit and integration tests, docs checks) exactly once per release attempt. It MUST NOT run a separate auto-fix lint pass before validation.
 
-#### Scenario: Single ESLint pass
+#### Scenario: Single lint pass
 - **WHEN** `bun run release` validates locally
-- **THEN** ESLint runs once, and no `eslint:fix` step modifies sources
+- **THEN** lint runs once, and no `lint:fix` step modifies sources
 
 ### Requirement: Release validation gates run concurrently
 Independent release validation gates SHALL run concurrently. All of them SHALL complete and report before the release commit and tag are created.

@@ -109,7 +109,7 @@ function parseInputArg(value: string): CodegenInput {
  * posix paths - WITHOUT resolving or reading any input.
  *
  * This exists so callers that only need to know WHICH files are generated (the
- * ESLint ignore list, above all) can ask without running codegen. The output names
+ * lint ignore list, above all) can ask without running codegen. The output names
  * are derived from the specs alone, so it is safe to call during synth, before
  * `node_modules` is resolved and before any manifest has been written to disk -
  * hence taking the specs rather than a directory to read them from.

@@ -101,16 +101,6 @@
       "type": "build"
     },
     {
-      "name": "@typescript-eslint/eslint-plugin",
-      "version": "^8",
-      "type": "build"
-    },
-    {
-      "name": "@typescript-eslint/parser",
-      "version": "^8",
-      "type": "build"
-    },
-    {
       "name": "ai",
       "version": "catalog:",
       "type": "build"
@@ -131,27 +121,6 @@
       "type": "build"
     },
     {
-      "name": "eslint-config-prettier",
-      "type": "build"
-    },
-    {
-      "name": "eslint-import-resolver-typescript",
-      "type": "build"
-    },
-    {
-      "name": "eslint-plugin-import",
-      "type": "build"
-    },
-    {
-      "name": "eslint-plugin-prettier",
-      "type": "build"
-    },
-    {
-      "name": "eslint",
-      "version": "^9",
-      "type": "build"
-    },
-    {
       "name": "marked",
       "version": "catalog:",
       "type": "build"
@@ -159,6 +128,16 @@
     {
       "name": "node-stdlib-browser",
       "version": "^1.3.1",
+      "type": "build"
+    },
+    {
+      "name": "oxlint-tsgolint",
+      "version": "^7.1.2000",
+      "type": "build"
+    },
+    {
+      "name": "oxlint",
+      "version": "^1.99.0",
       "type": "build"
     },
     {

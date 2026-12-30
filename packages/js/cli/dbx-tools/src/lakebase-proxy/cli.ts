@@ -6,8 +6,8 @@ import {
   type CliServiceCliDependencies,
   type CliServiceDefinition,
   type CliServiceInstallOptions,
+  serviceTrayIcon,
 } from "@dbx-tools/cli-service";
-import { serviceTrayIcon } from "@dbx-tools/cli-service";
 import { defineDatabricksService } from "@dbx-tools/cli-service/databricks";
 import { connectionUrl } from "@dbx-tools/lakebase";
 import {

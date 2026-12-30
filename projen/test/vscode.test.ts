@@ -93,7 +93,7 @@ describe("VS Code settings", () => {
     assert.equal(settings["files.trimTrailingWhitespace"], undefined);
     assert.equal(settings["typescript.tsdk"], "node_modules/typescript/lib");
     assert.equal(
-      (settings["search.exclude"] as Record<string, boolean>)["**/.eslintrc.json"],
+      (settings["search.exclude"] as Record<string, boolean>)["**/.oxlintrc.json"],
       true,
     );
   });

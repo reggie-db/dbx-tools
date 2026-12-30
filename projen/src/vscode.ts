@@ -17,7 +17,7 @@ export function configureVsCode(scope: javascript.NodeProject): void {
     "editor.formatOnSave": true,
     "editor.defaultFormatter": "esbenp.prettier-vscode",
     "editor.codeActionsOnSave": {
-      "source.fixAll.eslint": "explicit",
+      "source.fixAll.oxc": "explicit",
     },
     "[python]": {
       "editor.defaultFormatter": "charliermarsh.ruff",
@@ -34,13 +34,13 @@ export function configureVsCode(scope: javascript.NodeProject): void {
     },
     "search.exclude": {
       "**/.prettierrc.json": true,
-      "**/.eslintrc.json": true,
+      "**/.oxlintrc.json": true,
       "docs/**/archived/**": true,
     },
   });
   editor.extensions.addRecommendations(
     "esbenp.prettier-vscode",
-    "dbaeumer.vscode-eslint",
+    "oxc.oxc-vscode",
     "charliermarsh.ruff",
   );
 

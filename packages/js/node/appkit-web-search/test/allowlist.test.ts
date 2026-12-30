@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { policy } from "@dbx-tools/model";
-// eslint-disable-next-line import/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
+// oxlint-disable-next-line dbx-tools/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 import { assertFetchUrlAllowed } from "../src/_fetch-url.ts";
 import {

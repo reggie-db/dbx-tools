@@ -104,14 +104,14 @@ describe("npm release recovery", () => {
           zod: "catalog:",
         },
         devDependencies: {
-          "@typescript-eslint/parser": "^8",
+          "@fixture/tooling": "^8",
         },
       },
       {
         version: "1.2.3",
         catalog: { zod: "4.3.6" },
         overrides: {
-          "@typescript-eslint/parser": "8.71.0",
+          "@fixture/tooling": "8.71.0",
         },
       },
     );
@@ -122,7 +122,7 @@ describe("npm release recovery", () => {
       zod: "4.3.6",
     });
     assert.deepEqual(resolved.devDependencies, {
-      "@typescript-eslint/parser": "8.71.0",
+      "@fixture/tooling": "8.71.0",
     });
   });
 

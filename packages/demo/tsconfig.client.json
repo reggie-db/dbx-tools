@@ -17,10 +17,9 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
-    "baseUrl": "./client",
     "paths": {
       "@/*": [
-        "./src/*"
+        "./client/src/*"
       ]
     },
     "incremental": true,

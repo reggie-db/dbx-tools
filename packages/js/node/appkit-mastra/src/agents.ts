@@ -243,7 +243,6 @@ export interface AppKitToolOptions {
    * when supplied), second arg is the full Mastra execution context
    * (request context, abort signal, mastra instance) if you need it.
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   execute: (input: any, context?: unknown) => unknown;
 }
 

@@ -116,7 +116,7 @@ describe("pnpm-workspace.yaml", () => {
 
   it("does not retain expired corporate-proxy toolchain pins", () => {
     const overrides = JSON.parse(readFileSync(join(outdir, "package.json"), "utf8")).overrides;
-    for (const name of ["p-map", "@typescript-eslint/eslint-plugin", "@typescript-eslint/parser"]) {
+    for (const name of ["p-map"]) {
       assert.equal(overrides[name], undefined);
       assert.ok(!yaml.includes(`${name}:`));
       assert.ok(!yaml.includes(`"${name}":`));

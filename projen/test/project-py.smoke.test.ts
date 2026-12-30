@@ -227,7 +227,7 @@ describe("DBXToolsPythonWorkspace", () => {
       }
     )["search.exclude"];
     assert.equal(searchExcludes?.["**/.prettierrc.json"], true);
-    assert.equal(searchExcludes?.["**/.eslintrc.json"], true);
+    assert.equal(searchExcludes?.["**/.oxlintrc.json"], true);
     assert.equal(searchExcludes?.["docs/**/archived/**"], true);
     const packageJson = JSON.parse(readFileSync(join(outdir, "package.json"), "utf8")) as {
       workspaces?: string[];
