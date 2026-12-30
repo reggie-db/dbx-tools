@@ -296,15 +296,21 @@ describe("release task contracts", () => {
 
   it("compiles before projecting publish configuration into archives", () => {
     const driver = readFileSync(join(import.meta.dirname, "..", "tasks", "publish.ts"), "utf8");
+    const compiler = readFileSync(
+      join(import.meta.dirname, "..", "src", "_workspace-compile.ts"),
+      "utf8",
+    );
+    assert.ok(driver.indexOf("await compilePublishOutput(") > 0);
     assert.ok(
-      driver.indexOf("compiling ${compiled.length}") <
+      driver.indexOf("await compilePublishOutput(") <
         driver.indexOf("const archive = packNpmPackage("),
     );
     assert.doesNotMatch(driver, /applyPublishConfig\(manifestPath\)/);
-    assert.match(driver, /import \{ delimiter,/);
+    assert.match(compiler, /import \{ delimiter,/);
     assert.doesNotMatch(driver, /split\(":"\)/);
+    assert.doesNotMatch(compiler, /split\(":"\)/);
     assert.match(driver, /publishNpmArchives\(/);
-    assert.match(driver, /\["bun", "run", "compile"\]/);
+    assert.match(compiler, /\["bun", "run", "compile"\]/);
     assert.doesNotMatch(driver, /compiled\.flatMap\(\(pkg\) => \["--filter", pkg\.name\]\)/);
     assert.doesNotMatch(driver, /runAsync\(dir, "bun", \["publish", \.\.\.publishArgs\]/);
     assert.doesNotMatch(driver, /restoreManifestMode|chmodSync|lstatSync/);

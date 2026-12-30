@@ -47,6 +47,8 @@ export interface LocalPublishOptions extends Required<
 > {
   readonly head: string;
   readonly version: string;
+  /** Keep the clean compile the release validated instead of compiling from scratch again. */
+  readonly reuseCompile?: boolean;
 }
 
 export function resolveLocalRegistry(value: string): string | undefined {
@@ -136,6 +138,7 @@ export async function publishLocalRelease(
                   root,
                   "--output",
                   npm,
+                  ...(options.reuseCompile ? ["--reuse-compile"] : []),
                 ]),
               upload: () =>
                 spawn(root, process.execPath, [

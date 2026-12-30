@@ -9,7 +9,9 @@
  *   - Compiled output and incremental state are removed together before every
  *     compile, so deleted or renamed modules cannot survive in a long-lived
  *     checkout. A plain generated root compile is narrowed to the published
- *     projects; any customized compile task runs unchanged.
+ *     projects; any customized compile task runs unchanged. `--reuse-compile`
+ *     keeps the output of the clean compile a local release just validated and
+ *     only runs the incremental compile.
  *   - Archives are packed from private copies because `bun pm pack` does not fold
  *     `publishConfig` entry points into the manifest. Without that substitution a
  *     published CLI's `bin` would point at TypeScript source, which Node rejects.
@@ -18,11 +20,10 @@
  *   - Exact registry matches are skipped, staged versions are awaited, and any
  *     other content mismatch fails.
  */
-import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
-import { availableParallelism, totalmem } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import { temporaryDirectorySync, withFileLock } from "@dbx-tools/core";
+import { temporaryDirectorySync } from "@dbx-tools/core";
 import { isRecord, log, sequence } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { runTaskMain, taskCommand, taskOptions, taskPositionals, taskRoot } from "./cli.ts";
@@ -32,11 +33,11 @@ import {
   publishNpmArchives,
 } from "./publish-npm.ts";
 import { assertPackagingOutput } from "../src/_packaging-output.ts";
-import { runTaskGroup, spawnTaskCommand } from "../src/_task-command.ts";
 import {
-  clearCompiledPublishOutput,
-  releaseCompileGroups,
-  WORKSPACE_COMPILER,
+  compiledPublishTargets,
+  compilePublishOutput,
+  withPublishBuildLock,
+  workspaceBinPath,
 } from "../src/_workspace-compile.ts";
 import { applyPublishConfig, packNpmPackage } from "../src/npm-packaging.ts";
 import { readNpmArchiveIdentity, verifyNpmArchiveRelativeImports } from "../src/npm-release.ts";
@@ -44,32 +45,16 @@ import { recordedPackages, type RecordedPackage } from "../src/packages.ts";
 import { COMPILED_DIR } from "../src/publish.ts";
 
 const logger = log.logger("projen:publish");
-const COMPILED_PUBLISH_PREFIX = `./${COMPILED_DIR}/`;
 
 /** Whether selected workspace members carry readable manifests at the reviewed version. */
 function manifestsMatchVersion(members: readonly RecordedPackage[], version: string): boolean {
   return members.every(({ manifest }) => manifest?.version === version);
 }
 
-/** Compiled files referenced by a publishConfig entry-point tree. */
-function compiledPublishTargets(value: unknown): string[] {
-  if (typeof value === "string") return value.startsWith(COMPILED_PUBLISH_PREFIX) ? [value] : [];
-  if (Array.isArray(value)) return value.flatMap(compiledPublishTargets);
-  if (!value || typeof value !== "object") return [];
-  return Object.values(value).flatMap(compiledPublishTargets);
-}
-
 export function compiledPublishTargetExists(dir: string, target: string): boolean {
   if (!target.includes("*")) return existsSync(resolve(dir, target));
   const staticRoot = target.slice(0, target.indexOf("*")).replace(/\/+$/, "");
   return existsSync(resolve(dir, staticRoot));
-}
-
-/** PATH with the workspace-root `node_modules/.bin` prepended. */
-function enrichedPath(root: string): string {
-  const binDir = join(root, "node_modules", ".bin");
-  const current = process.env.PATH ?? "";
-  return current.split(delimiter).includes(binDir) ? current : `${binDir}${delimiter}${current}`;
 }
 
 export const PublishOptionsSchema = z.object({
@@ -92,6 +77,11 @@ export const PublishOptionsSchema = z.object({
     .default(false)
     .describe("Pack the preceding GitHub Actions compile in the same build job")
     .meta({ env: [] }),
+  reuseCompile: z
+    .boolean()
+    .default(false)
+    .describe("Keep the clean compile a local release just validated; compile incrementally")
+    .meta({ env: [] }),
   concurrency: z.coerce
     .number()
     .int()
@@ -110,12 +100,12 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   const version = String(taskPositionals(command)[0]);
   const root = taskRoot(options.root);
   const output = options.output ? resolve(root, options.output) : undefined;
-  const { registry, dryRun, skipCompile, concurrency } = options;
+  const { registry, dryRun, skipCompile, reuseCompile, concurrency } = options;
   if (skipCompile && (!output || process.env.GITHUB_ACTIONS !== "true")) {
     throw new Error("--skip-compile is reserved for the fresh GitHub Actions archive build");
   }
   const excluded = new Set(options.exclude);
-  const path = enrichedPath(root);
+  const path = workspaceBinPath(root);
   const workspaceMembers = recordedPackages(root);
   const members = workspaceMembers.filter(({ path: packagePath }) => !excluded.has(packagePath));
   if (!manifestsMatchVersion(members, version)) {
@@ -134,14 +124,16 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       if (access !== undefined && access !== "public" && access !== "restricted") {
         throw new Error(`${name} has invalid publishConfig.access ${String(access)}`);
       }
-      const compiledTargets = [...sequence(compiledPublishTargets(publishConfig)).distinct()];
+      const compiledTargets = [
+        ...sequence(compiledPublishTargets(publishConfig, COMPILED_DIR)).distinct(),
+      ];
       return { dir, name, compiledTargets, access };
     });
   const compiled = publishable.filter((pkg) => pkg.compiledTargets.length);
   const archiveDirectory = output ?? temporaryDirectorySync("projen-npm-publish-");
   try {
     // The selected projects share their checkout's lib and build-info paths.
-    await withFileLock(["projen-npm-build", realpathSync(root)], async () => {
+    await withPublishBuildLock(root, async () => {
       if (output) {
         assertPackagingOutput(
           root,
@@ -150,30 +142,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
         );
       }
       if (compiled.length && !skipCompile) {
-        const directories = compiled.map((pkg) => pkg.dir);
-        // Two groups peaked near 6 GiB on this workspace; one peaked near 3.5 GiB.
-        const memory = Math.min(totalmem(), process.constrainedMemory?.() || Infinity);
-        const workers =
-          process.env.DBX_TOOLS_SEQUENTIAL_VALIDATION === "1" ||
-          availableParallelism() < 2 ||
-          memory < 12 * 1024 ** 3
-            ? 1
-            : 2;
-        const groups = releaseCompileGroups(root, directories, COMPILED_DIR, workers);
-        clearCompiledPublishOutput(root, directories, COMPILED_DIR);
-        const commands = groups?.map((group) => [...WORKSPACE_COMPILER, ...group]) ?? [
-          ["bun", "run", "compile"],
-        ];
-        logger.info(
-          `compiling ${compiled.length} publishable packages with ${groups ? `${groups.length} root compiler group(s)` : "the workspace compile task"}`,
-        );
-        await runTaskGroup(
-          commands.map(
-            ([command, ...args]) =>
-              () =>
-                spawnTaskCommand(root, command!, args, { env: { ...process.env, PATH: path } }),
-          ),
-        );
+        await compilePublishOutput({
+          root,
+          directories: compiled.map((pkg) => pkg.dir),
+          outDir: COMPILED_DIR,
+          clean: !reuseCompile,
+          log: (message) => logger.info(message),
+        });
       }
       const missing = compiled.flatMap((pkg) =>
         pkg.compiledTargets

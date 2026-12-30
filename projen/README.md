@@ -826,7 +826,11 @@ runs the configured `releaseValidationTasks` once on that candidate before any
 remote push, version bump, release commit, tag, publication, or deployment. In
 this repository `test` runs before `compile`. The deterministic validation
 lanes in `test` run concurrently unless
-`DBX_TOOLS_SEQUENTIAL_VALIDATION=1` is set.
+`DBX_TOOLS_SEQUENTIAL_VALIDATION=1` is set. When the release will publish npm
+packages to a local registry, the `compile` validation task first runs the clean
+publication compile described under
+[Local registry publication](#local-registry-publication), so the release
+compiles from scratch once.
 
 Run `bun run release` from any branch. When a non-`main` source branch and
 `origin/main` have diverged, the command creates a local merge candidate with
@@ -879,14 +883,16 @@ also stops the attempt.
   processes. It uses one process when fewer than two CPUs or less than 12 GiB of
   memory is available, or when `DBX_TOOLS_SEQUENTIAL_VALIDATION=1` is set. A
   customized root `compile` task, or projects that use references or share output
-  state, run through `bun run compile` instead.
+  state, run through `bun run compile` instead. During a release whose validation
+  includes `compile`, that clean compile runs before the push, and the npm build
+  passes `--reuse-compile` to keep its output and compile incrementally.
 - **Packing:** packages are packed one at a time from private copies, so an
   interrupted pack cannot leave manifest or file-mode edits in the checkout.
 - **Uploads:** npm uploads up to four packages at a time within each dependency
   layer while the Python upload runs beside it. Local publication does not wait
   for registry propagation.
 - **Reuse:** archives are used only by the attempt that built them. A retry
-  recompiles and repacks. `--skip-compile` requires `--output` inside GitHub
+  compiles from scratch and repacks. `--skip-compile` requires `--output` inside GitHub
   Actions, where the archive job compiles in the same fresh checkout just before
   packing. It checks only that the compiled targets exist.
 
@@ -953,7 +959,9 @@ packages and Python wheels, resolves credentials through
 and the other auth options, force-refreshes its token with interactive login
 fallback, and deploys it. When auth selects a profile, the deploy passes that
 resolved profile explicitly to every bundle command. The deployment selection
-and profile are not recorded in the annotated tag.
+and profile are not recorded in the annotated tag. The release has already
+validated the commit, so it runs `demo:deploy --no-validation`, which runs
+`post-compile` instead of the full `check`.
 
 After validation and bump, release generates `docs/releases/vX.Y.Z.md` with
 `dbx genie exec -C "$PWD" --sandbox read-only --ephemeral -o`. It first finds

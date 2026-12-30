@@ -59,7 +59,7 @@ function fixture(): { remote: string; root: string } {
 }
 
 describe("direct release tags", () => {
-  it("fast-forwards a release branch that another worktree has checked out", () => {
+  it("fast-forwards a release branch that another worktree has checked out", async () => {
     const { remote, root } = fixture();
     const feature = join(root, "..", "feature");
     git(root, "worktree", "add", "-b", "feature", feature);
@@ -68,7 +68,7 @@ describe("direct release tags", () => {
     git(feature, "commit", "-m", "feature change");
     const head = git(feature, "rev-parse", "HEAD");
 
-    prepareReleaseBranch({ branch: "main", remote: "origin", root: feature });
+    await prepareReleaseBranch({ branch: "main", remote: "origin", root: feature });
 
     assert.equal(git(remote, "rev-parse", "refs/heads/main"), head);
     assert.equal(git(root, "rev-parse", "HEAD"), head);
@@ -76,7 +76,7 @@ describe("direct release tags", () => {
     assert.equal(git(root, "branch", "--show-current"), "main");
   });
 
-  it("refuses a dirty release worktree before moving remote refs", () => {
+  it("refuses a dirty release worktree before moving remote refs", async () => {
     const { remote, root } = fixture();
     const feature = join(root, "..", "feature");
     git(root, "worktree", "add", "-b", "feature", feature);
@@ -86,7 +86,7 @@ describe("direct release tags", () => {
     const mainHead = git(root, "rev-parse", "HEAD");
     writeFileSync(join(root, "pending.txt"), "pending\n");
 
-    assert.throws(
+    await assert.rejects(
       () => prepareReleaseBranch({ branch: "main", remote: "origin", root: feature }),
       /cannot synchronize local main worktree .* working tree is not clean/,
     );
@@ -97,7 +97,7 @@ describe("direct release tags", () => {
     assert.match(git(root, "status", "--short"), /\?\? pending\.txt/);
   });
 
-  it("refuses a diverged local release branch before moving remote refs", () => {
+  it("refuses a diverged local release branch before moving remote refs", async () => {
     const { remote, root } = fixture();
     const feature = join(root, "..", "feature");
     git(root, "worktree", "add", "-b", "feature", feature);
@@ -110,7 +110,7 @@ describe("direct release tags", () => {
     const mainHead = git(root, "rev-parse", "HEAD");
     const remoteHead = git(remote, "rev-parse", "refs/heads/main");
 
-    assert.throws(
+    await assert.rejects(
       () => prepareReleaseBranch({ branch: "main", remote: "origin", root: feature }),
       /cannot safely fast-forward local main to feature/,
     );
@@ -120,7 +120,7 @@ describe("direct release tags", () => {
     assert.equal(git(root, "ls-remote", "--heads", "origin", "feature"), "");
   });
 
-  it("fast-forwards an already-merged source branch to the release branch", () => {
+  it("fast-forwards an already-merged source branch to the release branch", async () => {
     const { remote, root } = fixture();
     const initial = git(root, "rev-parse", "HEAD");
     const feature = join(root, "..", "feature");
@@ -139,7 +139,7 @@ describe("direct release tags", () => {
       const releaseHead = git(root, "rev-parse", "HEAD");
       git(root, "reset", "--hard", initial);
 
-      prepareReleaseBranch({ branch: "main", remote: "origin", root: feature });
+      await prepareReleaseBranch({ branch: "main", remote: "origin", root: feature });
 
       assert.equal(git(feature, "rev-parse", "HEAD"), releaseHead);
       assert.equal(git(remote, "rev-parse", "refs/heads/feature"), releaseHead);
@@ -447,7 +447,7 @@ describe("direct release tags", () => {
     }
   });
 
-  it("passes the release validation selection and optional profile to demo deploy", async () => {
+  it("skips the repeated demo check and passes the optional profile to demo deploy", async () => {
     const { root } = fixture();
     try {
       writeFileSync(
@@ -535,12 +535,16 @@ describe("direct release tags", () => {
           root,
         }),
         githubActionsWatcher: async ({ watch }) => {
-          assert.deepEqual(JSON.parse(readFileSync(join(root, "demo-deployed"), "utf8")), []);
+          assert.deepEqual(JSON.parse(readFileSync(join(root, "demo-deployed"), "utf8")), [
+            "--no-validation",
+          ]);
           assert.equal(watch, false);
           watched = true;
         },
       });
-      assert.deepEqual(JSON.parse(readFileSync(join(root, "demo-deployed"), "utf8")), []);
+      assert.deepEqual(JSON.parse(readFileSync(join(root, "demo-deployed"), "utf8")), [
+        "--no-validation",
+      ]);
       assert.equal(watched, true);
     } finally {
       rmSync(join(root, ".."), { recursive: true, force: true });
@@ -760,7 +764,7 @@ describe("direct release tags", () => {
     }
   });
 
-  it("merges a conflict-free divergent feature into main before pushing either branch", () => {
+  it("merges a conflict-free divergent feature into main before pushing either branch", async () => {
     const { remote, root } = fixture();
     try {
       git(root, "switch", "-c", "feature");
@@ -777,7 +781,7 @@ describe("direct release tags", () => {
       git(root, "switch", "feature");
 
       let validatedHead = "";
-      prepareReleaseBranch({
+      await prepareReleaseBranch({
         branch: "main",
         remote: "origin",
         root,
@@ -804,7 +808,7 @@ describe("direct release tags", () => {
     }
   });
 
-  it("aborts a conflicting divergent merge without moving remote refs", () => {
+  it("aborts a conflicting divergent merge without moving remote refs", async () => {
     const { remote, root } = fixture();
     try {
       writeFileSync(join(root, "shared.txt"), "base\n");
@@ -824,7 +828,7 @@ describe("direct release tags", () => {
       const mainHead = git(root, "rev-parse", "HEAD");
       git(root, "switch", "feature");
 
-      assert.throws(
+      await assert.rejects(
         () => prepareReleaseBranch({ branch: "main", remote: "origin", root }),
         /cannot merge feature into main without conflicts/,
       );

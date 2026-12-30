@@ -4,7 +4,11 @@ import { describe, it } from "bun:test";
 import { parseArgv } from "@dbx-tools/cli-args";
 import { configUtils } from "@dbx-tools/core";
 import { parse } from "yaml";
-import { DEMO_AGENT_STORAGE_SCHEMAS, DemoDeployOptionsSchema } from "./demo-deploy.ts";
+import {
+  DEMO_AGENT_STORAGE_SCHEMAS,
+  DemoDeployOptionsSchema,
+  preDeployTask,
+} from "./demo-deploy.ts";
 
 describe("demo deploy options", () => {
   it("validates by default", () => {
@@ -13,6 +17,11 @@ describe("demo deploy options", () => {
 
   it("accepts the common no-validation switch", () => {
     assert.equal(parseArgv(DemoDeployOptionsSchema, ["--no-validation"]).validation, false);
+  });
+
+  it("still runs post-compile when validation is skipped", () => {
+    assert.equal(preDeployTask(true), "check");
+    assert.equal(preDeployTask(false), "post-compile");
   });
 
   it("declares browser authentication runtimes for isolated deployment installs", () => {

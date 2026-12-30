@@ -50,9 +50,18 @@ export const DemoDeployOptionsSchema = z.object({
   validation: z
     .boolean()
     .default(true)
-    .describe("Run the repository check before deployment")
+    .describe("Run the repository check before deployment; otherwise only run post-compile")
     .meta({ env: [], short: false }),
 });
+
+/**
+ * Root task that prepares the deployment. `check` ends with post-compile; without
+ * validation, post-compile still builds the demo client and plugin manifests the
+ * bundle ships.
+ */
+export function preDeployTask(validation: boolean): "check" | "post-compile" {
+  return validation ? "check" : "post-compile";
+}
 
 function bundleTarget(config: z.infer<typeof BundleConfigSchema>): string {
   const targets = Object.entries(config.targets ?? {});
@@ -173,7 +182,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   await client.token({ login: true, refresh: true });
   const selection = ["--target", target, ...(client.profile ? ["--profile", client.profile] : [])];
 
-  if (options.validation) await run([process.execPath, "run", "check"], ROOT);
+  await run([process.execPath, "run", preDeployTask(options.validation)], ROOT);
   await run(
     [
       process.execPath,
