@@ -229,6 +229,13 @@ principal and contains:
 - `presented`, the exact context sent to AI Decide.
 - `decidedAt`, when the record was made.
 
+The full view omits the chat content AI Decide was shown, `current_request` and
+`conversation_context` inside `presented.state`, unless the request adds
+`?messages=true`. The default is `messages=false`; any other value returns
+HTTP 400. Everything else in the record is unchanged. The shared client passes
+`{ messages: true }` as the third argument of `aiDecideDecision()` and
+`aiDecideSession()`.
+
 Add `?view=summary` to either record route to receive only the display-safe
 fields in `AiDecideDecisionSummarySchema` from `@dbx-tools/shared-model-gateway`:
 `decisionId`, `decidedAt`, `tier`, `source`, `selectedModel`, `reasoningEffort`,

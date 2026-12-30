@@ -8,6 +8,7 @@ import { AiDecideObservationSchema, type AiDecideObservation } from "@dbx-tools/
 import type { z } from "zod";
 
 import {
+  AI_DECIDE_MESSAGES_QUERY,
   AI_DECIDE_RECORD_VIEW_QUERY,
   AiDecideDecisionSummarySchema,
   AiDecideSessionResponseSchema,
@@ -58,14 +59,24 @@ export interface ListModelsOptions {
 export interface ModelGatewayClient {
   listModels(options?: ListModelsOptions): Promise<ModelListResponse>;
   /** Read one AI Decide decision record, including what AI Decide was shown. */
-  aiDecideDecision(decisionId: string, signal?: AbortSignal): Promise<AiDecideObservation>;
+  /** One full decision record; chat content is omitted unless `options.messages` is true. */
+  aiDecideDecision(
+    decisionId: string,
+    signal?: AbortSignal,
+    options?: AiDecideRecordOptions,
+  ): Promise<AiDecideObservation>;
   /** One decision reduced to its display-safe summary; prompt text never leaves the gateway. */
   aiDecideDecisionSummary(
     decisionId: string,
     signal?: AbortSignal,
   ): Promise<AiDecideDecisionSummary>;
   /** Read sticky routing, the upgrade floor and recent decisions for one session. */
-  aiDecideSession(sessionId: string, signal?: AbortSignal): Promise<AiDecideSessionResponse>;
+  /** A session's full routing state; chat content is omitted unless `options.messages` is true. */
+  aiDecideSession(
+    sessionId: string,
+    signal?: AbortSignal,
+    options?: AiDecideRecordOptions,
+  ): Promise<AiDecideSessionResponse>;
   /** A session's routing state with every decision reduced to its display-safe summary. */
   aiDecideSessionSummary(sessionId: string, signal?: AbortSignal): Promise<AiDecideSessionSummary>;
   /** Ask for a stronger model on the session's next routed request. */
@@ -85,6 +96,18 @@ export class ModelGatewayClientError extends Error {
     super(errorMessage(status, response));
     this.name = "ModelGatewayClientError";
   }
+}
+
+/** Options for full AI Decide record reads. */
+export interface AiDecideRecordOptions {
+  /** Include the chat content AI Decide was shown. Defaults to false. */
+  readonly messages?: boolean;
+}
+
+function messagesSearch(options: AiDecideRecordOptions | undefined): URLSearchParams | undefined {
+  return options?.messages
+    ? new URLSearchParams({ [AI_DECIDE_MESSAGES_QUERY]: "true" })
+    : undefined;
 }
 
 /** Create a browser-safe, schema-validating model-gateway client. */
@@ -126,10 +149,13 @@ export function createModelGatewayClient(
         search,
       );
     },
-    aiDecideDecision(decisionId, signal) {
-      return request(AiDecideObservationSchema, aiDecideDecisionPath(decisionId), {
-        ...(signal ? { signal } : {}),
-      });
+    aiDecideDecision(decisionId, signal, options) {
+      return request(
+        AiDecideObservationSchema,
+        aiDecideDecisionPath(decisionId),
+        { ...(signal ? { signal } : {}) },
+        messagesSearch(options),
+      );
     },
     aiDecideDecisionSummary(decisionId, signal) {
       return request(
@@ -139,10 +165,13 @@ export function createModelGatewayClient(
         new URLSearchParams({ [AI_DECIDE_RECORD_VIEW_QUERY]: "summary" }),
       );
     },
-    aiDecideSession(sessionId, signal) {
-      return request(AiDecideSessionResponseSchema, aiDecideSessionPath(sessionId), {
-        ...(signal ? { signal } : {}),
-      });
+    aiDecideSession(sessionId, signal, options) {
+      return request(
+        AiDecideSessionResponseSchema,
+        aiDecideSessionPath(sessionId),
+        { ...(signal ? { signal } : {}) },
+        messagesSearch(options),
+      );
     },
     aiDecideSessionSummary(sessionId, signal) {
       return request(

@@ -208,6 +208,61 @@ export const AiDecideSessionSummarySchema = AiDecideSessionResponseSchema.extend
 
 export type AiDecideSessionSummary = z.infer<typeof AiDecideSessionSummarySchema>;
 
+/** Query parameter that includes chat content in AI Decide records; see {@link AiDecideMessagesQuerySchema}. */
+export const AI_DECIDE_MESSAGES_QUERY = "messages";
+
+export const AiDecideMessagesQuerySchema = z
+  .enum(["true", "false"])
+  .default("false")
+  .transform((value) => value === "true")
+  .describe(
+    "true: include the chat content AI Decide was shown (the latest request and conversation excerpts); false (default): omit it.",
+  );
+
+/** Fields of the presented state that carry chat content: the latest request and earlier excerpts. */
+export const AI_DECIDE_MESSAGE_FIELDS = ["current_request", "conversation_context"] as const;
+
+/**
+ * Remove chat content from a decision's presented state, keeping the rest of the
+ * record. JSON state parts may be objects or serialized JSON strings.
+ */
+export function aiDecideWithoutMessages<T extends Pick<AiDecideObservation, "presented">>(
+  observation: T,
+): T {
+  if (!observation.presented) return observation;
+  const strip = (data: unknown): unknown => {
+    if (typeof data === "string") {
+      try {
+        return JSON.stringify(strip(JSON.parse(data)));
+      } catch {
+        return data;
+      }
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) return data;
+    return Object.fromEntries(
+      Object.entries(data).filter(
+        ([key]) => !(AI_DECIDE_MESSAGE_FIELDS as readonly string[]).includes(key),
+      ),
+    );
+  };
+  return {
+    ...observation,
+    presented: {
+      ...observation.presented,
+      state: observation.presented.state.map((part) =>
+        part.type === "json" ? { ...part, data: strip(part.data) as typeof part.data } : part,
+      ),
+    },
+  };
+}
+
+/** Remove chat content from every decision a session response carries. */
+export function aiDecideSessionWithoutMessages(
+  session: AiDecideSessionResponse,
+): AiDecideSessionResponse {
+  return { ...session, decisions: session.decisions.map(aiDecideWithoutMessages) };
+}
+
 /** Reduce one decision record to its display-safe summary fields. */
 export function aiDecideDecisionSummary(
   observation: Partial<AiDecideObservation> & Pick<AiDecideObservation, "tier" | "selectedModel">,

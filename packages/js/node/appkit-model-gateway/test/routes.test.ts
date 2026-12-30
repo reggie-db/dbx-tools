@@ -27,6 +27,15 @@ import {
   sendModels,
 } from "../src/routes.ts";
 
+/** Fail if the chat content AI Decide was shown appears anywhere in a response. */
+function assertNoMessages(value: unknown): void {
+  const serialized = JSON.stringify(value);
+  for (const field of ["current_request", "conversation_context"]) {
+    assert.doesNotMatch(serialized, new RegExp(field), `${field} appears without messages=true`);
+  }
+  assert.doesNotMatch(serialized, /route this/, "the user's message appears without messages=true");
+}
+
 /** Fail if prompt-derived decision fields appear anywhere in a serialized response. */
 function assertNoPromptFields(value: unknown): void {
   const serialized = JSON.stringify(value);
@@ -429,6 +438,30 @@ describe("model gateway Express lifecycle", () => {
       assert.equal(found.headerValue("x-dbx-tools-ai-decide-total-tokens"), "5");
 
       assert.ok(decision.presented, "the default view is the full record");
+      assertNoMessages(decision);
+
+      const withMessages = new MockResponse();
+      const withMessagesBody = bodyOf(withMessages);
+      await sendAiDecideDecision(
+        gateway,
+        new MockRequest({ messages: "true" }, { decisionId }) as unknown as express.Request,
+        withMessages as unknown as express.Response,
+      );
+      const full = JSON.parse(await withMessagesBody);
+      assert.match(JSON.stringify(full.presented), /route this/);
+      assert.deepEqual(
+        { ...full, presented: undefined },
+        { ...decision, presented: undefined },
+        "messages=true changes only the presented chat content",
+      );
+
+      const invalidMessages = new MockResponse();
+      await sendAiDecideDecision(
+        gateway,
+        new MockRequest({ messages: "yes" }, { decisionId }) as unknown as express.Request,
+        invalidMessages as unknown as express.Response,
+      );
+      assert.equal(invalidMessages.statusCode, 400);
       assert.match(decision.decidedAt, /^\d{4}-\d{2}-\d{2}T/);
 
       const summary = new MockResponse();
@@ -490,6 +523,19 @@ describe("model gateway Express lifecycle", () => {
       assert.equal(session.session, "route-session");
       assert.equal(session.decisions.length, 1);
       assert.ok(session.decisions[0]!.presented);
+      assertNoMessages(session);
+
+      const withMessages = new MockResponse();
+      const withMessagesBody = bodyOf(withMessages);
+      await sendAiDecideSession(
+        gateway,
+        new MockRequest(
+          { messages: "true" },
+          { sessionId: "route-session" },
+        ) as unknown as express.Request,
+        withMessages as unknown as express.Response,
+      );
+      assert.match(await withMessagesBody, /route this/);
 
       const summary = new MockResponse();
       const summaryBody = bodyOf(summary);

@@ -15,8 +15,12 @@ import {
   type ModelRequestTerminal,
 } from "@dbx-tools/shared-model";
 import {
+  AI_DECIDE_MESSAGES_QUERY,
   AI_DECIDE_RECORD_VIEW_QUERY,
+  AiDecideMessagesQuerySchema,
   aiDecideDecisionSummary,
+  aiDecideSessionWithoutMessages,
+  aiDecideWithoutMessages,
   AiDecideRecordViewSchema,
   aiDecideSessionSummary,
   AiDecideUpgradeInputSchema,
@@ -127,9 +131,19 @@ function recordView(request: express.Request): AiDecideRecordView {
   return parsed.data;
 }
 
+/** Read `?messages=`; chat content is omitted unless the caller asks for it. */
+function includeMessages(request: express.Request): boolean {
+  const parsed = AiDecideMessagesQuerySchema.safeParse(request.query[AI_DECIDE_MESSAGES_QUERY]);
+  if (!parsed.success) {
+    throw new ModelGatewayError(400, `${AI_DECIDE_MESSAGES_QUERY} must be true or false`);
+  }
+  return parsed.data;
+}
+
 /**
  * Send one retained AI Decide decision record, or 404 when it is unknown or expired.
- * `?view=summary` returns only the display-safe summary fields.
+ * `?view=summary` returns only the display-safe summary fields; the full view
+ * omits chat content unless `?messages=true`.
  */
 export async function sendAiDecideDecision(
   gateway: ModelGateway,
@@ -138,12 +152,19 @@ export async function sendAiDecideDecision(
 ): Promise<void> {
   try {
     const view = recordView(request);
+    const messages = includeMessages(request);
     const decision = await gateway.aiDecideDecision(String(request.params.decisionId));
     if (!decision) return sendNotFound(response, "AI Decide decision was not found");
     for (const [name, value] of Object.entries(aiDecideReportedHeaders(decision))) {
       response.setHeader(name, value);
     }
-    response.json(view === "summary" ? aiDecideDecisionSummary(decision) : decision);
+    response.json(
+      view === "summary"
+        ? aiDecideDecisionSummary(decision)
+        : messages
+          ? decision
+          : aiDecideWithoutMessages(decision),
+    );
   } catch (error) {
     sendError("openai-responses", response, error);
   }
@@ -151,7 +172,8 @@ export async function sendAiDecideDecision(
 
 /**
  * Send the AI Decide routing state of one session, or 404 when nothing is retained.
- * `?view=summary` reduces every decision, including affinities, to its summary.
+ * `?view=summary` reduces every decision, including affinities, to its summary;
+ * the full view omits chat content unless `?messages=true`.
  */
 export async function sendAiDecideSession(
   gateway: ModelGateway,
@@ -160,9 +182,16 @@ export async function sendAiDecideSession(
 ): Promise<void> {
   try {
     const view = recordView(request);
+    const messages = includeMessages(request);
     const session = await gateway.aiDecideSession(String(request.params.sessionId));
     if (!session) return sendNotFound(response, "AI Decide session was not found");
-    response.json(view === "summary" ? aiDecideSessionSummary(session) : session);
+    response.json(
+      view === "summary"
+        ? aiDecideSessionSummary(session)
+        : messages
+          ? session
+          : aiDecideSessionWithoutMessages(session),
+    );
   } catch (error) {
     sendError("openai-responses", response, error);
   }
