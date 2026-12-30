@@ -78,6 +78,7 @@ import {
 import { RequestContext } from "@mastra/core/request-context";
 import { z } from "zod";
 
+import { modelFetch } from "./_model-fetch.ts";
 import { recordActiveTraceAuth, recordActiveTraceModel, withMastraSpan } from "./_telemetry.ts";
 import type { MastraPluginConfig } from "./config.ts";
 import { resolveIdentityMode } from "./identity.ts";
@@ -797,6 +798,7 @@ export async function buildModel(
     host,
     headers: Object.fromEntries(headers.entries()),
     providerName: config.providerId ?? "openai",
+    fetch: modelFetch(client, host),
   });
 }
 
@@ -911,6 +913,7 @@ export async function buildImageModels(
       host: host.toString(),
       headers: Object.fromEntries(headers.entries()),
       providerName: config.providerId ?? "databricks",
+      fetch: modelFetch(client, host),
     }),
   );
 }

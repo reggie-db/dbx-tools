@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@opencode'
 created_date: '2026-12-30T06:54:22Z'
-updated_date: '2026-12-30T07:14:08Z'
+updated_date: '2026-12-30T07:45:41Z'
 labels: []
 dependencies: []
 priority: high
@@ -40,10 +40,14 @@ A 9-slide Tesla deck run on the deployed demo saved a valid deck, then ended wit
 
 <!-- SECTION:PLAN:BEGIN -->
 1. Reproduce with a delegated agent, fallback models and the recorded 403. 2. Recognize the rejection in the shared caller check. 3. Report the saved deck when delegation fails. 4. Guard brand generation in the Deck Builder. 5. Validate, release, deploy and check the demo.
+
+6. Verify that delegated builds see the correct brand tools in the live demo. Reproduce any leaked parent tool declarations with native Mastra delegation and check saved-work links against the actual nested deck_create output.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
 A 403 with an invalid_token header or an Invalid Token body now counts as a rejected credential; a permission 403 still fails (caller.test.ts). A delegated agent with fallback models pauses the main chat and finishes after Continue, for plain and durable runs; the resumed run previously kept the model built with the first credential (credential-pause.test.ts). savedWork gives the calling agent the deck link when a delegated run fails (delegated-activity.test.ts, deck-completion.test.ts); the lookup also found the right deck in two recorded Deck Builder transcripts. The Deck Builder has create_brand instead of generate_brand; create_brand returns a saved brand unchanged (brand-tools.test.ts). bun run test passed. Not explained: why the check for a token about to expire did not pause the live run first.
+
+Live check of 0.11.112 found the cause of the original failure: the run was attributed to an email address, so it came through the email sign-in tunnel and used the app credential, not the user token. Each run kept the token headers it started with. Model calls now authenticate per request (_model-fetch.ts, credential-pause.test.ts). It also explains why the near-expiry check did not pause that run, and why its deck and brand are absent when signed in through Databricks: the two sign-ins have separate storage. The live check also showed the Deck Builder receiving the parent system prompt, calling parent-only brand tools and skipping the brand; delegation now filters system messages (focused-agent.test.ts). bun run test passed. Remaining gate: release 0.11.113, deploy, and check a live deck.
 <!-- SECTION:NOTES:END -->

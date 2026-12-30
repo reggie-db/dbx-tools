@@ -804,7 +804,8 @@ async function resolveMastraTools<
 /**
  * Tell each delegated run which call started it, and give it its own step budget. The calling
  * model fills in `maxSteps` as a guess, and a low one ends the run with its work unfinished.
- * A failed run still reports what its agent saved.
+ * A failed run still reports what its agent saved. The calling agent's system prompt stays out of
+ * the shared conversation, because it names tools and rules the delegated agent does not have.
  * The agent's own delegation hooks still apply.
  */
 function trackedDelegation(
@@ -814,6 +815,10 @@ function trackedDelegation(
 ): NonNullable<AgentExecutionOptions["delegation"]> {
   return {
     ...delegation,
+    messageFilter: (context) => {
+      const messages = context.messages.filter(({ role }) => role !== "system");
+      return delegation?.messageFilter?.({ ...context, messages }) ?? messages;
+    },
     onDelegationComplete: async (context) => {
       const result = await delegation?.onDelegationComplete?.(context);
       if (context.success) return result;

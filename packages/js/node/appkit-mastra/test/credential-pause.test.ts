@@ -27,6 +27,7 @@ import {
 } from "../src/_credential-pause.ts";
 import { buildAgents } from "../src/agents.ts";
 import { agentChatRoutes } from "../src/chat.ts";
+import { modelFetch } from "../src/_model-fetch.ts";
 import { closeModelCatalogs } from "../src/model.ts";
 
 const MODEL = "databricks-meta-llama-3-3-70b-instruct";
@@ -563,4 +564,74 @@ describe("a delegated agent whose credential expires mid-run", () => {
       await mastra.shutdown();
     });
   }
+});
+
+describe("a run that uses the app's own credential", () => {
+  it("sends each model call with the client's current token", async () => {
+    const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
+    const requestContext = signedIn(host, "first", 600_000);
+    const user = requestContext.get(MASTRA_USER_KEY) as CallerUser;
+    // The SDK renews the app's token, so a later step of a long run needs the new one.
+    let token = "first";
+    const client = {
+      ...user.executionContext.client,
+      authenticate: async (headers: Headers) => headers.set("authorization", `Bearer ${token}`),
+    } as unknown as WorkspaceClient;
+    const calls = serveModel(host, new Set());
+    const built = await buildAgents({
+      config: {
+        agentMaxStepsCheck: false,
+        backgroundTurns: false,
+        modelWorkspaceClient: client,
+        agents: {
+          assistant: {
+            ambientTools: false,
+            codeMode: false,
+            workspace: () => undefined,
+            instructions: "Read, then answer.",
+            model: MODEL,
+            tools: () => ({
+              read: createTool({
+                id: "read",
+                description: "Read.",
+                inputSchema: z.object({}),
+                execute: async () => {
+                  token = "second";
+                  return "read";
+                },
+              }),
+            }),
+          },
+        },
+      },
+      context: undefined,
+      log: log.logger("test/credential-pause"),
+    });
+    const mastra = new Mastra({
+      agents: built.agents,
+      storage: new InMemoryStore(),
+      logger: false,
+    });
+    const run = await mastra.getAgent("assistant").stream("Go", { requestContext });
+    assert.match(text(await read(run)), /Done\./);
+    assert.deepEqual(
+      calls.map((call) => call.token),
+      ["Bearer first", "Bearer second"],
+    );
+    await mastra.shutdown();
+  });
+
+  it("keeps the token from other hosts", async () => {
+    const host = "https://workspace.cloud.databricks.com";
+    const user = signedIn(host, "app", 600_000).get(MASTRA_USER_KEY) as CallerUser;
+    const sent: Array<string | null> = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      sent.push(new Request(input as string, init).headers.get("authorization"));
+      return new Response();
+    }) as typeof fetch;
+    const send = modelFetch(user.executionContext.client as WorkspaceClient, host);
+    await send(`${host}/serving-endpoints/responses`, { method: "POST", body: "{}" });
+    await send("https://images.example.com/logo.png");
+    assert.deepEqual(sent, ["Bearer app", null]);
+  });
 });

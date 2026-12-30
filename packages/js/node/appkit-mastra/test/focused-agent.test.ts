@@ -165,6 +165,10 @@ describe("focused agents", () => {
       expect(child.calls).toHaveLength(1);
       const reference = referenceIn(child.calls[0]!);
       expect(await resolveFileReference(context, reference!, "alice")).toContain(IMAGE);
+      const received = JSON.stringify(child.calls[0]!.prompt);
+      expect(received).toContain("Use this logo.");
+      // The calling agent's own prompt names tools the builder does not have.
+      expect(received).not.toContain("Delegate.");
       expect(JSON.stringify(parent.calls[1]!.prompt)).toContain("Built deck one.");
     });
   }

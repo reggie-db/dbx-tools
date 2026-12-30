@@ -436,6 +436,9 @@ which the model never sees. This covers agents whose model the plugin resolves; 
 model instance or resolver that you supply manages its own credential. An expired
 token does not count as a model failure, so fallback models are not tried with it.
 
+Runs that use the app's own credential do not pause. Each model call uses the app's
+current token, so these runs continue after a token is renewed.
+
 When another agent is doing the work, such as the Deck Builder, the main chat pauses.
 Continue resumes that agent where it stopped, with the new credential.
 
