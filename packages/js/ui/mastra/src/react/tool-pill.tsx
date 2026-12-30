@@ -1,5 +1,11 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@databricks/appkit-ui/react";
-import { boundedPayload, capitalize, isRecord, toLabel } from "@dbx-tools/shared-core";
+import {
+  boundedPayload,
+  capitalize,
+  isRecord,
+  parseNestedJsonText,
+  toLabel,
+} from "@dbx-tools/shared-core";
 import {
   GenieAgentTextMetadataSchema,
   GenieMessageSchema,
@@ -10,7 +16,6 @@ import {
 import { GenieAgentResultSchema, type ActivityPresentationData } from "@dbx-tools/shared-mastra";
 import {
   detectCodeLanguage,
-  parseNestedJsonText,
   RecordPreview,
   RecordPreviewToggle,
   type ActivityItem,

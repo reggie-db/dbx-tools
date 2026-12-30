@@ -53,7 +53,7 @@ export { InlineRenameInput } from "./src/react/inline-rename.tsx";
 export type { InlineRenameInputProps } from "./src/react/inline-rename.tsx";
 export { matchesItemQuery, ItemList } from "./src/react/item-list.tsx";
 export type { ItemListItem, ItemListAction, ItemListProps } from "./src/react/item-list.tsx";
-export { unwrapRecordPreviewEnvelope, recordPreviewRows, formatRecordPreviewJson, parseNestedJsonText, looksLikeMarkdown, markdownForPreview } from "./src/react/record-preview-data.ts";
+export { unwrapRecordPreviewEnvelope, recordPreviewRows, formatRecordPreviewJson, looksLikeMarkdown, markdownForPreview } from "./src/react/record-preview-data.ts";
 export type { RecordPreviewRow } from "./src/react/record-preview-data.ts";
 export { RecordPreviewToggle, RecordPreview } from "./src/react/record-preview.tsx";
 export type { RecordPreviewProps } from "./src/react/record-preview.tsx";

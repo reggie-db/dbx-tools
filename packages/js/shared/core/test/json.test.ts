@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { json } from "../index.ts";
 
+const { parseNestedJson, parseNestedJsonText } = json;
+
 describe("json.parse", () => {
   it("parses a well-formed document", () => {
     assert.deepEqual(json.parse('{"a":1}'), { a: 1 });
@@ -58,5 +60,63 @@ describe("json.boundedPayload", () => {
     const loop: Record<string, unknown> = {};
     loop.self = loop;
     assert.equal(json.boundedPayload(loop).truncated, true);
+  });
+});
+
+describe("parseNestedJsonText", () => {
+  it("parses complete quoted objects and arrays without accepting scalar text", () => {
+    assert.deepEqual(parseNestedJsonText('{"nested":true}'), { nested: true });
+    assert.deepEqual(parseNestedJsonText('[{"id":1}]'), [{ id: 1 }]);
+    assert.equal(parseNestedJsonText("plain text"), undefined);
+    assert.equal(parseNestedJsonText("true"), undefined);
+    assert.equal(parseNestedJsonText("{ incomplete"), undefined);
+  });
+
+  it("decodes repeatedly quoted objects and arrays without accepting quoted scalars", () => {
+    for (const value of [{ nested: true }, [{ id: 1 }]]) {
+      let encoded = JSON.stringify(value);
+      for (let depth = 0; depth < 4; depth += 1) {
+        assert.deepEqual(parseNestedJsonText(encoded), value);
+        encoded = JSON.stringify(encoded);
+      }
+    }
+    for (const value of ["plain text", "true", "null", "42"]) {
+      assert.equal(parseNestedJsonText(JSON.stringify(value)), undefined);
+    }
+  });
+
+  it("does not repair or strip wrappers from malformed or truncated JSON", () => {
+    const complete = JSON.stringify({ answer: "# Results\n\n**Needs refresh**" });
+    const truncated = complete.slice(0, -4);
+    assert.equal(parseNestedJsonText(truncated), undefined);
+    assert.equal(parseNestedJsonText(JSON.stringify(truncated)), undefined);
+    assert.equal(parseNestedJsonText(`Prefix ${complete}`), undefined);
+  });
+});
+
+describe("parseNestedJson", () => {
+  it("expands JSON objects and arrays held in strings at any depth", () => {
+    const inner = JSON.stringify({ list: JSON.stringify([1, { deep: JSON.stringify({ x: 1 }) }]) });
+    assert.deepEqual(parseNestedJson({ a: inner, b: [JSON.stringify({ c: true })] }), {
+      a: { list: [1, { deep: { x: 1 } }] },
+      b: [{ c: true }],
+    });
+    assert.deepEqual(parseNestedJson(JSON.stringify(JSON.stringify({ twice: 1 }))), { twice: 1 });
+  });
+
+  it("leaves scalars, plain text and malformed JSON as authored", () => {
+    const value = { n: "42", t: "true", text: "plain", broken: '{"a":', num: 3, nil: null };
+    assert.deepEqual(parseNestedJson(value), value);
+  });
+
+  it("does not mutate the input, expands shared references and stops at cycles", () => {
+    const shared = { s: '{"k":1}' };
+    const input: Record<string, unknown> = { one: shared, two: shared };
+    input.self = input;
+    const output = parseNestedJson(input) as Record<string, unknown>;
+    assert.deepEqual(output.one, { s: { k: 1 } });
+    assert.deepEqual(output.two, { s: { k: 1 } });
+    assert.equal(output.self, input);
+    assert.equal(shared.s, '{"k":1}');
   });
 });

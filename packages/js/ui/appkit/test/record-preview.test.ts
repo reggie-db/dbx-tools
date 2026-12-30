@@ -8,7 +8,6 @@ import {
   formatRecordPreviewJson,
   looksLikeMarkdown,
   markdownForPreview,
-  parseNestedJsonText,
   recordPreviewRows,
   unwrapRecordPreviewEnvelope,
 } from "../src/react/record-preview-data.ts";
@@ -258,36 +257,9 @@ describe("formatRecordPreviewJson", () => {
     assert.equal(formatRecordPreviewJson({ a: 1 }), '{\n  "a": 1\n}');
     assert.equal(formatRecordPreviewJson("already text"), "already text");
   });
-});
 
-describe("parseNestedJsonText", () => {
-  it("parses complete quoted objects and arrays without accepting scalar text", () => {
-    assert.deepEqual(parseNestedJsonText('{"nested":true}'), { nested: true });
-    assert.deepEqual(parseNestedJsonText('[{"id":1}]'), [{ id: 1 }]);
-    assert.equal(parseNestedJsonText("plain text"), undefined);
-    assert.equal(parseNestedJsonText("true"), undefined);
-    assert.equal(parseNestedJsonText("{ incomplete"), undefined);
-  });
-
-  it("decodes repeatedly quoted objects and arrays without accepting quoted scalars", () => {
-    for (const value of [{ nested: true }, [{ id: 1 }]]) {
-      let encoded = JSON.stringify(value);
-      for (let depth = 0; depth < 4; depth += 1) {
-        assert.deepEqual(parseNestedJsonText(encoded), value);
-        encoded = JSON.stringify(encoded);
-      }
-    }
-    for (const value of ["plain text", "true", "null", "42"]) {
-      assert.equal(parseNestedJsonText(JSON.stringify(value)), undefined);
-    }
-  });
-
-  it("does not repair or strip wrappers from malformed or truncated JSON", () => {
-    const complete = JSON.stringify({ answer: "# Results\n\n**Needs refresh**" });
-    const truncated = complete.slice(0, -4);
-    assert.equal(parseNestedJsonText(truncated), undefined);
-    assert.equal(parseNestedJsonText(JSON.stringify(truncated)), undefined);
-    assert.equal(parseNestedJsonText(`Prefix ${complete}`), undefined);
+  it("leaves truncated JSON text as authored", () => {
+    const truncated = JSON.stringify({ answer: "# Results" }).slice(0, -4);
     assert.equal(formatRecordPreviewJson(truncated), truncated);
   });
 });

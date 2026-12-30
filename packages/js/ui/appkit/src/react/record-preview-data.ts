@@ -4,7 +4,7 @@
  * @module
  */
 
-import { parse, isRecord, toLabel } from "@dbx-tools/shared-core";
+import { isRecord, toLabel } from "@dbx-tools/shared-core";
 
 /** One field shown in the table view of {@link RecordPreview}. */
 export interface RecordPreviewRow {
@@ -73,20 +73,6 @@ export function formatRecordPreviewJson(value: unknown): string {
   } catch {
     return String(value);
   }
-}
-
-/** Parse complete JSON objects or arrays, unwrapping repeated JSON string encoding. */
-export function parseNestedJsonText(
-  value: unknown,
-): Record<string, unknown> | unknown[] | undefined {
-  let candidate = value;
-  while (typeof candidate === "string") {
-    const trimmed = candidate.trim();
-    if (!/^[{["]/.test(trimmed)) return undefined;
-    candidate = parse(trimmed);
-    if (Array.isArray(candidate) || isRecord(candidate)) return candidate;
-  }
-  return undefined;
 }
 
 /** YAML document fence at the start of a markdown file (`---` ... `---`). */

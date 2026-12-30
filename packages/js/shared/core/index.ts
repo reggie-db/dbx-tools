@@ -43,7 +43,7 @@ export type { MemoizeOptions } from "./src/function-utils.ts";
 export { id, fnvHash, fnvHashWithOptions } from "./src/hash.ts";
 export { parseCookies, createFetchError } from "./src/http.ts";
 export type { HeaderLike } from "./src/http.ts";
-export { parse, parseRecord, boundedPayload } from "./src/json.ts";
+export { parse, parseRecord, parseNestedJsonText, parseNestedJson, boundedPayload } from "./src/json.ts";
 export type { BoundedPayloadLimits } from "./src/json.ts";
 export { activeLevel, isLevelEnabled, logger } from "./src/log.ts";
 export type { LogLevel, Logger } from "./src/log.ts";

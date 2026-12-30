@@ -65,6 +65,61 @@ export function parseRecord(text: unknown): Record<string, unknown> | undefined 
   return isRecord(parsed) ? parsed : undefined;
 }
 
+/**
+ * Parse a complete JSON object or array, unwrapping repeated JSON string
+ * encoding. Returns `undefined` for anything else: plain text, scalar JSON such
+ * as `true` or `42`, and malformed or truncated JSON, which is never repaired.
+ *
+ * @example
+ * parseNestedJsonText('"{\\"a\\":1}"'); // { a: 1 }
+ * parseNestedJsonText("42");           // undefined
+ */
+export function parseNestedJsonText(
+  value: unknown,
+): Record<string, unknown> | unknown[] | undefined {
+  let candidate = value;
+  while (typeof candidate === "string") {
+    const trimmed = candidate.trim();
+    if (!/^[{["]/.test(trimmed)) return undefined;
+    candidate = parse(trimmed);
+    if (Array.isArray(candidate) || isRecord(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+/**
+ * Best effort: replace every string that holds a complete JSON object or array,
+ * at any depth, with its parsed value, and walk the parsed value again so JSON
+ * encoded inside JSON is expanded too. Other strings, including scalar JSON,
+ * stay as authored. Returns new arrays and objects; the input is not changed.
+ * A cyclic reference is returned as is rather than followed.
+ *
+ * Use it to display payloads that carry JSON as text. The result no longer
+ * matches a schema that expects those values as strings.
+ *
+ * @example
+ * parseNestedJson({ a: '{"b":"[1,2]"}', c: "42" }); // { a: { b: [1, 2] }, c: "42" }
+ */
+export function parseNestedJson(value: unknown): unknown {
+  const active = new Set<object>();
+  const walk = (current: unknown): unknown => {
+    if (typeof current === "string") {
+      const parsed = parseNestedJsonText(current);
+      return parsed === undefined ? current : walk(parsed);
+    }
+    if (typeof current !== "object" || current === null || active.has(current)) return current;
+    active.add(current);
+    try {
+      return Array.isArray(current)
+        ? current.map(walk)
+        : Object.fromEntries(Object.entries(current).map(([key, nested]) => [key, walk(nested)]));
+    } finally {
+      active.delete(current);
+    }
+  };
+  return walk(value);
+}
+
 /** Limits for {@link boundedPayload}. */
 export interface BoundedPayloadLimits {
   /** Objects, arrays and leaf values kept in total. */

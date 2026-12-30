@@ -163,6 +163,25 @@ export const AiDecideSessionResponseSchema = z
 
 export type AiDecideSessionResponse = z.infer<typeof AiDecideSessionResponseSchema>;
 
+export const AiDecideDecisionRecordSchema = AiDecideObservationSchema.extend({
+  presented: z
+    .record(z.string(), z.unknown())
+    .optional()
+    .describe(
+      "The request AI Decide was shown, with JSON held in string values expanded into objects for reading; not a valid request body. Chat content appears only with messages=true.",
+    ),
+}).describe("Full AI Decide decision record as the record routes serve it.");
+
+export type AiDecideDecisionRecord = z.infer<typeof AiDecideDecisionRecordSchema>;
+
+export const AiDecideSessionRecordSchema = AiDecideSessionResponseSchema.extend({
+  decisions: z
+    .array(AiDecideDecisionRecordSchema)
+    .describe("Retained decision records for this session, newest first."),
+}).describe("Full AI Decide session routing state as the session route serves it.");
+
+export type AiDecideSessionRecord = z.infer<typeof AiDecideSessionRecordSchema>;
+
 /** Representation of an AI Decide decision or session record route. */
 export const AiDecideRecordViewSchema = z
   .enum(["full", "summary"])

@@ -14,6 +14,7 @@ import {
   TableRow,
   cn,
 } from "@databricks/appkit-ui/react";
+import { parseNestedJsonText } from "@dbx-tools/shared-core";
 import { BracesIcon, Table2Icon } from "lucide-react";
 import { type ReactNode, createContext, Fragment, useContext, useState } from "react";
 import { Streamdown, type LinkSafetyConfig } from "streamdown";
@@ -24,7 +25,6 @@ import {
   formatRecordPreviewJson,
   looksLikeMarkdown,
   markdownForPreview,
-  parseNestedJsonText,
   recordPreviewRows,
   unwrapRecordPreviewEnvelope,
   type RecordPreviewRow,

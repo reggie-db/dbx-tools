@@ -4,19 +4,20 @@
  * @module
  */
 
-import { AiDecideObservationSchema, type AiDecideObservation } from "@dbx-tools/shared-model";
 import type { z } from "zod";
 
 import {
   AI_DECIDE_MESSAGES_QUERY,
   AI_DECIDE_RECORD_VIEW_QUERY,
+  AiDecideDecisionRecordSchema,
   AiDecideDecisionSummarySchema,
-  AiDecideSessionResponseSchema,
+  AiDecideSessionRecordSchema,
   AiDecideSessionSummarySchema,
   AiDecideUpgradeInputSchema,
   AiDecideUpgradeSchema,
+  type AiDecideDecisionRecord,
   type AiDecideDecisionSummary,
-  type AiDecideSessionResponse,
+  type AiDecideSessionRecord,
   type AiDecideSessionSummary,
   type AiDecideUpgrade,
   type AiDecideUpgradeInput,
@@ -64,7 +65,7 @@ export interface ModelGatewayClient {
     decisionId: string,
     signal?: AbortSignal,
     options?: AiDecideRecordOptions,
-  ): Promise<AiDecideObservation>;
+  ): Promise<AiDecideDecisionRecord>;
   /** One decision reduced to its display-safe summary; prompt text never leaves the gateway. */
   aiDecideDecisionSummary(
     decisionId: string,
@@ -76,7 +77,7 @@ export interface ModelGatewayClient {
     sessionId: string,
     signal?: AbortSignal,
     options?: AiDecideRecordOptions,
-  ): Promise<AiDecideSessionResponse>;
+  ): Promise<AiDecideSessionRecord>;
   /** A session's routing state with every decision reduced to its display-safe summary. */
   aiDecideSessionSummary(sessionId: string, signal?: AbortSignal): Promise<AiDecideSessionSummary>;
   /** Ask for a stronger model on the session's next routed request. */
@@ -151,7 +152,7 @@ export function createModelGatewayClient(
     },
     aiDecideDecision(decisionId, signal, options) {
       return request(
-        AiDecideObservationSchema,
+        AiDecideDecisionRecordSchema,
         aiDecideDecisionPath(decisionId),
         { ...(signal ? { signal } : {}) },
         messagesSearch(options),
@@ -167,7 +168,7 @@ export function createModelGatewayClient(
     },
     aiDecideSession(sessionId, signal, options) {
       return request(
-        AiDecideSessionResponseSchema,
+        AiDecideSessionRecordSchema,
         aiDecideSessionPath(sessionId),
         { ...(signal ? { signal } : {}) },
         messagesSearch(options),

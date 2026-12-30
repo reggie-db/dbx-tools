@@ -6,8 +6,9 @@ import type { WorkspaceClient } from "@databricks/appkit";
 import type { AiDecideInvoker } from "@dbx-tools/model";
 import { ModelRequestTerminalSchema, type ModelRequestTerminal } from "@dbx-tools/shared-model";
 import {
+  AiDecideDecisionRecordSchema,
   AiDecideDecisionSummarySchema,
-  AiDecideSessionResponseSchema,
+  AiDecideSessionRecordSchema,
   AiDecideSessionSummarySchema,
   AiDecideUpgradeInputSchema,
   type ModelTarget,
@@ -438,6 +439,12 @@ describe("model gateway Express lifecycle", () => {
       assert.equal(found.headerValue("x-dbx-tools-ai-decide-total-tokens"), "5");
 
       assert.ok(decision.presented, "the default view is the full record");
+      AiDecideDecisionRecordSchema.parse(decision);
+      const criteria = Object.values(decision.presented.questions.selection.criteria);
+      assert.ok(criteria.length > 0);
+      for (const criterion of criteria) {
+        assert.equal(typeof criterion, "object", "JSON held in criterion strings is expanded");
+      }
       assertNoMessages(decision);
 
       const withMessages = new MockResponse();
@@ -519,7 +526,7 @@ describe("model gateway Express lifecycle", () => {
         found as unknown as express.Response,
       );
       assert.equal(found.statusCode, 200);
-      const session = AiDecideSessionResponseSchema.parse(JSON.parse(await foundBody));
+      const session = AiDecideSessionRecordSchema.parse(JSON.parse(await foundBody));
       assert.equal(session.session, "route-session");
       assert.equal(session.decisions.length, 1);
       assert.ok(session.decisions[0]!.presented);

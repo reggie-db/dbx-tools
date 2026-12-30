@@ -236,6 +236,13 @@ HTTP 400. Everything else in the record is unchanged. The shared client passes
 `{ messages: true }` as the third argument of `aiDecideDecision()` and
 `aiDecideSession()`.
 
+Both record routes expand JSON held in string values into objects, at any
+depth, so each `choice_N` criterion in `presented.questions.selection` reads as
+`{ "candidate": ..., "reasoning_effort": ... }`. A full record is therefore
+for reading, not a valid AI Decide request body; parse it with
+`AiDecideDecisionRecordSchema` or `AiDecideSessionRecordSchema` from
+`@dbx-tools/shared-model-gateway`, which the shared client uses.
+
 Add `?view=summary` to either record route to receive only the display-safe
 fields in `AiDecideDecisionSummarySchema` from `@dbx-tools/shared-model-gateway`:
 `decisionId`, `decidedAt`, `tier`, `source`, `selectedModel`, `reasoningEffort`,

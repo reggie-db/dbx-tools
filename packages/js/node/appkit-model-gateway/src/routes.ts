@@ -8,7 +8,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { openEventStream, requestHeaders, writeEvent } from "@dbx-tools/appkit";
 import { AiDecideError, classifyModelFailure } from "@dbx-tools/model";
-import { isRecord, log, toError } from "@dbx-tools/shared-core";
+import { isRecord, log, parseNestedJson, toError } from "@dbx-tools/shared-core";
 import {
   MODEL_EVENT_VERSION,
   type ClientProtocol,
@@ -159,11 +159,13 @@ export async function sendAiDecideDecision(
       response.setHeader(name, value);
     }
     response.json(
-      view === "summary"
-        ? aiDecideDecisionSummary(decision)
-        : messages
-          ? decision
-          : aiDecideWithoutMessages(decision),
+      parseNestedJson(
+        view === "summary"
+          ? aiDecideDecisionSummary(decision)
+          : messages
+            ? decision
+            : aiDecideWithoutMessages(decision),
+      ),
     );
   } catch (error) {
     sendError("openai-responses", response, error);
@@ -186,11 +188,13 @@ export async function sendAiDecideSession(
     const session = await gateway.aiDecideSession(String(request.params.sessionId));
     if (!session) return sendNotFound(response, "AI Decide session was not found");
     response.json(
-      view === "summary"
-        ? aiDecideSessionSummary(session)
-        : messages
-          ? session
-          : aiDecideSessionWithoutMessages(session),
+      parseNestedJson(
+        view === "summary"
+          ? aiDecideSessionSummary(session)
+          : messages
+            ? session
+            : aiDecideSessionWithoutMessages(session),
+      ),
     );
   } catch (error) {
     sendError("openai-responses", response, error);
