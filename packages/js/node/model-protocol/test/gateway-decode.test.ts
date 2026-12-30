@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { modelMessageSchema } from "ai";
 
-import { decodeGatewayRequest, deduplicateGatewayRequest } from "../src/gateway-decode.ts";
+import {
+  decodeGatewayRequest,
+  deduplicateGatewayRequest,
+  restoreFunctionCallNamespaces,
+} from "../src/gateway-decode.ts";
 
 describe("gateway protocol decoding", () => {
   it("returns schema-valid model messages for every supported protocol", () => {
@@ -103,5 +107,63 @@ describe("gateway protocol decoding", () => {
 
     assert.equal(normalized.duplicateItems, 0);
     assert.deepEqual(normalized.body.input, [message, message]);
+  });
+});
+
+describe("restoreFunctionCallNamespaces", () => {
+  const namespaceTool = (name: string, ...members: string[]) => ({
+    type: "namespace",
+    name,
+    tools: members.map((member) => ({ type: "function", name: member })),
+  });
+
+  it("restores a namespace from a loaded tool_search_output", () => {
+    const restored = restoreFunctionCallNamespaces("openai-responses", {
+      tools: [{ type: "function", name: "exec_command" }],
+      input: [
+        { type: "tool_search_output", tools: [namespaceTool("mcp__paseo", "attachment_updates")] },
+        { type: "function_call", name: "attachment_updates", call_id: "toolu_1", arguments: "{}" },
+        { type: "function_call", name: "exec_command", call_id: "call_2", arguments: "{}" },
+      ],
+    });
+    assert.equal(restored.restored, 1);
+    const input = restored.body.input as Record<string, unknown>[];
+    assert.equal(input[1]!.namespace, "mcp__paseo");
+    assert.equal(Object.hasOwn(input[2]!, "namespace"), false);
+  });
+
+  it("restores a namespace from request tools and keeps existing namespaces", () => {
+    const restored = restoreFunctionCallNamespaces("openai-responses", {
+      tools: [namespaceTool("mcp__a", "search")],
+      input: [
+        { type: "function_call", name: "search", call_id: "1" },
+        { type: "function_call", name: "search", namespace: "mcp__b", call_id: "2" },
+      ],
+    });
+    const input = restored.body.input as Record<string, unknown>[];
+    assert.equal(input[0]!.namespace, "mcp__a");
+    assert.equal(input[1]!.namespace, "mcp__b");
+  });
+
+  it("leaves ambiguous and top-level names unchanged", () => {
+    const body = {
+      tools: [
+        namespaceTool("mcp__a", "search", "shell"),
+        namespaceTool("mcp__b", "search"),
+        { type: "function", name: "shell" },
+      ],
+      input: [
+        { type: "function_call", name: "search", call_id: "1" },
+        { type: "function_call", name: "shell", call_id: "2" },
+      ],
+    };
+    const restored = restoreFunctionCallNamespaces("openai-responses", body);
+    assert.equal(restored.restored, 0);
+    assert.equal(restored.body, body);
+  });
+
+  it("ignores other protocols", () => {
+    const body = { input: [{ type: "function_call", name: "search" }] };
+    assert.equal(restoreFunctionCallNamespaces("openai-chat", body).body, body);
   });
 });

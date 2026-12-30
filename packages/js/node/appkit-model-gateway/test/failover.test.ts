@@ -8,6 +8,7 @@ import {
 } from "@dbx-tools/shared-model-gateway";
 
 import {
+  applyReasoningEffort,
   FailoverExecutor,
   FailoverExhaustedError,
   type FailoverObserver,
@@ -266,3 +267,40 @@ function target(id: string): ModelTarget {
     reasoningEfforts: [],
   };
 }
+
+describe("applyReasoningEffort", () => {
+  it("writes reasoning.effort for Responses and keeps other reasoning fields", () => {
+    const body = applyReasoningEffort(
+      { reasoning: { effort: "low", summary: "auto" }, reasoning_effort: "low" },
+      "high",
+      "openai-responses",
+    );
+    assert.deepEqual(body, { reasoning: { effort: "high", summary: "auto" } });
+  });
+
+  it("writes top-level reasoning_effort for Chat Completions", () => {
+    const body = applyReasoningEffort({ reasoning: { effort: "low" } }, "high", "openai-chat");
+    assert.deepEqual(body, { reasoning_effort: "high" });
+  });
+
+  it("writes output_config.effort for Anthropic Messages", () => {
+    const body = applyReasoningEffort(
+      { thinking: { type: "adaptive" }, output_config: { format: "json" } },
+      "high",
+      "anthropic-messages",
+    );
+    assert.deepEqual(body, {
+      thinking: { type: "adaptive" },
+      output_config: { format: "json", effort: "high" },
+    });
+  });
+
+  it("turns Anthropic thinking off for none", () => {
+    const body = applyReasoningEffort(
+      { thinking: { type: "adaptive" }, output_config: { effort: "high" } },
+      "none",
+      "anthropic-messages",
+    );
+    assert.deepEqual(body, {});
+  });
+});

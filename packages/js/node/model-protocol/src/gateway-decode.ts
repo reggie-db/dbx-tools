@@ -53,6 +53,81 @@ export function deduplicateGatewayRequest(
   };
 }
 
+/** Result of {@link restoreFunctionCallNamespaces}. */
+export interface RestoredFunctionCallNamespaces {
+  readonly body: Readonly<Record<string, unknown>>;
+  readonly restored: number;
+}
+
+/**
+ * Restore the `namespace` on replayed Responses `function_call` items.
+ *
+ * Codex groups MCP tools into `namespace` tools, and OpenAI rejects a replayed
+ * call to a namespaced function that omits its namespace. Calls produced by
+ * other providers (Claude through Unified Responses) come back without one, so
+ * a later turn routed to OpenAI fails. The namespace is filled only when the
+ * function name belongs to exactly one namespace among the request tools and
+ * loaded `tool_search_output` items, and is not also a top-level function.
+ */
+export function restoreFunctionCallNamespaces(
+  protocol: ClientProtocol,
+  body: Readonly<Record<string, unknown>>,
+): RestoredFunctionCallNamespaces {
+  if (protocol !== "openai-responses" || !Array.isArray(body.input)) {
+    return { body, restored: 0 };
+  }
+  const input: readonly unknown[] = body.input;
+  const missing = input.some(
+    (item) => isRecord(item) && item.type === "function_call" && !stringValue(item.namespace),
+  );
+  if (!missing) return { body, restored: 0 };
+  const namespaces = functionNamespaces([
+    body.tools,
+    ...input
+      .filter((item) => isRecord(item) && item.type === "tool_search_output")
+      .map((item) => (item as Record<string, unknown>).tools),
+  ]);
+  let restored = 0;
+  const next = input.map((item) => {
+    if (!isRecord(item) || item.type !== "function_call" || stringValue(item.namespace)) {
+      return item;
+    }
+    const name = stringValue(item.name);
+    const namespace = name ? namespaces.get(name) : undefined;
+    if (!namespace) return item;
+    restored += 1;
+    return { ...item, namespace };
+  });
+  return restored > 0 ? { body: { ...body, input: next }, restored } : { body, restored: 0 };
+}
+
+/** Map each function name to its single owning namespace; ambiguous names map to nothing. */
+function functionNamespaces(toolLists: readonly unknown[]): Map<string, string> {
+  const owners = new Map<string, Set<string>>();
+  const topLevel = new Set<string>();
+  for (const list of toolLists) {
+    if (!Array.isArray(list)) continue;
+    for (const tool of list) {
+      if (!isRecord(tool)) continue;
+      const toolName = stringValue(tool.name);
+      if (tool.type === "function" && toolName) topLevel.add(toolName);
+      if (tool.type !== "namespace" || !toolName || !Array.isArray(tool.tools)) continue;
+      for (const member of tool.tools) {
+        const memberName = isRecord(member) ? stringValue(member.name) : undefined;
+        if (!memberName) continue;
+        const set = owners.get(memberName) ?? new Set<string>();
+        set.add(toolName);
+        owners.set(memberName, set);
+      }
+    }
+  }
+  const resolved = new Map<string, string>();
+  for (const [name, set] of owners) {
+    if (set.size === 1 && !topLevel.has(name)) resolved.set(name, [...set][0]!);
+  }
+  return resolved;
+}
+
 /** Decode one supported external protocol into AI SDK model messages and tools. */
 export function decodeGatewayRequest(
   protocol: ClientProtocol,

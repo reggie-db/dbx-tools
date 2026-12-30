@@ -425,7 +425,11 @@ export class FailoverExecutor {
     if (candidate.upstreamProtocol && route.upstreamProtocol !== candidate.upstreamProtocol) {
       return { failure: "incompatible" };
     }
-    const base = applyReasoningEffort(candidate.body ?? request.body, candidate.reasoningEffort);
+    const base = applyReasoningEffort(
+      candidate.body ?? request.body,
+      candidate.reasoningEffort,
+      request.protocol,
+    );
     const temperatureBody = adaptInferenceTemperature(target.endpoint ?? target.id, base);
     const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
     const profiles = this.settings.failoverProfiles
@@ -590,22 +594,53 @@ export function adaptInferenceTemperature(
   return temperature === body.temperature ? body : { ...body, temperature };
 }
 
-/** Replace every client reasoning control with a router-selected effort. */
+/**
+ * Replace every client reasoning control with a router-selected effort.
+ *
+ * The effort is written in the client protocol's own field, because direct
+ * routes forward the body verbatim: Responses uses `reasoning.effort`, Chat
+ * Completions uses top-level `reasoning_effort`, and Anthropic Messages uses
+ * `output_config.effort`. Strict upstreams reject the other protocols' fields.
+ */
 export function applyReasoningEffort(
   body: Readonly<Record<string, unknown>>,
   effort: ReasoningEffort | undefined,
+  protocol: ClientProtocol = "openai-chat",
 ): Readonly<Record<string, unknown>> {
   if (!effort) return body;
-  const next: Record<string, unknown> = { ...body, reasoning_effort: effort };
-  delete next.reasoning;
-  delete next.thinking;
-  if (isRecord(next.output_config)) {
-    const outputConfig = { ...next.output_config };
-    delete outputConfig.effort;
-    if (Object.keys(outputConfig).length > 0) next.output_config = outputConfig;
-    else delete next.output_config;
+  const next: Record<string, unknown> = { ...body };
+  delete next.reasoning_effort;
+  if (protocol === "openai-responses") {
+    delete next.thinking;
+    withoutOutputConfigEffort(next);
+    const reasoning = isRecord(body.reasoning) ? body.reasoning : {};
+    next.reasoning = { ...reasoning, effort };
+    return next;
   }
+  delete next.reasoning;
+  if (protocol === "anthropic-messages") {
+    withoutOutputConfigEffort(next);
+    if (effort === "none") {
+      delete next.thinking;
+      return next;
+    }
+    const outputConfig = isRecord(next.output_config) ? next.output_config : {};
+    next.output_config = { ...outputConfig, effort };
+    return next;
+  }
+  delete next.thinking;
+  withoutOutputConfigEffort(next);
+  next.reasoning_effort = effort;
   return next;
+}
+
+/** Drop `output_config.effort`, and `output_config` itself when nothing else remains. */
+function withoutOutputConfigEffort(body: Record<string, unknown>): void {
+  if (!isRecord(body.output_config)) return;
+  const outputConfig = { ...body.output_config };
+  delete outputConfig.effort;
+  if (Object.keys(outputConfig).length > 0) body.output_config = outputConfig;
+  else delete body.output_config;
 }
 
 async function failureText(response: Response): Promise<string> {

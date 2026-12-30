@@ -368,7 +368,11 @@ export class ModelGateway {
         protocol,
         sanitizeInferenceBody(body),
       );
-      const requestBody = normalized.body;
+      const namespaced = gatewayDecode.restoreFunctionCallNamespaces(protocol, normalized.body);
+      if (namespaced.restored > 0) {
+        logger.debug("restored function call namespaces", { restored: namespaced.restored });
+      }
+      const requestBody = namespaced.body;
       const selection = gatewayModelSelection(
         requestBody,
         headers,
