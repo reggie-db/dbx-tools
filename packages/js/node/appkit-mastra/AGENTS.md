@@ -1,6 +1,6 @@
 # AGENTS.md
 
-The repository-wide rules in the root [AGENTS.md](../../../../AGENTS.md) also apply. Update this file first when these behaviors change.
+The root [AGENTS.md](../../../../AGENTS.md) also applies. Update this file first when these behaviors change.
 
 ## Adding MCP services
 
@@ -25,7 +25,7 @@ The repository-wide rules in the root [AGENTS.md](../../../../AGENTS.md) also ap
   Service routes, startup, health semantics, and credentials belong to the
   providing plugin or upstream service. Managed local servers use a random
   loopback port per launch. Let Mastra negotiate Streamable HTTP; pin an older
-  protocol only for a demonstrated compatibility requirement.
+  protocol only when compatibility requires it.
 - Use Mastra's Skills extension for discovery, manifests and verified reads.
   Scope skills to provider and trusted user. Keep bodies and references remote
   until requested. Never copy skills into workspace catalogs or reimplement
@@ -48,11 +48,9 @@ The repository-wide rules in the root [AGENTS.md](../../../../AGENTS.md) also ap
   unavailable; never bypass a user-authorized permission boundary or persist
   caller credentials in catalogs. Disconnect MCP clients at application shutdown,
   rather than after each turn, and use `@dbx-tools/core` for owned process cleanup.
-- Test the published plugin registration path, pending readiness, concurrent
-  first use, warm-turn cache reuse, failed-discovery retry, user isolation, and
-  shutdown. Keep detailed invariants and deterministic tests in the owning
-  modules. See the MCP provider workflow in
-  [the package guide](README.md).
+- Test the published registration path, pending readiness, concurrent first use,
+  warm cache reuse, failed-discovery retry, user isolation and shutdown. See the
+  [package guide](README.md).
 - When the request workspace is not authorized for inference, configure one
   explicit `modelWorkspaceClient`. Every model-backed plugin capability must use
   that client, including internal summaries, titles, charts, suggestions,
@@ -83,10 +81,9 @@ The repository-wide rules in the root [AGENTS.md](../../../../AGENTS.md) also ap
 
 ## Step budgets
 
-- A step budget is a hard limit only where AI Decide is off or unavailable. Otherwise it is the
-  first progress check, and `_step-budget.ts` alone decides whether the run continues.
-- Never set `maxSteps` next to that check, including from a definition's `defaultOptions` or a
-  delegation: Mastra enforces a numeric `maxSteps` even when `stopWhen` would continue.
+A step budget is the first AI Decide progress check, and a hard limit only where
+AI Decide is unavailable. Never also pass `maxSteps`, including from
+`defaultOptions` or a delegation: Mastra enforces it over `stopWhen`.
 
 ## Durable Raw Events and run persistence
 
@@ -120,8 +117,8 @@ uses the nested call's own id. Producers add no other event shape for nesting.
 Keep Mastra's sub-agent metadata parts off: each one repeats every child result,
 so a long run sends hundreds of megabytes.
 
-Probe replay through the API, not download controls:
+Probe replay through the API:
 `bun scripts/chat-trace-probe.ts --app http://127.0.0.1:8585 --agent support --thread <threadId> --replay-run <runId> --output .tmp/turn-replay.json`
-Browser checks may inspect export controls without activating downloads.
+Browser checks must not activate downloads.
 
-Rendering rules for activity and exports are in [`packages/js/ui/mastra/AGENTS.md`](../../ui/mastra/AGENTS.md).
+Activity and export rendering rules: [`ui/mastra/AGENTS.md`](../../ui/mastra/AGENTS.md).
