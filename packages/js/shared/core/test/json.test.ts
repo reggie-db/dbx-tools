@@ -95,15 +95,52 @@ describe("parseNestedJsonText", () => {
 });
 
 describe("toSerializable", () => {
-  it("returns JSON values as is and undefined for anything JSON cannot carry", () => {
+  it("matches a JSON round trip without throwing", () => {
     const value = { a: [1, "x", null, true], b: { c: "42" } };
     assert.deepEqual(toSerializable(value), value);
-    assert.deepEqual(toSerializable({ kept: 1, dropped: undefined }), { kept: 1 });
-    assert.equal(toSerializable([1, undefined]), undefined);
-    assert.equal(toSerializable("text"), "text");
-    assert.equal(toSerializable(null), null);
-    for (const rejected of [undefined, new Date(), Number.NaN, { at: new Date() }, () => 1]) {
-      assert.equal(toSerializable(rejected), undefined);
+    const lossy = {
+      gone: undefined,
+      fn: () => 1,
+      list: [undefined, Number.NaN, Number.POSITIVE_INFINITY, () => 1, 2],
+      at: new Date(0),
+      map: new Map([["k", 1]]),
+      nan: Number.NaN,
+    };
+    assert.deepEqual(toSerializable(lossy), JSON.parse(JSON.stringify(lossy)));
+    assert.deepEqual(toSerializable(lossy), {
+      list: [null, null, null, null, 2],
+      at: "1970-01-01T00:00:00.000Z",
+      map: {},
+      nan: null,
+    });
+    assert.equal(toSerializable(Number.NaN), null);
+    const edge = {
+      negativeZero: -0,
+      boxed: [new Number(1), new String("s"), new Boolean(false)],
+      keyed: { toJSON: (key: string) => `key:${key}` },
+      ["__proto__"]: { own: true },
+    };
+    Object.defineProperty(edge, "__proto__", {
+      value: { own: true },
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+    const converted = toSerializable(edge) as Record<string, unknown>;
+    assert.deepEqual(converted, JSON.parse(JSON.stringify(edge)));
+    assert.equal(Object.is(converted.negativeZero, 0), true);
+    assert.equal(converted.keyed, "key:keyed");
+    assert.equal(Object.getPrototypeOf(converted), Object.prototype);
+    assert.equal(
+      toSerializable({
+        toJSON() {
+          throw new Error("no");
+        },
+      }),
+      undefined,
+    );
+    for (const nothing of [undefined, () => 1, Symbol("s"), 1n, { big: 1n }]) {
+      assert.equal(toSerializable(nothing), undefined);
     }
   });
 

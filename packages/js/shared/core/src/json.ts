@@ -22,7 +22,7 @@
  * @module
  */
 
-import { isRecord, isSerializableValue, type SerializableValue } from "./object.ts";
+import { isRecord, type SerializableValue } from "./object.ts";
 
 /**
  * Parse JSON text, returning `fallback` (default `undefined`) instead of
@@ -106,18 +106,25 @@ export interface ToSerializableOptions {
 }
 
 /**
- * Return `value` as a {@link SerializableValue}, or `undefined` when it cannot
- * survive a JSON round trip (see {@link isSerializableValue}).
+ * Convert `value` to the {@link SerializableValue} that a JSON round trip
+ * produces, as `JSON.parse(JSON.stringify(value))` would, in one pass and
+ * without throwing.
  *
- * Object properties whose value is `undefined` are omitted, as
- * `JSON.stringify` does; an `undefined` array element still makes the value
- * unserializable. With `parseNested`, strings that hold JSON of the listed types
- * are first replaced by their decoded values, at any depth. The result is a new
- * structure; the input is never changed.
+ * `JSON.stringify` rules apply: `NaN` and `Infinity` become `null`; `undefined`,
+ * functions and symbols become `null` in an array and are omitted from an
+ * object; a value with `toJSON()`, such as a `Date`, is replaced by its result;
+ * other class instances keep only their own enumerable properties, so a `Map`
+ * becomes `{}`. Returns `undefined` where `JSON.stringify` would throw (a cycle
+ * or a `bigint`, or a `toJSON()` that throws) or produce nothing (a top-level
+ * `undefined`, function or symbol). The result is a new structure; the input is
+ * never changed. The walk visits each value once and never serializes text.
+ *
+ * With `parseNested`, strings that hold JSON of the listed types are first
+ * replaced by their decoded values, at any depth.
  *
  * @example
- * toSerializable({ a: 1 });                                    // { a: 1 }
- * toSerializable(new Date());                                  // undefined
+ * toSerializable({ a: 1, b: undefined, c: [undefined, Number.NaN] }); // { a: 1, c: [null, null] }
+ * toSerializable(new Date(0));                                 // "1970-01-01T00:00:00.000Z"
  * toSerializable({ a: '{"b":"[1]"}' }, { parseNested: ["object", "array"] });
  * // { a: { b: [1] } }
  * toSerializable({ n: "42" }, { parseNested: ["object"] });    // { n: "42" }
@@ -127,8 +134,12 @@ export function toSerializable(
   value: unknown,
   options: ToSerializableOptions = {},
 ): SerializableValue | undefined {
-  const parsed = parseNestedValues(value, new Set(options.parseNested ?? []), new Set());
-  return isSerializableValue(parsed) ? parsed : undefined;
+  try {
+    const result = toJsonValue(value, "", new Set(options.parseNested ?? []), new Set());
+    return result === OMITTED ? undefined : result;
+  } catch {
+    return undefined;
+  }
 }
 
 function serializableType(value: unknown): SerializableValueType | undefined {
@@ -167,31 +178,67 @@ function decodeJsonText(text: string, types: ReadonlySet<SerializableValueType>)
   return type && types.has(type) ? parsed : UNPARSED;
 }
 
-function parseNestedValues(
+/** A value `JSON.stringify` leaves out: `undefined`, a function or a symbol. */
+const OMITTED = Symbol("omitted");
+
+/** Thrown where `JSON.stringify` would throw: a cycle or a `bigint`. */
+class UnserializableValueError extends Error {}
+
+/**
+ * Convert one value by the `JSON.stringify` rules in a single pass, decoding
+ * strings of the requested types along the way. `key` is passed to `toJSON()`.
+ */
+function toJsonValue(
   value: unknown,
+  key: string,
   types: ReadonlySet<SerializableValueType>,
   active: Set<object>,
-): unknown {
-  if (typeof value === "string") {
-    if (types.size === 0) return value;
-    const decoded = value.trim() ? decodeJsonText(value.trim(), types) : UNPARSED;
-    return decoded === UNPARSED ? value : parseNestedValues(decoded, types, active);
+): SerializableValue | typeof OMITTED {
+  if (typeof value === "object" && value !== null) {
+    const toJSON = (value as { toJSON?: unknown }).toJSON;
+    if (typeof toJSON === "function") value = toJSON.call(value, key);
   }
-  if (typeof value !== "object" || value === null || active.has(value)) return value;
-  // A class instance (Date, Map, ...) stays as is, so the serializable check rejects it.
-  const prototype = Object.getPrototypeOf(value);
-  if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) return value;
-  active.add(value);
+  if (value instanceof Number || value instanceof String || value instanceof Boolean) {
+    value = value.valueOf();
+  }
+  switch (typeof value) {
+    case "string": {
+      if (types.size === 0 || !value.trim()) return value;
+      const decoded = decodeJsonText(value.trim(), types);
+      return decoded === UNPARSED ? value : toJsonValue(decoded, key, types, active);
+    }
+    case "number":
+      return Number.isFinite(value) ? (value === 0 ? 0 : value) : null;
+    case "boolean":
+      return value;
+    case "bigint":
+      throw new UnserializableValueError("A bigint cannot be serialized as JSON.");
+    case "undefined":
+    case "function":
+    case "symbol":
+      return OMITTED;
+  }
+  if (value === null) return null;
+  const object = value as object;
+  if (active.has(object)) {
+    throw new UnserializableValueError("A cycle cannot be serialized as JSON.");
+  }
+  active.add(object);
   try {
-    return Array.isArray(value)
-      ? value.map((entry) => parseNestedValues(entry, types, active))
-      : Object.fromEntries(
-          Object.entries(value)
-            .filter(([, entry]) => entry !== undefined)
-            .map(([key, entry]) => [key, parseNestedValues(entry, types, active)]),
-        );
+    if (Array.isArray(object)) {
+      return object.map((entry, index) => {
+        const converted = toJsonValue(entry, String(index), types, active);
+        return converted === OMITTED ? null : converted;
+      });
+    }
+    const entries: Array<[string, SerializableValue]> = [];
+    for (const name of Object.keys(object)) {
+      const converted = toJsonValue((object as Record<string, unknown>)[name], name, types, active);
+      if (converted !== OMITTED) entries.push([name, converted]);
+    }
+    return Object.fromEntries(entries);
   } finally {
-    active.delete(value);
+    active.delete(object);
   }
 }
 
