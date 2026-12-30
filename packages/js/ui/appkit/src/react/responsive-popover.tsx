@@ -55,6 +55,11 @@ export function ResponsivePopover({
         <SheetContent
           side="bottom"
           aria-describedby={undefined}
+          // Focus the sheet itself: focusing its first field would open a phone's keyboard.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.target as HTMLElement).focus();
+          }}
           className={cn("max-h-[85dvh] gap-0 rounded-t-xl p-0", className)}
         >
           <SheetTitle className="sr-only">{label}</SheetTitle>

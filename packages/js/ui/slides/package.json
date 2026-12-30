@@ -53,6 +53,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./styles.css": "./src/styles.css",
     "./package.json": "./package.json"
   },
   "files": [

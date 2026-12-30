@@ -4,6 +4,7 @@
 @import "@dbx-tools/ui-mastra/styles.css";
 @import "@dbx-tools/ui-lakebox/styles.css";
 @import "@dbx-tools/ui/search/styles.css";
+@import "@dbx-tools/ui-slides/styles.css";
 @import "tw-shimmer";
 
 /* Match AppKit's token precedence: a root theme class wins, otherwise follow the system. */

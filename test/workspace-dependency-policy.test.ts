@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { it } from "node:test";
@@ -254,5 +254,21 @@ it("keeps supported Vite peers separate from catalog-backed development aliases"
     }
   } finally {
     rmSync(outdir, { recursive: true, force: true });
+  }
+});
+
+it("registers every UI package's classes with the demo's Tailwind build", () => {
+  const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
+  const styles = readFileSync(join(root, "packages/demo/client/src/index.css"), "utf8");
+  // Tailwind skips installed packages, so a UI package without this import renders unsized.
+  for (const directory of readdirSync(join(root, "packages/js/ui"))) {
+    const manifest = JSON.parse(
+      readFileSync(join(root, "packages/js/ui", directory, "package.json"), "utf8"),
+    ) as { name: string; exports: Record<string, string> };
+    assert.ok(manifest.exports["./styles.css"], `${manifest.name} exports no stylesheet`);
+    assert.ok(
+      styles.includes(`@import "${manifest.name}/styles.css";`),
+      `the demo does not import ${manifest.name}/styles.css`,
+    );
   }
 });

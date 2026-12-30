@@ -14,6 +14,13 @@ function SlidesPage() {
 }
 ```
 
+Import the stylesheet once after Tailwind and your AppKit UI theme, so Tailwind
+generates the classes these components use:
+
+```css
+@import "@dbx-tools/ui-slides/styles.css";
+```
+
 `SlidesHost` reads the AppKit plugin client configuration, loads the current
 user's decks, and starts the iframe without host-side data plumbing. It hides
 the frame until the selected deck is loaded and provides a retry state if deck
