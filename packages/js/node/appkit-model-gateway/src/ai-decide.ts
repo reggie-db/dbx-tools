@@ -19,7 +19,6 @@ import {
   type AiDecideRequirements,
   type AiDecideSelection,
 } from "@dbx-tools/model";
-import { closeCache, createCache } from "@dbx-tools/cache";
 import { errorUtils, log, toError } from "@dbx-tools/shared-core";
 import {
   AI_DECIDE_AUTO_TIER,
@@ -107,12 +106,6 @@ const AiDecideSessionRecordSchema = z
 
 type AiDecideSessionRecord = z.infer<typeof AiDecideSessionRecordSchema>;
 
-/** One prompt-free decision view and the time it expires. */
-interface PublicDecisionEntry {
-  readonly expiresAt: number;
-  readonly value: aIDecide.AiDecidePublicDecision;
-}
-
 const DecisionIndexSchema = z
   .object({
     decisionIds: z
@@ -194,11 +187,6 @@ export class AiDecideRouterService {
   private readonly sessions: RouteRecordCache<AiDecideSessionRecord>;
   private readonly decisions: RouteRecordCache<AiDecideObservation>;
   private readonly decisionIndex: RouteRecordCache<z.infer<typeof DecisionIndexSchema>>;
-  /**
-   * Prompt-free decision views keyed only by the random decision id, for callers
-   * that present no credential. Kept apart from the principal-scoped records.
-   */
-  private readonly publicDecisions: ReturnType<typeof createCache>;
   private readonly probeCache: CapabilityProbeCache;
   private readonly healthyProfiles = new Map<string, number>();
 
@@ -245,13 +233,6 @@ export class AiDecideRouterService {
         : {}),
       shared: false,
       now: this.now,
-    });
-    this.publicDecisions = createCache({
-      ttl: s.aiDecideDecisionTtlMs,
-      ...(s.aiDecideDecisionMaxEntries !== undefined
-        ? { maxEntries: s.aiDecideDecisionMaxEntries }
-        : {}),
-      useClone: false,
     });
     this.probeCache = new CapabilityProbeCache(
       {
@@ -578,13 +559,6 @@ export class AiDecideRouterService {
     return this.decisions.get(decisionId, principal);
   }
 
-  /** Prompt-free view of any retained decision, found by its random id alone. */
-  async publicDecision(decisionId: string): Promise<aIDecide.AiDecidePublicDecision | undefined> {
-    const entry = await this.publicDecisions.get<PublicDecisionEntry>(decisionId);
-    if (!entry || entry.expiresAt <= this.now()) return undefined;
-    return entry.value;
-  }
-
   /** Routing state for one session, scoped to the calling principal. */
   async session(
     clients: readonly WorkspaceClient[],
@@ -612,7 +586,6 @@ export class AiDecideRouterService {
     this.sessions.dispose();
     this.decisions.dispose();
     this.decisionIndex.dispose();
-    void closeCache(this.publicDecisions);
   }
 
   private async reuse(args: {
@@ -720,11 +693,6 @@ export class AiDecideRouterService {
   ): Promise<void> {
     const ttlMs = this.settings.aiDecideDecisionTtlMs;
     await this.decisions.set(observation.decisionId!, principal, observation, ttlMs);
-    const entry: PublicDecisionEntry = {
-      expiresAt: this.now() + ttlMs,
-      value: aIDecide.aiDecidePublicDecision(observation),
-    };
-    await this.publicDecisions.set(observation.decisionId!, entry, { ttl: ttlMs });
     if (sessionKey === undefined) return;
     const current = (await this.decisionIndex.get(sessionKey, principal))?.decisionIds ?? [];
     await this.decisionIndex.set(

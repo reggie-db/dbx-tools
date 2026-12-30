@@ -149,27 +149,6 @@ export const AiDecideAffinitySchema = z
 
 export type AiDecideAffinity = z.infer<typeof AiDecideAffinitySchema>;
 
-export const AiDecidePublicDecisionSchema = AiDecideObservationSchema.omit({
-  presented: true,
-  explanation: true,
-  alternatives: true,
-}).describe(
-  "AI Decide decision served without authentication: no task context, explanation, or alternatives, which can contain or paraphrase the user's prompt.",
-);
-
-export type AiDecidePublicDecision = z.infer<typeof AiDecidePublicDecisionSchema>;
-
-/** Drop the prompt-derived fields from a decision record. */
-export function aiDecidePublicDecision(observation: AiDecideObservation): AiDecidePublicDecision {
-  const {
-    presented: _presented,
-    explanation: _explanation,
-    alternatives: _alternatives,
-    ...rest
-  } = observation;
-  return AiDecidePublicDecisionSchema.parse(rest);
-}
-
 export const AiDecideSessionResponseSchema = z
   .object({
     session: z.string().min(1).describe("Client-supplied routing session identifier."),
@@ -183,15 +162,3 @@ export const AiDecideSessionResponseSchema = z
   .describe("AI Decide state for one routing session, scoped to the calling principal.");
 
 export type AiDecideSessionResponse = z.infer<typeof AiDecideSessionResponseSchema>;
-
-/** Drop the prompt-derived fields from every decision a session response carries. */
-export function aiDecidePublicSession(session: AiDecideSessionResponse): AiDecideSessionResponse {
-  return AiDecideSessionResponseSchema.parse({
-    ...session,
-    affinities: session.affinities.map((affinity) => ({
-      ...affinity,
-      observation: aiDecidePublicDecision(affinity.observation),
-    })),
-    decisions: session.decisions.map(aiDecidePublicDecision),
-  });
-}

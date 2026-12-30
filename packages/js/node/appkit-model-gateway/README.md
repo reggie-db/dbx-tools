@@ -87,9 +87,7 @@ route, use the app origin plus `/api/model-gateway/v1`.
 
 The standalone gateway requires its bearer token on every request, including
 requests from the same machine. Print it with `dbx model-gateway token` and set
-it as the client's API key. The one exception is the AI Decide decision route,
-which also answers callers without a token; see
-[Decision records](#decision-records).
+it as the client's API key.
 
 The gateway supports:
 
@@ -235,15 +233,6 @@ expire after `aiDecideDecisionTtlMs` (24 hours by default), and each session kee
 its most recent `aiDecideDecisionsPerSession` (50) records. An unknown or expired
 id returns HTTP 404. `GET /v1/ai-decide/sessions/:sessionId` returns the
 session's affinities, upgrade floor, and retained decisions, newest first.
-
-Chat clients can show decisions without a credential. A request with no
-`Authorization` header receives the record without `presented`, `explanation`,
-and `alternatives`, which contain or paraphrase the user's prompt. The decision
-route finds any principal's record by its random id; the session route still
-requires the host's normal access and applies the same redaction. Only an
-authenticated caller receives those three fields: the standalone gateway's
-bearer token, or the Databricks Apps forwarded user identity for the AppKit
-route. Any other credential returns HTTP 401.
 
 ### Failures and fail-open
 

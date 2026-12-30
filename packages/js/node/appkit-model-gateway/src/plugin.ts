@@ -11,18 +11,12 @@ import {
   type BasePluginConfig,
   type IAppRouter,
 } from "@databricks/appkit";
-import { requestAccessToken, requestUserId } from "@dbx-tools/appkit";
 import { type ClientProtocol } from "@dbx-tools/shared-model";
 import type express from "express";
 
 import { ModelGateway, type ModelGatewayOptions } from "./gateway.ts";
 import manifest from "./manifest.json" with { type: "json" };
-import {
-  modelGatewayHttpRoutes,
-  sendInference,
-  sendModels,
-  type ModelGatewayCaller,
-} from "./routes.ts";
+import { modelGatewayHttpRoutes, sendInference, sendModels } from "./routes.ts";
 
 /** AppKit configuration for the model-gateway plugin. */
 export interface ModelGatewayPluginConfig extends BasePluginConfig, ModelGatewayOptions {}
@@ -39,9 +33,7 @@ export class ModelGatewayPlugin extends Plugin<ModelGatewayPluginConfig> {
   }
 
   override injectRoutes(router: IAppRouter): void {
-    for (const route of modelGatewayHttpRoutes(this.gateway, appKitCaller)) {
-      this.route(router, route);
-    }
+    for (const route of modelGatewayHttpRoutes(this.gateway)) this.route(router, route);
   }
 
   /** Send the active principal's model catalogue. */
@@ -75,15 +67,6 @@ export class ModelGatewayPlugin extends Plugin<ModelGatewayPluginConfig> {
       refresh: this.refresh,
     };
   }
-}
-
-/**
- * Databricks Apps ingress verifies the caller and forwards the identity pair, so
- * the pair authenticates. A credential the plugin cannot verify itself is rejected.
- */
-function appKitCaller(request: express.Request): ModelGatewayCaller {
-  if (requestAccessToken(request) && requestUserId(request)) return "authenticated";
-  return request.header("authorization") ? "rejected" : "anonymous";
 }
 
 /** AppKit plugin factory for the Databricks model gateway. */

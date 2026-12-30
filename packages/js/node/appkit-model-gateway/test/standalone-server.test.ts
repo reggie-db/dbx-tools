@@ -5,7 +5,6 @@ import type express from "express";
 import { ModelGateway } from "../src/gateway.ts";
 import { modelGatewayHttpRoutes } from "../src/routes.ts";
 import {
-  gatewayCaller,
   registerModelGatewayRoutes,
   startModelGateway,
 } from "../src/standalone/standalone-server.ts";
@@ -36,39 +35,21 @@ describe("standalone model gateway", () => {
     for (const events of [false, true]) {
       const gateway = new ModelGateway({ events });
       try {
-        const table = modelGatewayHttpRoutes(gateway, () => "anonymous");
+        const table = modelGatewayHttpRoutes(gateway);
         assert.equal(
           table.some(({ name }) => name === "events"),
           events,
         );
-        // Anonymous routes answer before the access policy; it guards the rest.
         assert.deepEqual(standaloneRoutes(gateway), [
-          "get /v1/ai-decide/decisions/:decisionId",
           "use",
           "get /api/healthz",
           ...table
-            .filter(({ name, anonymous }) => name !== "health" && !anonymous)
+            .filter(({ name }) => name !== "health")
             .map(({ method, path }) => `${method} ${path}`),
         ]);
       } finally {
         await gateway.close();
       }
     }
-  });
-
-  it("authenticates AI Decide record callers by bearer token, not by loopback", () => {
-    const request = (authorization?: string) =>
-      ({
-        header: (name: string) => (name === "authorization" ? authorization : undefined),
-        socket: { remoteAddress: "127.0.0.1" },
-      }) as unknown as express.Request;
-    const withToken = gatewayCaller({ allowLoopback: true, bearerToken: "secret" });
-    assert.equal(withToken(request()), "anonymous");
-    assert.equal(withToken(request("Bearer secret")), "authenticated");
-    assert.equal(withToken(request("Bearer wrong")), "rejected");
-    assert.equal(withToken(request("Basic c2VjcmV0")), "rejected");
-    const loopbackOnly = gatewayCaller({ allowLoopback: true });
-    assert.equal(loopbackOnly(request()), "anonymous");
-    assert.equal(loopbackOnly(request("Bearer anything")), "rejected");
   });
 });
