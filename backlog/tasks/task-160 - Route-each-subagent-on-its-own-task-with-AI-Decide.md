@@ -1,0 +1,52 @@
+---
+id: TASK-160
+title: Route each subagent on its own task with AI Decide
+status: Backlog
+assignee: []
+created_date: '2026-12-31T19:24:05Z'
+labels:
+  - backend
+dependencies: []
+references:
+  - TASK-155.4
+  - TASK-155.10
+  - TASK-158
+  - packages/js/node/appkit-model-gateway/src/ai-decide.ts
+  - packages/js/node/appkit-model-gateway/src/route-affinity.ts
+  - packages/js/node/model/src/ai-decide.ts
+documentation:
+  - packages/js/node/appkit-model-gateway/README.md
+priority: medium
+type: enhancement
+ordinal: 35000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+AI Decide saves its chosen model per session, and Codex subagents send the lead thread's session id, so subagents reuse the lead's model and effort whatever their own task needs. In local gateway events for the 7 days to December 31, 2026, 7 of 774 identified Codex subagent selections were new decisions; the rest reused the saved choice. In one observed chat, four subagents all inherited databricks-gpt-6-3-astra at high effort from the lead.
+
+The gateway already reads the subagent id (`thread-id` for Codex, `x-claude-code-agent-id` for Claude Code) into `RoutingSession.agent`. Smart Router pins by it and events publish its hash, but AI Decide neither keys its saved choice by it nor learns that the request comes from a subagent. Because the saved choice is shared, a new decision made for a subagent also replaces the lead's.
+
+The expected benefit is cheaper or faster models for simple subagents and stronger ones for hard tasks. The costs are one more routing call per subagent and possible loss of prompt-cache reuse, since a subagent that inherits the lead's history may move to another model. Neither has been measured. When a GPT lead encrypts the subagent task, the gateway cannot read it, so AI Decide has only the readable context. Codex approval reviews (`guardian_review` threads) use the same session and thread ids and need a deliberate choice too.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 A new subagent gets its own AI Decide decision, and its later requests reuse that decision under the configured affinity mode
+- [ ] #2 A decision, switch or replan for a subagent does not change the model saved for the lead or for another subagent
+- [ ] #3 A lead request whose thread id equals its session id, and a client that sends no subagent id, route as they do today
+- [ ] #4 AI Decide is told when a request comes from a subagent, and the decision record shows that it was
+- [ ] #5 A subagent task encrypted by a GPT lead still routes only to models probed to read it, and the decision does not claim to have assessed the unreadable task
+- [ ] #6 Model upgrades have defined and tested scope for the lead and its subagents
+- [ ] #7 Codex approval review threads have documented and tested routing behavior
+- [ ] #8 Routing calls, prompt-cache reuse and estimated cost are compared with session-wide reuse on real subagent runs before the new behavior becomes the default
+- [ ] #9 The gateway README describes how affinity, upgrades and decision records apply to subagents
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Acceptance criteria verified with recorded evidence.
+- [ ] #2 Affected current documentation updated.
+- [ ] #3 Validation results and remaining acceptance gates recorded.
+<!-- DOD:END -->
