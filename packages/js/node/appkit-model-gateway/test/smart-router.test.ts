@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
+import type { ReasoningEffort } from "@dbx-tools/shared-model";
 import type {
   ModelCapabilities,
   ModelTarget,
@@ -660,7 +661,7 @@ describe("Smart Router reasoning effort", () => {
     const inv = scripted(() => picked("system.ai.gpt-thinking", { reasoning_effort: "high" }));
     const offOrXhigh = common().targets.map((candidate) => ({
       ...candidate,
-      reasoningEfforts: ["none", "minimal", "xhigh"] as const,
+      reasoningEfforts: ["none", "minimal", "xhigh"] satisfies ReasoningEffort[],
     }));
     const applied = await new SmartModelRouter(
       ACCEPT,
