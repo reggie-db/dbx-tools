@@ -640,9 +640,9 @@ Gemini routes relax only the required fields and array minimums that close a
 recursive reference loop, which Gemini rejects. Each tool still validates the
 arguments it receives.
 
-To make Codex subagents run on Claude or another non-GPT model, turn off
-`features.multi_agent_v2`. In that mode Codex encrypts every subagent task,
-which only OpenAI-backed models can read; see the next section.
+A GPT parent encrypts its subagents' tasks, which only OpenAI-backed models can
+read. To run those subagents on Claude or another non-GPT model, turn off
+`features.multi_agent_v2`; see the next section.
 
 ### Subagent tasks
 
@@ -660,6 +660,13 @@ serves the model:
   that cannot. With none, the request answers 400.
 - Plain `agent_message` text is passed on as user text, so translated routes
   and the routers see it.
+
+A Claude or Gemini parent does not encrypt the task, but Codex still puts it in
+the `encrypted_content` field. The gateway sends that readable text as
+`input_text`, so the subagent can run on any model. A subagent that inherits
+its parent's history also inherits tool calls with no output, which GPT models
+reject. The gateway answers those with "No result was recorded for this tool
+call."
 
 Support differs by workspace, so it is probed locally. Capture a Codex rollout
 whose subagent task has a known answer, then run:

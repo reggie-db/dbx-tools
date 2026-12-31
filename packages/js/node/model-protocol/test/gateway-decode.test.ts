@@ -6,6 +6,7 @@ import {
   decodeGatewayMessages,
   decodeGatewayRequest,
   deduplicateGatewayRequest,
+  repairResponsesHistory,
   restoreFunctionCallNamespaces,
 } from "../src/gateway-decode.ts";
 
@@ -251,6 +252,79 @@ describe("gateway tool result pairing", () => {
       "result:b",
       "call:c",
     ]);
+  });
+});
+
+describe("repairResponsesHistory", () => {
+  const CIPHERTEXT = "gAAAAAsynthetic-test-ciphertext-not-real==";
+  const agentMessage = (encrypted_content: string) => ({
+    type: "agent_message",
+    author: "/root",
+    recipient: "/root/worker",
+    content: [
+      { type: "input_text", text: "Message Type: NEW_TASK\nPayload:\n" },
+      { type: "encrypted_content", encrypted_content },
+    ],
+  });
+  const user = { type: "message", role: "user", content: "next" };
+
+  it("turns readable encrypted_content into text", () => {
+    for (const task of ["Compute 4817 * 39.", "continue"]) {
+      const repaired = repairResponsesHistory("openai-responses", { input: [agentMessage(task)] });
+      assert.equal(repaired.readableAgentMessages, 1);
+      assert.deepEqual(repaired.body.input, [
+        {
+          ...agentMessage(task),
+          content: [
+            { type: "input_text", text: "Message Type: NEW_TASK\nPayload:\n" },
+            { type: "input_text", text: task },
+          ],
+        },
+      ]);
+    }
+  });
+
+  it("leaves ciphertext, other opaque tokens and encrypted reasoning unchanged", () => {
+    const body = {
+      input: [
+        agentMessage(CIPHERTEXT),
+        agentMessage("Zm9v".repeat(40)),
+        { type: "reasoning", summary: [], encrypted_content: "readable words" },
+      ],
+    };
+    assert.equal(repairResponsesHistory("openai-responses", body).body, body);
+  });
+
+  it("answers calls that later items left without an output", () => {
+    const spawn = { type: "function_call", call_id: "spawn", name: "spawn_agent", arguments: "{}" };
+    const patch = { type: "custom_tool_call", call_id: "patch", name: "apply_patch", input: "" };
+    const read = { type: "function_call", call_id: "read", name: "read", arguments: "{}" };
+    const readOutput = { type: "function_call_output", call_id: "read", output: "ok" };
+    const repaired = repairResponsesHistory("openai-responses", {
+      input: [spawn, patch, read, readOutput, user],
+    });
+    assert.equal(repaired.answeredCalls, 2);
+    const output = "No result was recorded for this tool call.";
+    assert.deepEqual(repaired.body.input, [
+      spawn,
+      { type: "function_call_output", call_id: "spawn", output },
+      patch,
+      { type: "custom_tool_call_output", call_id: "patch", output },
+      read,
+      readOutput,
+      user,
+    ]);
+  });
+
+  it("leaves pending trailing calls, answered calls and other protocols unchanged", () => {
+    const pending = { type: "function_call", call_id: "c", name: "read", arguments: "{}" };
+    const answered = { type: "function_call_output", call_id: "c", output: "ok" };
+    for (const input of [[user, pending], [pending, user, answered], "hello"]) {
+      const body = { input };
+      assert.equal(repairResponsesHistory("openai-responses", body).body, body);
+    }
+    const chat = { input: [agentMessage("Compute 2 + 2."), pending, user] };
+    assert.equal(repairResponsesHistory("openai-chat", chat).body, chat);
   });
 });
 

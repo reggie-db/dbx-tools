@@ -1856,6 +1856,50 @@ describe("ModelGateway encrypted agent messages", () => {
     await gateway.close();
   });
 
+  it("sends a readable task to any model as text, with inherited calls answered", async () => {
+    const gateway = gatewayFor({ smartRouter: "false" }, registry(chatTarget("model-plain")));
+    const bodies: Readonly<Record<string, unknown>>[] = [];
+    executorOf(gateway).forward = async (...args: readonly unknown[]) => {
+      bodies.push(args[1] as Readonly<Record<string, unknown>>);
+      return okResponse();
+    };
+    const response = await gateway.inference(
+      "openai-responses",
+      {
+        model: "model-plain",
+        input: [
+          { type: "function_call", call_id: "spawn", name: "spawn_agent", arguments: "{}" },
+          {
+            type: "agent_message",
+            author: "/root",
+            recipient: "/root/worker",
+            content: [{ type: "encrypted_content", encrypted_content: "Compute 2 + 2." }],
+          },
+        ],
+      },
+      new Headers(),
+      SIGNAL,
+    );
+    assert.equal(response.status, 200);
+    await response.text();
+    assert.equal(bodies.length, 1);
+    assert.deepEqual(bodies[0]?.input, [
+      { type: "function_call", call_id: "spawn", name: "spawn_agent", arguments: "{}" },
+      {
+        type: "function_call_output",
+        call_id: "spawn",
+        output: "No result was recorded for this tool call.",
+      },
+      {
+        type: "agent_message",
+        author: "/root",
+        recipient: "/root/worker",
+        content: [{ type: "input_text", text: "Compute 2 + 2." }],
+      },
+    ]);
+    await gateway.close();
+  });
+
   it("moves the default model to one that reads them and leaves plain requests alone", async () => {
     const gateway = gatewayFor(
       { smartRouter: "false" },

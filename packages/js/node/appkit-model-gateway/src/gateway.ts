@@ -421,7 +421,15 @@ export class ModelGateway {
         protocol,
         sanitizeInferenceBody(body),
       );
-      const namespaced = gatewayDecode.restoreFunctionCallNamespaces(protocol, normalized.body);
+      // Before feature detection: a readable subagent task must not restrict routing.
+      const history = gatewayDecode.repairResponsesHistory(protocol, normalized.body);
+      if (history.body !== normalized.body) {
+        logger.debug("repaired responses history", {
+          readableAgentMessages: history.readableAgentMessages,
+          answeredCalls: history.answeredCalls,
+        });
+      }
+      const namespaced = gatewayDecode.restoreFunctionCallNamespaces(protocol, history.body);
       if (namespaced.restored > 0) {
         logger.debug("restored function call namespaces", { restored: namespaced.restored });
       }
