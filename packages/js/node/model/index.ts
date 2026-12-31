@@ -44,7 +44,7 @@ export { DEFAULT_MODEL_CACHE_TTL_MS, DEFAULT_FUZZY_THRESHOLD, loadServingEndpoin
 export type { LegacyModelServingClient, ModularModelServingClient, WorkspaceClientLike, LoadServingEndpointSummariesOptions } from "./src/model-catalog.ts";
 export { DEFAULT_MODEL_CLIENT_CACHE_TTL_MS, createModelClient, createModelClientWithDatabricksClient } from "./src/model-client.ts";
 export type { ModelAuthOptions, ModelClientOptions, ModelClientStatus, ModelProtocol, ModelRouteInput, ModelRoute, ModelListOptions, ModelClient } from "./src/model-client.ts";
-export { ModelServiceListSchema, listModelServices, expireModelServices } from "./src/model-services.ts";
+export { ModelServiceListSchema, listModelServices, listImageModelServices, expireModelServices } from "./src/model-services.ts";
 export type { ListModelServicesOptions } from "./src/model-services.ts";
 export { ModelFamily, modelFamily, modelFamilyRank, modelSearchQuery, inheritsNativeWebSearch, modelServiceName, unityGatewayProtocols, unityGatewayRoute, systemModelService, prefersSystemModelService, isOpenWeightsGpt, isOpenWeightsModel, modelReasoningEfforts, modelSupportsTools, endpointSupportsTools, isResponsesOnly, modelServingApi, preferredServingApi, modelServiceNames, reasoningControl, adaptAnthropicThinking } from "./src/policy.ts";
 export type { UnityGatewayProtocol, UnityGatewayRoute, ReasoningControl } from "./src/policy.ts";

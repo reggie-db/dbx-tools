@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, mock } from "node:test";
@@ -160,6 +160,56 @@ describe("DatabricksModelRegistry fallback profiles", () => {
     );
     assert.deepEqual(registry.profilesFor("databricks-gpt-6-3-astra"), [1]);
     assert.deepEqual(registry.profilesFor("databricks-gpt-5-6-sol"), [0]);
+  });
+});
+
+describe("DatabricksModelRegistry image models", () => {
+  it("lists image endpoints apart from chat targets, even without a service listing", async () => {
+    const name = "databricks-image-test";
+    const directory = await mkdtemp(join(tmpdir(), "registry-image-"));
+    const fixtures = new URL("../../model/test/fixtures/model-catalog/", import.meta.url);
+    const fixture = JSON.parse(await readFile(new URL("catalog.json", fixtures), "utf8")) as {
+      models: Record<string, Record<string, unknown>>;
+    };
+    fixture.models[name] = {
+      ...fixture.models["databricks-gpt-test"],
+      name,
+      aliases: [],
+      type: "image",
+      modalities: { input: ["text", "image"], output: ["image"] },
+      availability: {
+        aws: { status: "active", serving_modes: ["pay_per_token"], endpoint_name: name },
+      },
+    };
+    await writeFile(join(directory, "catalog.json"), JSON.stringify(fixture));
+    await copyFile(new URL("search-index.json", fixtures), join(directory, "search-index.json"));
+    const previous = process.env.DBX_MODEL_CATALOG_PATH;
+    process.env.DBX_MODEL_CATALOG_PATH = join(directory, "catalog.json");
+    const client = {
+      async getHost() {
+        return new URL(`https://images-${crypto.randomUUID()}.example.com`);
+      },
+      servingEndpoints: {
+        async *list() {
+          yield endpoint(name);
+        },
+      },
+    } as unknown as WorkspaceFetchClient;
+    const registry = new DatabricksModelRegistry({ client });
+    try {
+      const targets = await registry.imageModels();
+      assert.deepEqual(
+        targets.map(({ id }) => id),
+        [name],
+      );
+      assert.equal(targets[0]!.capabilities.chat, false);
+      assert.equal(targets[0]!.capabilities.imageInput, true);
+      assert.deepEqual(targets[0]!.reasoningEfforts, []);
+    } finally {
+      process.env.DBX_MODEL_CATALOG_PATH = previous;
+      await registry.close();
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });
 

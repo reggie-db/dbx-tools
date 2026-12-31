@@ -38,7 +38,7 @@ import {
 } from "@mastra/core/request-context";
 import { registerApiRoute } from "@mastra/core/server";
 import type { DataChunkType, MastraStreamTransform } from "@mastra/core/stream";
-import { createUIMessageStreamResponse } from "ai";
+import { createUIMessageStreamResponse, type UIMessageChunk } from "ai";
 
 import { developmentChatErrorText, RESPONSE_FAILED_TEXT } from "./_chat-errors.ts";
 import { activeChatTracingOptions } from "./_telemetry.ts";
@@ -77,15 +77,12 @@ const RESUME_OWNER_RETRY_MS = 100;
 /** Maximum age for a persisted `running` snapshot without a local producer. */
 const CHAT_REMOTE_RUN_FRESHNESS_MS = 60_000;
 
-type ChatStream = Awaited<ReturnType<typeof handleChatStream>>;
-type ChatStreamChunk = ChatStream extends ReadableStream<infer Chunk> ? Chunk : never;
-
-const chatStreamHeartbeat = (): ChatStreamChunk =>
+const chatStreamHeartbeat = (): UIMessageChunk =>
   ({
     type: "data-stream-heartbeat",
     data: null,
     transient: true,
-  }) as ChatStreamChunk;
+  }) as UIMessageChunk;
 
 /** Mark the answer complete while post-turn processors continue before finish. */
 export function buildResponseCompleteTransform(): MastraStreamTransform {
@@ -297,7 +294,7 @@ export function buildThreadTitleTransform(
 }
 
 interface DeferredChatStreamSource {
-  stream: ChatStream;
+  stream: ReadableStream<UIMessageChunk>;
   detach?: () => void;
 }
 
@@ -305,11 +302,11 @@ function deferredChatStream(
   open: () => Promise<DeferredChatStreamSource>,
   options: { replay?: boolean } = {},
 ): Response {
-  let reader: ReturnType<ChatStream["getReader"]> | undefined;
+  let reader: ReturnType<ReadableStream<UIMessageChunk>["getReader"]> | undefined;
   let detach: (() => void) | undefined;
   let settled = false;
 
-  const stream = new ReadableStream<ChatStreamChunk>({
+  const stream = new ReadableStream<UIMessageChunk>({
     start(controller) {
       controller.enqueue(chatStreamHeartbeat());
 

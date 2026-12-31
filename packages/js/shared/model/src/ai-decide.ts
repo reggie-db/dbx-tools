@@ -259,6 +259,13 @@ export const AiDecideObservationSchema = AiDecideSelectionDetailsSchema.extend({
     .optional()
     .describe("When this decision record was made, including affinity reuse and fail-open."),
   source: AiDecideSourceSchema.optional(),
+  subagent: z.boolean().optional().describe("The routed request came from a subagent."),
+  unreadableAgentMessages: z
+    .boolean()
+    .optional()
+    .describe(
+      "The request carried encrypted agent messages, so the decision did not assess their content.",
+    ),
   rawSelection: AiDecideSelectionDetailsSchema.extend({
     choice: z.string().trim().min(1).describe("Original criterion label returned by AI Decide."),
   })

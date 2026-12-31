@@ -47,6 +47,7 @@ import {
   isProfileUnavailableError,
   type ModelGatewayProfile,
   type ProfileAvailableOptions,
+  type ProfileAvailableResult,
   type ProfileFallback,
   type ProfileWaitObservation,
   type ResolvedCooldownPolicy,
@@ -182,13 +183,24 @@ interface Attempted {
   /** Skipped without sending because every profile is cooling. */
   readonly cooling?: boolean;
   readonly retryAfterMs?: number;
+  /** The upstream named `retryAfterMs`; otherwise it is the configured default cooldown. */
+  readonly retryHinted?: boolean;
   readonly profile?: ModelGatewayProfile;
   /** Features the candidate cannot preserve, when that made it incompatible. */
   readonly unsupported?: readonly string[];
 }
 
 /** Policy context shared by HTTP and native SDK operations. */
-export type ExecutionRequest = Pick<FailoverRequest, "signal" | "profiles" | "observer">;
+export interface ExecutionRequest extends Pick<
+  FailoverRequest,
+  "signal" | "profiles" | "observer"
+> {
+  /**
+   * True while the caller can move to a model outside this plan. The executor then
+   * returns a failure to it instead of waiting for this plan's own models.
+   */
+  readonly alternative?: () => boolean;
+}
 
 /** One adapter attempt, retaining its native value even when it represents a failure. */
 export interface ExecutionAttempt<T> extends Omit<Attempted, "response" | "route"> {
@@ -232,6 +244,15 @@ export class FailoverExecutor {
       this.profileFallback.coolingUntil(route, options),
       this.profileFallback.coolingUntil(route, { ...options, scope: AVAILABILITY_SCOPE }),
     );
+  }
+
+  /** Milliseconds a routed plan skips `target` for after a recent failure other than HTTP 429. */
+  unavailableFor(plan: RoutePlan, candidate: RouteCandidate, request: ExecutionRequest): number {
+    if (plan.strategy === "explicit") return 0;
+    return this.profileFallback.coolingUntil(candidate.target.id, {
+      ...this.profileOptions(candidate, request),
+      scope: AVAILABILITY_SCOPE,
+    });
   }
 
   async execute(plan: RoutePlan, request: FailoverRequest): Promise<FailoverResult> {
@@ -296,6 +317,17 @@ export class FailoverExecutor {
     /** Rate-limited or cooling candidates; retried after a pool wait. */
     const cooling = new Set<string>();
     const skipped = (id: string) => failed.has(id) || cooling.has(id);
+    /** Whether another model could take the request now, so waiting here would only delay it. */
+    const alternative = () =>
+      request.alternative?.() === true ||
+      (routed &&
+        settings.failoverModels &&
+        current.candidates.some(
+          ({ target }, position) =>
+            position > index &&
+            !skipped(target.id) &&
+            this.coolingUntil(target, request.profiles) === 0,
+        ));
     const canRetry = (delayMs = 0) => {
       deadline ??= this.now() + settings.retryBudgetMs;
       return retries < settings.retryMax && delayMs <= deadline - this.now();
@@ -338,6 +370,7 @@ export class FailoverExecutor {
           attempted.failure === "rate-limit" &&
           hint > 0 &&
           hint <= settings.retrySameModelWaitMs &&
+          (attempted.retryHinted === true || !alternative()) &&
           sameModelWaits < settings.retrySameModelWaits &&
           canRetry(hint)
         ) {
@@ -408,6 +441,7 @@ export class FailoverExecutor {
         earliestCooldown !== undefined &&
         earliestCooldown > 0 &&
         poolWaits < settings.retryPoolWaits &&
+        request.alternative?.() !== true &&
         canRetry(earliestCooldown)
       ) {
         poolWaits += 1;
@@ -541,14 +575,8 @@ export class FailoverExecutor {
       return gemini ? sanitizeGeminiResponsesTools(flat) : flat;
     };
     const profileOptions = this.profileOptions(candidate, request);
-    if (plan.strategy !== "explicit") {
-      // A routed request skips a model still cooling from a recent non-429 failure.
-      const retryAfterMs = this.profileFallback.coolingUntil(target.id, {
-        ...profileOptions,
-        scope: AVAILABILITY_SCOPE,
-      });
-      if (retryAfterMs > 0) return { cooling: true, retryAfterMs };
-    }
+    const unavailableMs = this.unavailableFor(plan, candidate, request);
+    if (unavailableMs > 0) return { cooling: true, retryAfterMs: unavailableMs };
     let profile: ModelGatewayProfile | undefined;
     const send = async (selected: ModelGatewayProfile): Promise<Response> => {
       profile = selected;
@@ -610,6 +638,7 @@ export class FailoverExecutor {
       route,
       ...(failure ? { failure } : {}),
       ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+      retryHinted: upstreamHint(result.retryAfterSource),
       ...(profile ? { profile } : {}),
     };
   }
@@ -644,6 +673,11 @@ export class FailoverExecutor {
     if (!indexes) return {};
     return { eligible: (_profile, index) => indexes.includes(index) };
   }
+}
+
+/** Whether the upstream itself said how long to wait. */
+export function upstreamHint(source: ProfileAvailableResult["retryAfterSource"]): boolean {
+  return source === "header" || source === "body";
 }
 
 /**

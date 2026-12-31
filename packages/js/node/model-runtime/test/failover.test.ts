@@ -15,7 +15,6 @@ import {
   type RoutePlan,
 } from "../src/failover.ts";
 import { ProfileFallback, type ModelGatewayProfile } from "../src/profile-fallback.ts";
-import { createNativeLanguageModel } from "../src/native-execution.ts";
 import { requestedFeatures } from "../src/router.ts";
 import { decodeGatewayRequest } from "@dbx-tools/model-transport";
 import { scriptedUpstream, upstreamResponse } from "./fixtures/upstream.ts";
@@ -43,33 +42,6 @@ afterEach(() => {
 });
 
 describe("FailoverExecutor", () => {
-  it("uses the concrete native provider directly and retries a rate limit before stream handoff", async () => {
-    const profiles = [testProfile()];
-    const { executor, profileFallback, waits } = setup({}, profiles);
-    const chat = target("custom-chat");
-    const model = await createNativeLanguageModel({
-      plan: {
-        strategy: "explicit",
-        candidates: [
-          { target: { ...chat, capabilities: { ...chat.capabilities, responses: false } } },
-        ],
-      },
-      profiles,
-      executor,
-      profileFallback,
-    });
-    assert.equal(model.modelId, "custom-chat");
-    queue("custom-chat", () => limited(2));
-    queue("custom-chat", () => upstreamResponse("chat", { text: "hello" }));
-    const { stream } = await model.doStream({
-      prompt: [{ role: "user", content: [{ type: "text", text: "Hello" }] }],
-    });
-    const parts = await Array.fromAsync(stream);
-    assert.ok(parts.some((part) => part.type === "text-delta" && part.delta === "hello"));
-    assert.deepEqual(sent, ["custom-chat", "custom-chat"]);
-    assert.deepEqual(waits, [2_000]);
-  });
-
   it("runs native attempts under the bounded policy and preserves a handed-off stream", async () => {
     const { executor, request } = setup();
     let attempts = 0;

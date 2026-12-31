@@ -7,6 +7,7 @@
 import type { z } from "zod";
 
 import {
+  AI_DECIDE_AGENT_QUERY,
   AI_DECIDE_MESSAGES_QUERY,
   AI_DECIDE_RECORD_VIEW_QUERY,
   AiDecideDecisionRecordSchema,
@@ -76,15 +77,20 @@ export interface ModelGatewayClient {
   aiDecideSession(
     sessionId: string,
     signal?: AbortSignal,
-    options?: AiDecideRecordOptions,
+    options?: AiDecideRecordOptions & AiDecideAgentOptions,
   ): Promise<AiDecideSessionRecord>;
   /** A session's routing state with every decision reduced to its display-safe summary. */
-  aiDecideSessionSummary(sessionId: string, signal?: AbortSignal): Promise<AiDecideSessionSummary>;
+  aiDecideSessionSummary(
+    sessionId: string,
+    signal?: AbortSignal,
+    options?: AiDecideAgentOptions,
+  ): Promise<AiDecideSessionSummary>;
   /** Ask for a stronger model on the session's next routed request. */
   requestAiDecideUpgrade(
     sessionId: string,
     input: AiDecideUpgradeInput,
     signal?: AbortSignal,
+    options?: AiDecideAgentOptions,
   ): Promise<AiDecideUpgrade>;
 }
 
@@ -103,6 +109,19 @@ export class ModelGatewayClientError extends Error {
 export interface AiDecideRecordOptions {
   /** Include the chat content AI Decide was shown. Defaults to false. */
   readonly messages?: boolean;
+}
+
+/** Selects one subagent's routing records; omit to address the session itself. */
+export interface AiDecideAgentOptions {
+  readonly agent?: string;
+}
+
+function sessionSearch(
+  options: (AiDecideRecordOptions & AiDecideAgentOptions) | undefined,
+  search: URLSearchParams = messagesSearch(options) ?? new URLSearchParams(),
+): URLSearchParams {
+  if (options?.agent) search.set(AI_DECIDE_AGENT_QUERY, options.agent);
+  return search;
 }
 
 function messagesSearch(options: AiDecideRecordOptions | undefined): URLSearchParams | undefined {
@@ -171,24 +190,29 @@ export function createModelGatewayClient(
         AiDecideSessionRecordSchema,
         aiDecideSessionPath(sessionId),
         { ...(signal ? { signal } : {}) },
-        messagesSearch(options),
+        sessionSearch(options),
       );
     },
-    aiDecideSessionSummary(sessionId, signal) {
+    aiDecideSessionSummary(sessionId, signal, options) {
       return request(
         AiDecideSessionSummarySchema,
         aiDecideSessionPath(sessionId),
         { ...(signal ? { signal } : {}) },
-        new URLSearchParams({ [AI_DECIDE_RECORD_VIEW_QUERY]: "summary" }),
+        sessionSearch(options, new URLSearchParams({ [AI_DECIDE_RECORD_VIEW_QUERY]: "summary" })),
       );
     },
-    requestAiDecideUpgrade(sessionId, input, signal) {
-      return request(AiDecideUpgradeSchema, aiDecideUpgradePath(sessionId), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(AiDecideUpgradeInputSchema.parse(input)),
-        ...(signal ? { signal } : {}),
-      });
+    requestAiDecideUpgrade(sessionId, input, signal, options) {
+      return request(
+        AiDecideUpgradeSchema,
+        aiDecideUpgradePath(sessionId),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(AiDecideUpgradeInputSchema.parse(input)),
+          ...(signal ? { signal } : {}),
+        },
+        sessionSearch(options, new URLSearchParams()),
+      );
     },
   };
 }

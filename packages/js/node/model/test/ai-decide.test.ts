@@ -1705,6 +1705,30 @@ describe("selectWithAiDecide", () => {
     ]);
   });
 
+  it("offers only image-input models when the request carries images", async () => {
+    const vision = candidate("databricks-gpt-vision", "fast");
+    const textOnly = candidate("databricks-llama-fast", "fast");
+    vision.endpoint.catalog!.modalities = { input: ["text", "image"], output: ["text"] };
+    textOnly.endpoint.catalog!.modalities = { input: ["text"], output: ["text"] };
+    let captured: AiDecideRequest | undefined;
+    await selectWithAiDecide(
+      {
+        client,
+        context: { messages: [{ role: "user", content: "Describe the picture." }] },
+        candidates: [vision, textOnly],
+        tier: "fast",
+        requirements: { requiresImageInput: true },
+      },
+      {
+        invoke: (_client, request) => {
+          captured = request;
+          return Promise.resolve(responseFor("choice_1"));
+        },
+      },
+    );
+    assert.deepEqual(candidateIds(captured), ["databricks-gpt-vision"]);
+  });
+
   it("names the forced tool choice requirement when it leaves no candidate", async () => {
     const glm = candidate("databricks-glm-5-1", "fast");
     glm.endpoint.catalog!.capabilities.forced_tool_choice = false;

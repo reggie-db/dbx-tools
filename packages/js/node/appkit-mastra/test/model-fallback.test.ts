@@ -7,12 +7,16 @@ import { createScorer } from "@mastra/core/evals";
 import { Mastra } from "@mastra/core/mastra";
 import { MASTRA_RESOURCE_ID_KEY, RequestContext } from "@mastra/core/request-context";
 import { InMemoryStore } from "@mastra/core/storage";
+import { createTool } from "@mastra/core/tools";
+import { z } from "zod";
 
 import { type AnyMastraAgentDefinition, buildAgents } from "../src/agents.ts";
 import { closeModelCatalogs } from "../src/model.ts";
 import {
+  MASTRA_AI_DECIDE_SESSION_KEY,
   MASTRA_MODEL_OVERRIDE_KEY,
   MASTRA_MODEL_ROUTE_KEY,
+  MASTRA_MODEL_ROUTING_INPUT_KEY,
   type MastraModelRoute,
 } from "../src/serving.ts";
 
@@ -27,7 +31,12 @@ afterEach(async () => {
 });
 
 /** Serve a workspace where the `limited` endpoints reject every call with a 429. */
-function workspace(limited: readonly string[]) {
+function workspace(
+  limited: readonly string[],
+  /** Tool call answering the first request, before the final reply. */
+  toolCall?: { readonly name: string; readonly arguments: string },
+) {
+  let answered = 0;
   const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
   const served: string[] = [];
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -49,6 +58,14 @@ function workspace(limited: readonly string[]) {
     }
     const frame = (delta: object, finish_reason: string | null) =>
       `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 0, model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+    const call0 = answered++ === 0 ? toolCall : undefined;
+    if (call0) {
+      const tool_calls = [{ index: 0, id: "call-1", type: "function", function: call0 }];
+      return new Response(
+        `${frame({ role: "assistant", tool_calls }, null)}${frame({}, "tool_calls")}data: [DONE]\n\n`,
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    }
     return new Response(
       `${frame({ role: "assistant", content: "Done." }, null)}${frame({}, "stop")}data: [DONE]\n\n`,
       { headers: { "content-type": "text/event-stream" } },
@@ -72,7 +89,11 @@ function workspace(limited: readonly string[]) {
   return { served, requestContext };
 }
 
-async function ask(definition: Partial<AnyMastraAgentDefinition>, requestContext: RequestContext) {
+async function ask(
+  definition: Partial<AnyMastraAgentDefinition>,
+  requestContext: RequestContext,
+  others: Record<string, AnyMastraAgentDefinition> = {},
+) {
   const built = await buildAgents({
     config: {
       agentMaxStepsCheck: false,
@@ -90,6 +111,7 @@ async function ask(definition: Partial<AnyMastraAgentDefinition>, requestContext
           ],
           ...definition,
         },
+        ...others,
       },
     },
     context: { getPlugins: () => new Map() },
@@ -134,6 +156,63 @@ describe("model fallbacks", () => {
     });
   }
 
+  for (const backgroundTurns of [false, true]) {
+    it(`keeps later steps and turns off a limited model (backgroundTurns: ${backgroundTurns})`, async () => {
+      const lookup = createTool({
+        id: "lookup",
+        description: "Look up.",
+        inputSchema: z.object({}),
+        execute: async () => "found",
+      });
+      const { served, requestContext } = workspace([FIRST], { name: "lookup", arguments: "{}" });
+      const definition = { model: [FIRST, SECOND], backgroundTurns, tools: () => ({ lookup }) };
+      expect((await ask(definition, requestContext)).text).toBe("Done.");
+      // The limited model is tried once; the step after the tool call does not return to it.
+      expect(served.filter((model) => model === FIRST)).toHaveLength(1);
+      expect(served.slice(-2)).toEqual([SECOND, SECOND]);
+
+      // Mastra resolves models again for the next turn, which skips the cooling model.
+      const next = new RequestContext(requestContext.entries());
+      served.length = 0;
+      await ask(definition, next);
+      expect(served).toEqual([SECOND]);
+    });
+  }
+
+  it("gives a delegated agent its own route and leaves the caller's in place", async () => {
+    const { served, requestContext } = workspace([FIRST], {
+      name: "agent-helper",
+      arguments: '{"prompt":"Check it."}',
+    });
+    let session: unknown;
+    let task: unknown;
+    const { text } = await ask(
+      { model: SECOND, backgroundTurns: false, agents: ["helper"] },
+      requestContext,
+      {
+        helper: {
+          description: "Checks things.",
+          instructions: "Check.",
+          ambientTools: false,
+          codeMode: false,
+          workspace: () => undefined,
+          model: [FIRST, OTHER],
+          backgroundTurns: false,
+          tools: () => (args) => {
+            session = args.requestContext.get(MASTRA_AI_DECIDE_SESSION_KEY);
+            task = args.requestContext.get(MASTRA_MODEL_ROUTING_INPUT_KEY);
+            return {};
+          },
+        },
+      },
+    );
+    expect(text).toContain("Done.");
+    expect(served).toEqual([SECOND, FIRST, OTHER, SECOND]);
+    expect(task).toEqual({ messages: [{ role: "user", content: "Check it." }] });
+    expect(session === undefined || (session as { agent?: string }).agent === "call-1").toBe(true);
+    expect(routeOf(requestContext).model).toBe(SECOND);
+  });
+
   it("uses only the model a request picks, unless the agent keeps its own", async () => {
     const picked = workspace([]);
     picked.requestContext.set(MASTRA_MODEL_OVERRIDE_KEY, OTHER);
@@ -165,7 +244,10 @@ describe("model fallbacks", () => {
       },
       requestContext,
     );
-    expect(review.map(({ id }) => id)).toEqual([SECOND, OTHER]);
+    // One entry, because the engine moves between the listed models itself.
+    expect(review.map(({ id, maxRetries }) => ({ id, maxRetries }))).toEqual([
+      { id: SECOND, maxRetries: 0 },
+    ]);
     expect(routeOf(requestContext).model).toBe(FIRST);
   });
 });

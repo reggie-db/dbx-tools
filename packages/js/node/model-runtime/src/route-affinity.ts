@@ -200,7 +200,7 @@ export interface ClientSessionIdentity {
   /** Trimmed client session id. */
   readonly key: string;
   readonly client: ModelEventSessionClient;
-  /** Trimmed subagent id. */
+  /** Trimmed subagent id; absent for the lead, whose thread id may equal the session id. */
   readonly agent?: string;
 }
 
@@ -214,7 +214,6 @@ export function clientSessionIdentity(
   body: Readonly<Record<string, unknown>>,
   headers: Headers,
 ): ClientSessionIdentity | undefined {
-  const agent = (headers.get("x-claude-code-agent-id") ?? headers.get("thread-id"))?.trim();
   const sources: ReadonlyArray<readonly [ModelEventSessionClient, string | null | undefined]> = [
     ["dbx-tools", headers.get("x-dbx-tools-session-id")],
     ["claude-code", headers.get("x-claude-code-session-id")],
@@ -237,7 +236,14 @@ export function clientSessionIdentity(
     header && header[1]!.trim() ? header : (sources.at(-1) as (typeof sources)[number]);
   const key = raw?.trim();
   if (!key) return undefined;
+  const agent = subagentId(headers, key);
   return { key, client, ...(agent ? { agent } : {}) };
+}
+
+/** Subagent id of one request. An id equal to the session key names the lead itself. */
+function subagentId(headers: Headers, sessionKey?: string): string | undefined {
+  const agent = (headers.get("x-claude-code-agent-id") ?? headers.get("thread-id"))?.trim();
+  return agent && agent !== sessionKey ? agent : undefined;
 }
 
 /**
@@ -269,9 +275,12 @@ export async function routingSession(
   const messages = decodedMessages(protocol, body);
   const context = await normalizeModelContext(messages);
   const turn = sha256(context.logicalTurn);
-  const agent = headers.get("x-claude-code-agent-id") ?? headers.get("thread-id") ?? undefined;
   const identity = clientSessionIdentity(protocol, body, headers);
-  if (identity) return { key: identity.key, addressable: true, ...(agent ? { agent } : {}), turn };
+  if (identity) {
+    const { key, agent } = identity;
+    return { key, addressable: true, ...(agent ? { agent } : {}), turn };
+  }
+  const agent = subagentId(headers);
   return {
     key: `hash:${sha256(JSON.stringify(promptFingerprint(messages)))}`,
     addressable: false,

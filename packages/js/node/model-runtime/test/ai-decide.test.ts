@@ -38,6 +38,113 @@ function gatewayIdentity(identity: string): GatewayIdentity {
 }
 
 describe("AiDecideRouterService", () => {
+  const lead = (turn: string): RoutingSession => session("s1", turn);
+  const child = (agent: string, turn = "t1"): RoutingSession => ({ ...session("s1", turn), agent });
+
+  function scoped(scope: "session" | "agent", choices: readonly string[] = []) {
+    const requests: AiDecideRequest[] = [];
+    const service = new AiDecideRouterService(
+      { aiDecideSubagentScope: scope },
+      {
+        invoke: (_client, request) => {
+          requests.push(request);
+          return Promise.resolve(responseFor(choices[requests.length - 1] ?? "choice_1"));
+        },
+      },
+    );
+    const client = gatewayIdentity("client");
+    const pool = candidates([endpoint("fast", "fast", 1), endpoint("thinking", "advanced", 3)]);
+    const route = (value: RoutingSession) =>
+      service.route({
+        tier: "auto",
+        clients: [client],
+        session: value,
+        messages: MESSAGES,
+        candidates: pool,
+      });
+    return { service, client, requests, route };
+  }
+
+  it("gives each subagent its own decision and affinity under agent scope", async () => {
+    const { service, client, requests, route } = scoped("agent", ["choice_1", "choice_2"]);
+    const first = await route(lead("t1"));
+    const own = await route(child("a1"));
+    assert.equal(requests.length, 2);
+    assert.equal(requestState(requests[0]!).request_source, undefined);
+    assert.equal(requestState(requests[1]!).request_source, "subagent");
+    assert.equal(first.observation.subagent, undefined);
+    assert.equal(own.observation.subagent, true);
+    assert.notEqual(own.ranked[0]?.endpoint.name, first.ranked[0]?.endpoint.name);
+    const again = await route(child("a1", "t2"));
+    const leadAgain = await route(lead("t2"));
+    assert.equal(requests.length, 2);
+    assert.equal(again.ranked[0]?.endpoint.name, own.ranked[0]?.endpoint.name);
+    assert.equal(leadAgain.ranked[0]?.endpoint.name, first.ranked[0]?.endpoint.name);
+    assert.equal(leadAgain.observation.subagent, undefined);
+    await route(child("a2"));
+    assert.equal(requests.length, 3);
+
+    await service.commit({
+      clients: [client],
+      session: child("a1"),
+      tier: "auto",
+      endpoint: endpoint("fast", "fast", 1),
+      observation: own.observation,
+    });
+    assert.equal((await service.session([client], "s1"))?.affinities[0]?.model, "fast");
+    const record = await service.session([client], "s1", "a1");
+    assert.equal(record?.agent, "a1");
+    assert.equal(record?.decisions.length, 2);
+    assert.ok(record?.decisions.every((decision) => decision.subagent));
+    service.dispose();
+  });
+
+  it("shares the session record with subagents by default and still labels them", async () => {
+    const { service, requests, route } = scoped("session");
+    await route(lead("t1"));
+    const reused = await route(child("a1"));
+    assert.equal(requests.length, 1);
+    assert.equal(reused.observation.source, "affinity");
+    assert.equal(reused.observation.subagent, true);
+    assert.equal((await route(lead("t2"))).observation.subagent, undefined);
+    service.dispose();
+  });
+
+  it("scopes an upgrade to the agent that requested it", async () => {
+    const { service, client, route } = scoped("agent");
+    await route(lead("t1"));
+    await route(child("a1"));
+    await route(child("a2"));
+    const upgrade = await service.requestUpgrade([client], "s1", { reason: "harder" }, "a1");
+    assert.equal(upgrade.status, "pending");
+    assert.equal((await service.session([client], "s1"))?.upgrade, undefined);
+    assert.equal((await service.session([client], "s1", "a2"))?.upgrade, undefined);
+    assert.equal((await route(child("a1", "t2"))).ranked[0]?.endpoint.name, "thinking");
+    assert.equal((await route(child("a2", "t2"))).ranked[0]?.endpoint.name, "fast");
+    assert.equal((await route(lead("t2"))).ranked[0]?.endpoint.name, "fast");
+
+    await service.requestUpgrade([client], "s1", { reason: "lead too" });
+    assert.equal((await route(child("a2", "t3"))).ranked[0]?.endpoint.name, "fast");
+    assert.equal((await route(lead("t3"))).ranked[0]?.endpoint.name, "thinking");
+    service.dispose();
+  });
+
+  it("tells AI Decide and the record that an encrypted task was not read", async () => {
+    const { service, client, requests } = scoped("agent");
+    const result = await service.route({
+      tier: "auto",
+      clients: [client],
+      session: child("a1"),
+      unreadableAgentMessages: true,
+      messages: MESSAGES,
+      candidates: candidates([endpoint("fast", "fast"), endpoint("thinking", "advanced")]),
+    });
+    assert.equal(requestState(requests[0]!).unreadable_agent_messages, true);
+    assert.match(JSON.stringify(requests[0]!.questions), /You have not read them/);
+    assert.equal(result.observation.unreadableAgentMessages, true);
+    service.dispose();
+  });
+
   it("delegates one decision, returns ranked routes and records the presented context", async () => {
     const requests: AiDecideRequest[] = [];
     const service = new AiDecideRouterService(

@@ -56,6 +56,7 @@ const ROUTER = "ai-decide" as const;
 /** Settings this service reads, all owned by the gateway option schema. */
 const AI_DECIDE_SETTING_KEYS = [
   "aiDecideAffinity",
+  "aiDecideSubagentScope",
   "aiDecideTimeoutMs",
   "aiDecideMaxCandidates",
   "aiDecideFailOpen",
@@ -137,6 +138,8 @@ export interface AiDecideRouteInput {
   /** Ordered workspace profiles; the first identity scopes records and is probed first. */
   readonly clients: readonly GatewayIdentity[];
   readonly session?: RoutingSession;
+  /** The request carries encrypted agent messages that AI Decide cannot read. */
+  readonly unreadableAgentMessages?: boolean;
   readonly messages: readonly ModelMessage[];
   readonly expectedOutputTokens?: number;
   readonly candidates: readonly AiDecideCandidate[];
@@ -297,7 +300,7 @@ export class AiDecideRouterService {
     const principal = input.clients[0];
     if (!principal) throw new AiDecideError(400, "AI Decide routing requires a workspace client");
     const mode = this.settings.aiDecideAffinity;
-    const sessionKey = input.session?.key;
+    const sessionKey = this.recordKey(input.session);
     const record =
       sessionKey !== undefined ? await this.sessions.get(sessionKey, principal) : undefined;
     const affinity = record?.affinities.find((item) => item.tier === input.tier);
@@ -368,6 +371,7 @@ export class AiDecideRouterService {
         messages: [...input.messages],
         estimatedInputTokens: contextTokens,
         inputUpperBoundTokens: contextTokens,
+        ...requestFlags(input),
         ...(input.expectedOutputTokens !== undefined
           ? { expectedOutputTokens: input.expectedOutputTokens }
           : {}),
@@ -447,6 +451,7 @@ export class AiDecideRouterService {
       const decisionId = randomUUID();
       const observation: AiDecideObservation = {
         ...selection.observation,
+        ...requestFlags(input),
         decisionId,
         decidedAt: new Date(this.now()).toISOString(),
         source,
@@ -480,6 +485,7 @@ export class AiDecideRouterService {
       if (!candidate || (forced && rejectsForcedToolChoice(candidate.endpoint))) throw error;
       const observation = AiDecideObservationSchema.parse({
         tier: input.tier,
+        ...requestFlags(input),
         selectedModel: candidate.endpoint.name,
         route: candidate.route.id,
         decisionId: randomUUID(),
@@ -502,7 +508,7 @@ export class AiDecideRouterService {
     const principal = input.clients[0];
     if (!principal) throw new AiDecideError(400, "AI Decide routing requires a workspace client");
     const next = affinityFor(input, this.now());
-    await this.updateSession(input.session.key, principal, (current) => ({
+    await this.updateSession(this.recordKey(input.session)!, principal, (current) => ({
       ...current,
       affinities: upsertAffinity(current.affinities, next),
     }));
@@ -511,11 +517,14 @@ export class AiDecideRouterService {
   /**
    * Request an upward-only floor for a session's routed tier. The next routed request
    * excludes the current model and requires a strictly higher measured level.
+   * Under `agent` subagent scope the floor applies to the lead alone, or to the one
+   * subagent named by `agent`; under `session` scope it applies to the whole session.
    */
   async requestUpgrade(
     clients: readonly GatewayIdentity[],
     sessionKey: string,
     input: { readonly reason: string },
+    agent?: string,
   ): Promise<aIDecide.AiDecideUpgrade> {
     const principal = clients[0];
     if (!principal) throw new AiDecideError(400, "AI Decide upgrades require a workspace client");
@@ -523,7 +532,8 @@ export class AiDecideRouterService {
     if (!parsed.success) {
       throw new AiDecideError(400, parsed.error.issues[0]?.message ?? "Invalid upgrade request");
     }
-    const record = await this.sessions.get(sessionKey, principal);
+    const key = this.recordKey({ key: sessionKey, agent })!;
+    const record = await this.sessions.get(key, principal);
     const affinity = latestAffinity(record?.affinities);
     if (!record || !affinity) {
       throw new AiDecideError(
@@ -554,7 +564,7 @@ export class AiDecideRouterService {
       status: "pending",
       requestedAt: this.now(),
     });
-    await this.updateSession(sessionKey, principal, (current) => ({ ...current, upgrade }));
+    await this.updateSession(key, principal, (current) => ({ ...current, upgrade }));
     return upgrade;
   }
 
@@ -568,21 +578,24 @@ export class AiDecideRouterService {
     return this.decisions.get(decisionId, principal);
   }
 
-  /** Routing state for one session, scoped to the calling principal. */
+  /** Routing state for one session, or one of its subagents, scoped to the calling principal. */
   async session(
     clients: readonly GatewayIdentity[],
     sessionKey: string,
+    agent?: string,
   ): Promise<aIDecide.AiDecideSessionResponse | undefined> {
     const principal = clients[0];
     if (!principal) return undefined;
-    const record = await this.sessions.get(sessionKey, principal);
-    const index = await this.decisionIndex.get(sessionKey, principal);
+    const key = this.recordKey({ key: sessionKey, agent })!;
+    const record = await this.sessions.get(key, principal);
+    const index = await this.decisionIndex.get(key, principal);
     const decisions = (
       await Promise.all((index?.decisionIds ?? []).map((id) => this.decisions.get(id, principal)))
     ).filter((decision): decision is AiDecideObservation => decision !== undefined);
     if (!record && decisions.length === 0) return undefined;
     return aIDecide.AiDecideSessionResponseSchema.parse({
       session: sessionKey,
+      ...(key !== sessionKey ? { agent } : {}),
       affinities: record?.affinities ?? [],
       ...(record?.upgrade ? { upgrade: record.upgrade } : {}),
       decisions,
@@ -597,6 +610,17 @@ export class AiDecideRouterService {
     this.decisionIndex.dispose();
   }
 
+  /** Record key for one conversation: the session, or a subagent of it under `agent` scope. */
+  private recordKey(
+    session: { readonly key: string; readonly agent?: string | undefined } | undefined,
+  ): string | undefined {
+    if (!session) return undefined;
+    const { key, agent } = session;
+    return agent && agent !== key && this.settings.aiDecideSubagentScope === "agent"
+      ? JSON.stringify(["agent", key, agent])
+      : key;
+  }
+
   private async reuse(args: {
     readonly input: AiDecideRouteInput;
     readonly principal: GatewayIdentity;
@@ -607,11 +631,16 @@ export class AiDecideRouterService {
   }): Promise<AiDecideRouteResult> {
     const { input, principal, affinity, reused, pool, contextTokens } = args;
     const session = input.session!;
+    const key = this.recordKey(session)!;
     const origin = affinity.observation.decisionId
       ? await this.decisions.get(affinity.observation.decisionId, principal)
       : undefined;
     const observation: AiDecideObservation = {
       ...affinity.observation,
+      // The reused decision may come from another agent of this session.
+      subagent: undefined,
+      unreadableAgentMessages: undefined,
+      ...requestFlags(input),
       tier: input.tier,
       decisionId: randomUUID(),
       decidedAt: new Date(this.now()).toISOString(),
@@ -647,11 +676,11 @@ export class AiDecideRouterService {
       contextTokens,
     );
     const next = { ...affinity, turn: session.turn, updatedAt: this.now() };
-    await this.updateSession(session.key, principal, (current) => ({
+    await this.updateSession(key, principal, (current) => ({
       ...current,
       affinities: upsertAffinity(current.affinities, next),
     }));
-    await this.recordDecision(session.key, principal, observation);
+    await this.recordDecision(key, principal, observation);
     return { ranked, observation };
   }
 
@@ -667,7 +696,7 @@ export class AiDecideRouterService {
     };
   }): Promise<void> {
     const { input, principal, observation, decision } = args;
-    await this.recordDecision(input.session?.key, principal, observation);
+    await this.recordDecision(this.recordKey(input.session), principal, observation);
     if (!input.session || !decision) return;
     const session = input.session;
     const rungs = measuredRungs(input.candidates);
@@ -682,7 +711,7 @@ export class AiDecideRouterService {
       },
       this.now(),
     );
-    await this.updateSession(session.key, principal, (current) => ({
+    await this.updateSession(this.recordKey(session)!, principal, (current) => ({
       affinities: upsertAffinity(current.affinities, next),
       ladders: upsertLadder(current.ladders, input.tier, rungs),
       ...(current.upgrade
@@ -844,4 +873,14 @@ function canRetryDecision(error: unknown): boolean {
 /** True when the catalog says `endpoint` rejects or ignores a forced tool choice. */
 function rejectsForcedToolChoice(endpoint: ServingEndpointSummary): boolean {
   return endpoint.catalog?.capabilities.forced_tool_choice === false;
+}
+
+/** Facts about the current request that AI Decide is told and every decision record keeps. */
+function requestFlags(
+  input: AiDecideRouteInput,
+): Pick<AiDecideObservation, "subagent" | "unreadableAgentMessages"> {
+  return {
+    ...(input.session?.agent ? { subagent: true } : {}),
+    ...(input.unreadableAgentMessages ? { unreadableAgentMessages: true } : {}),
+  };
 }

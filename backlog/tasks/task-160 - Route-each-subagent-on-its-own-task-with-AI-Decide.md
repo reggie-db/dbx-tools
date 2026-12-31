@@ -1,10 +1,11 @@
 ---
 id: TASK-160
 title: Route each subagent on its own task with AI Decide
-status: Backlog
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-31T19:24:05Z'
-updated_date: '2026-12-31T19:55:26Z'
+updated_date: '2026-12-31T20:52:46Z'
 labels:
   - backend
 dependencies: []
@@ -51,6 +52,16 @@ The expected benefit is cheaper or faster models for simple subagents and strong
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Key AI Decide affinity, decisions and upgrades by session plus subagent, keeping the lead key unchanged.
+2. Tell AI Decide and the decision record when a request comes from a subagent, and mark unreadable encrypted tasks.
+3. Define upgrade scope and guardian_review behavior with tests.
+4. Move Mastra fallback, step selection, cooldown and image model selection into model-runtime so every caller shares one policy.
+5. Update READMEs, compare routing cost on real subagent runs, then decide the default.
+<!-- SECTION:PLAN:END -->
 
 ## Comments
 

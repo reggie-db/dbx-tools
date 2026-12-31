@@ -198,6 +198,10 @@ export interface AiDecideContext {
   readonly estimatedInputTokens?: number;
   readonly inputUpperBoundTokens?: number;
   readonly expectedOutputTokens?: number;
+  /** The request comes from a subagent that another agent delegated to. */
+  readonly subagent?: boolean;
+  /** The request carries encrypted agent messages whose text is not supplied. */
+  readonly unreadableAgentMessages?: boolean;
 }
 
 /** Caller-owned route known to support one candidate endpoint. */
@@ -220,6 +224,8 @@ export interface AiDecideCandidate {
 export interface AiDecideRequirements {
   readonly requiresTools?: boolean;
   readonly requiresStructuredOutput?: boolean;
+  /** True when the request carries images; only published image input qualifies. */
+  readonly requiresImageInput?: boolean;
   /**
    * True when the request forces a tool call. Endpoints whose catalog record sets
    * `forced_tool_choice` to false are excluded; unknown values stay eligible.
@@ -310,6 +316,8 @@ interface DecisionState {
   catalog_metadata_truncated?: boolean;
   current_model?: string;
   current_reasoning_effort?: ReasoningEffort;
+  request_source?: "subagent";
+  unreadable_agent_messages?: boolean;
   tier: AiDecideTier;
   requirements: Record<string, unknown>;
   candidates: Array<Record<string, unknown>>;
@@ -943,6 +951,9 @@ function eligibleCandidates(
     if (catalog && !catalog.modalities.output.includes("text")) return false;
     if (requirements?.requiresTools && !capabilities.tools) return false;
     if (requirements?.requiresStructuredOutput && !endpoint.supportsStructuredOutput) return false;
+    if (requirements?.requiresImageInput && !catalog?.modalities.input.includes("image")) {
+      return false;
+    }
     if (
       requirements?.requiresForcedToolChoice &&
       catalog?.capabilities.forced_tool_choice === false
@@ -1251,10 +1262,13 @@ function buildDecisionRequest(
     ...(context.currentReasoningEffort
       ? { current_reasoning_effort: context.currentReasoningEffort }
       : {}),
+    ...(context.subagent ? { request_source: "subagent" as const } : {}),
+    ...(context.unreadableAgentMessages ? { unreadable_agent_messages: true } : {}),
     tier,
     requirements: {
       ...(requirements?.requiresTools ? { tools: true } : {}),
       ...(requirements?.requiresStructuredOutput ? { structured_output: true } : {}),
+      ...(requirements?.requiresImageInput ? { image_input: true } : {}),
       ...(context.estimatedInputTokens !== undefined
         ? { estimated_input_tokens: context.estimatedInputTokens }
         : {}),
@@ -1495,6 +1509,16 @@ function selectionInstructions(
     "Each choice references a candidate by its key in the supplied state; that candidate owns the concrete model and transport route.",
     "Compare every offered candidate using its catalog evidence. Do not infer a universal intelligence score from model size or one benchmark.",
     preference,
+    ...(state.request_source === "subagent"
+      ? [
+          "This request comes from a subagent that another agent delegated to. Assess the delegated task it carries, not the lead's wider goal.",
+        ]
+      : []),
+    ...(state.unreadable_agent_messages
+      ? [
+          "The request includes encrypted agent messages that are not supplied to you. You have not read them: do not infer their content or claim to have assessed the task they carry. Judge only the readable state, and choose a combination that is sufficient for a task of unknown difficulty.",
+        ]
+      : []),
     "A combination is sufficient only when it can complete the current request correctly within its documented capabilities and limits.",
     "Cross-package migrations, security boundaries, concurrent state, and irreversible changes require strong applicable engineering evidence. For these tasks favor the strongest relevant coding, reasoning, and reliability evidence and enough reasoning effort.",
     "PLANNING requires discovering scope, dependencies, alternatives, risks, and verification criteria before implementation. Favor strong measured capability with enough reasoning effort for substantive planning. This is task guidance, not an unconditional minimum tier: use the actual scope and reasoning requirements, and preserve the requested tier restriction.",

@@ -1587,6 +1587,34 @@ describe("ModelGateway encrypted agent messages", () => {
     await gateway.close();
   });
 
+  it("routes an encrypted subagent task on its own record and marks it unread", async () => {
+    const aiDecide = new AiDecideRouterService(
+      { aiDecideSubagentScope: "agent" },
+      { invoke: () => Promise.resolve(routerResponse("choice_1")) },
+    );
+    const gateway = gatewayFor(
+      { aiDecideService: aiDecide, aiDecideSubagentScope: "agent" },
+      registry(chatTarget("model-plain"), readable("model-readable")),
+    );
+    const routes = recordRoutes(gateway);
+    const response = await gateway.inference(
+      "openai-responses",
+      encryptedBody("ai-decide-auto"),
+      new Headers({ "session-id": "lead", "thread-id": "worker" }),
+      SIGNAL,
+    );
+    await response.text();
+    assert.equal(response.headers.get("x-dbx-tools-ai-decide-session"), "lead");
+    assert.equal(response.headers.get("x-dbx-tools-ai-decide-agent"), "worker");
+    assert.deepEqual(routes, [{ model: "model-readable", protocol: "databricks-responses" }]);
+    const record = await gateway.aiDecideSession("lead", "worker");
+    assert.equal(record?.decisions[0]?.subagent, true);
+    assert.equal(record?.decisions[0]?.unreadableAgentMessages, true);
+    assert.equal(await gateway.aiDecideSession("lead"), undefined);
+    aiDecide.dispose();
+    await gateway.close();
+  });
+
   it("reroutes a session pinned to a model that cannot read them", async () => {
     const menus: string[][] = [];
     const aiDecide = recordingAiDecide(menus);

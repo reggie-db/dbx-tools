@@ -165,15 +165,33 @@ createAgent({
 });
 ```
 
-They become Mastra's native fallback list. When a call still fails after its retries,
-for example on a rate limit, the same step runs on the next model. A background
-turn, the default, tries the first model again on the next step; with
-`backgroundTurns: false` the run stays on the fallback. Every model uses the caller's credential, and the run's
-model and cost details name the one that answered. A model picked for one request
-replaces the whole list.
+[`@dbx-tools/model-runtime`](../model-runtime) handles retries, cooldowns, and
+fallback for the run:
+
+- The run starts on the first listed model that is not cooling down.
+- When a call fails with a rate limit or another availability error before it returns a
+  stream, the same step runs on the next available model. Mastra rebuilds the
+  prompt for it.
+- Later steps stay on the model that answered, which keeps its prompt cache. A
+  run moves at the start of a step only when its model is cooling down and
+  another is available.
+- Runs in the same workspace for the same caller share cooldowns, so a new run
+  skips a model that an earlier run found rate limited.
+- Once a call returns a stream, it is never retried or replayed on another model.
+
+Every model uses the caller's credential, and the run's model and cost details
+name the one that answered. A model picked for one request replaces the whole
+list. AI Decide runs work the same way, using the ranked choices from the decision.
 
 `defaultModelFallbacks` is different: it only chooses an available model before a run
 starts, and does nothing when a call fails.
+
+## Route subagents with AI Decide
+
+`aiDecideSubagentScope` sets how a delegated agent that uses an `ai-decide-*` model
+is routed. `session`, the default, shares the parent conversation's decision. `agent`
+decides from the task the parent delegated and keeps that agent's decision and
+upgrades separate, at the cost of at least one more routing call per agent.
 
 ## Add a plugin-provided MCP service
 

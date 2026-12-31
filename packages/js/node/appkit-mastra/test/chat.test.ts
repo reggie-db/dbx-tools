@@ -459,6 +459,7 @@ describe("background chat routes", () => {
     assert.deepEqual(
       (await built.agents.analyst!.listErrorProcessors()).map((processor) => processor.id),
       [
+        "databricks-model-failover",
         "provider-history-compat",
         "prefill-error-handler",
         "unsupported-file-handler",

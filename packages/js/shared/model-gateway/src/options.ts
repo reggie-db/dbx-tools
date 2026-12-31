@@ -75,6 +75,13 @@ export const AiDecideAffinitySchema = z
     "AI Decide reuse: session keeps the model until it is unavailable or upgraded, turn re-decides on each new user message, request decides every time.",
   );
 
+/** Which AI Decide records a subagent routes with. */
+export const AiDecideSubagentScopeSchema = z
+  .enum(["session", "agent"])
+  .describe(
+    "Subagent AI Decide scope: session shares the lead's affinity, upgrades and records, agent gives each subagent its own.",
+  );
+
 /** One validated fallback chain. */
 export const FallbackChainSchema = z
   .object({
@@ -218,6 +225,7 @@ const ModelGatewayRuntimeOptionsShape = {
     "AI Decide mode: auto advertises ai-decide-* only when available, true requires it, and false disables it.",
   ),
   aiDecideAffinity: AiDecideAffinitySchema.default("session"),
+  aiDecideSubagentScope: AiDecideSubagentScopeSchema.default("session"),
   aiDecideTimeoutMs,
   aiDecideMaxCandidates,
   aiDecideMaxDecisions: positiveIntSchema

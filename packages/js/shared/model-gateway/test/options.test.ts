@@ -11,6 +11,7 @@ import {
 const RUNTIME_DEFAULTS = {
   aiDecide: "auto",
   aiDecideAffinity: "session",
+  aiDecideSubagentScope: "session",
   aiDecideTimeoutMs: 10_000,
   aiDecideMaxCandidates: 24,
   aiDecideMaxDecisions: 2,

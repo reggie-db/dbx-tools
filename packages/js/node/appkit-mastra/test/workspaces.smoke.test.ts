@@ -1446,7 +1446,7 @@ describe("agent workspace selection", () => {
     assert.doesNotMatch(advertised, /Canonical deck name validation/);
     assert.equal(Object.hasOwn(result.tools, createDeck.id), false);
     const search = result.tools.search_tools;
-    const found = await search.execute?.({ query: createDeck.id }, { requestContext } as never);
+    const found = await search?.execute?.({ query: createDeck.id }, { requestContext } as never);
     assert.ok(found && "results" in found);
     assert.equal(found.results[0]?.name, createDeck.id);
     assert.equal(found.loaded, undefined);
@@ -1499,7 +1499,7 @@ describe("agent workspace selection", () => {
       });
       const requestContext = new RequestContext();
       const step = await nativeToolSearchStep(built.agents.analyst!, requestContext);
-      const found = await step.tools.search_tools.execute?.({ query: "inventory" }, {
+      const found = await step.tools.search_tools?.execute?.({ query: "inventory" }, {
         requestContext,
       } as never);
       assert.ok(found && "results" in found);

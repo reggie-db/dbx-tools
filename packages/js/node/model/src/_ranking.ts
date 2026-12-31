@@ -2,6 +2,7 @@ import type { ModelQuery, RankedModel, ServingEndpointSummary } from "@dbx-tools
 import Fuse from "fuse.js";
 
 import { endpointCapabilities, versionTuple } from "./classify.ts";
+import { modelCatalogPolicyRecordFor } from "./metadata.ts";
 import { isOpenWeightsGpt, modelFamily } from "./policy.ts";
 
 /** Default fuzzy distance threshold below which a match is accepted. */
@@ -41,6 +42,7 @@ export function rankEndpoints(
       const capabilities = endpointCapabilities(endpoint);
       if (query.requiresTools && !capabilities.tools) return false;
       if (query.requiresStructuredOutput && !endpoint.supportsStructuredOutput) return false;
+      if (query.requiresImageInput && !acceptsImageInput(endpoint)) return false;
       if (query.modelTier !== undefined && !capabilities.chat) return false;
       if (
         search === undefined &&
@@ -113,6 +115,11 @@ export function rankEndpoints(
     }
   }
   return query.limit === undefined ? ranked : ranked.slice(0, Math.max(0, query.limit));
+}
+
+/** True when the endpoint's published record accepts image input; unknown models do not. */
+export function acceptsImageInput(endpoint: ServingEndpointSummary): boolean {
+  return modelCatalogPolicyRecordFor(endpoint)?.modalities.input.includes("image") === true;
 }
 
 function matchesModelQuery(endpoint: ServingEndpointSummary, query: ModelQuery): boolean {

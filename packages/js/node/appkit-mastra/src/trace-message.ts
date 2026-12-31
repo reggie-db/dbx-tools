@@ -6,12 +6,9 @@ import {
   MODEL_USAGE_PART_TYPE,
   MlflowTracePartDataSchema,
 } from "@dbx-tools/shared-mastra";
-import type { handleChatStream } from "@mastra/ai-sdk";
 import type { OutputProcessor } from "@mastra/core/processors";
 import type { RequestContext } from "@mastra/core/request-context";
-
-type NativeChatChunk =
-  Awaited<ReturnType<typeof handleChatStream>> extends ReadableStream<infer Chunk> ? Chunk : never;
+import type { UIMessageChunk } from "ai";
 
 /** Server-owned turn identity; never accepted from browser request context. */
 export const MASTRA_MLFLOW_TRACE_ID_KEY = "mastra__mlflow_trace_id";
@@ -80,7 +77,7 @@ export function buildTraceMessageProcessor(): OutputProcessor {
 /** Deliver the durable copy before terminal completion without any network work. */
 export function buildTraceMessageTransform(
   requestContext: RequestContext,
-): TransformStream<NativeChatChunk, NativeChatChunk> {
+): TransformStream<UIMessageChunk, UIMessageChunk> {
   return new TransformStream({
     transform(chunk, controller) {
       if (chunk.type === "finish") {

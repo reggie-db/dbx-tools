@@ -285,7 +285,7 @@ Configure the client with these options:
   rows. It defaults to `"auto"`: the latest thought of a running turn opens within an
   already-open parent and stays open through reasoning end, tool activity, and answer
   text until a newer thought begins or the turn completes. Activity lists a
-  `Selected <model>` event only when AI Decide or Smart Router chose the endpoint.
+  `Selected <model>` event only when AI Decide chose the endpoint.
   `false` starts closed and `true`
   starts open. Manual row and root choices win over streaming updates, including
   completion. Ordinary pre-tool prose remains progress, never inferred reasoning.
@@ -298,7 +298,7 @@ Configure the client with these options:
 - `enableRetry={false}` hides retry actions. Retry is enabled by default.
 - `onModelRoute` receives the concrete endpoint as soon as routing completes.
 - `onModelUsage` receives the latest cumulative tokens after each completed
-  model step, along with the resolved endpoint, Smart Router observation when
+  model step, along with the resolved endpoint, AI Decide observation when
   applicable, plus estimated DBU cost when Databricks publishes token rates.
   `onModelRoute` also carries the selected standard list-price row and
   Databricks USD-per-DBU prices by cloud so clients can derive cloud-specific

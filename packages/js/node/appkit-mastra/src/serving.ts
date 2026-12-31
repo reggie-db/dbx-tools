@@ -39,6 +39,18 @@ export const MASTRA_RESOLVED_MODEL_KEY = "mastra__resolved_model";
 /** RequestContext key carrying the raw request body used to build AI Decide context. */
 export const MASTRA_MODEL_ROUTING_INPUT_KEY = "mastra__model_routing_input";
 
+/** RequestContext key naming the conversation a delegated agent routes for. */
+export const MASTRA_AI_DECIDE_SESSION_KEY = "mastra__ai_decide_session";
+
+/** RequestContext key that changes when the run reserved a stronger model. */
+export const MASTRA_AI_DECIDE_UPGRADE_KEY = "mastra__ai_decide_upgrade";
+
+/** Conversation AI Decide keeps a model for, and the delegated run within it. */
+export interface MastraRoutingSession {
+  readonly key: string;
+  readonly agent?: string;
+}
+
 /** RequestContext key carrying model selection metadata for caller-facing usage events. */
 export const MASTRA_MODEL_ROUTE_KEY = "mastra__model_route";
 

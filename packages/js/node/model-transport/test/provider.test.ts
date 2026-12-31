@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { generateText, jsonSchema, streamText, tool } from "ai";
+import { APICallError, generateText, jsonSchema, streamText, tool } from "ai";
 
 import {
   createDatabricksAnthropicFetch,
@@ -168,6 +168,37 @@ describe("Databricks AI SDK provider", () => {
       providerName: "databricks",
     });
     assert.equal(model.provider, "databricks.responses");
+  });
+
+  it("reports an image HTTP failure as a classifiable API call error", async () => {
+    const model = createDatabricksImageModel({
+      ...baseOptions,
+      fetch: async () =>
+        new Response("slow down", {
+          status: 429,
+          headers: { "retry-after": "7", "set-cookie": "session=secret" },
+        }),
+    });
+    const error = await Promise.resolve(
+      model.doGenerate({
+        prompt: "Draw.",
+        n: 1,
+        size: undefined,
+        aspectRatio: undefined,
+        seed: undefined,
+        files: undefined,
+        mask: undefined,
+        providerOptions: {},
+      }),
+    ).catch((caught: unknown) => caught);
+
+    assert.ok(APICallError.isInstance(error));
+    assert.equal(error.statusCode, 429);
+    assert.equal(error.isRetryable, true);
+    assert.equal(error.responseBody, "slow down");
+    assert.equal(error.responseHeaders?.["retry-after"], "7");
+    assert.equal(error.responseHeaders?.["set-cookie"], undefined);
+    assert.ok(!JSON.stringify(error).includes("Bearer token"));
   });
 
   it("uses the native Gemini route for image generation and reference images", async () => {

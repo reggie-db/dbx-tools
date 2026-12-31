@@ -22,7 +22,7 @@ const DIRECT_TOOLS = [
   `${SLIDES_PLUGIN_NAME}_deck_sheet`,
 ];
 
-/** Short waits before a failed step moves to the next model. */
+/** Repeats of a step that still fails after every model was tried. */
 const STEP_RETRIES = 2;
 const RATE_LIMIT_MAX_WAIT_MS = 15_000;
 
@@ -145,7 +145,7 @@ export function deckBuilder(overrides: Partial<MastraAgentDefinition> = {}): Mas
       rounds: REVIEW_ROUNDS,
     }),
     // AI Decide takes over from here; this is a limit only where it is unavailable.
-    defaultOptions: { maxSteps: 80, maxProcessorRetries: STEP_RETRIES },
+    defaultOptions: { maxSteps: 80 },
     errorProcessors: [
       new StreamErrorRetryProcessor({
         maxRetries: STEP_RETRIES,

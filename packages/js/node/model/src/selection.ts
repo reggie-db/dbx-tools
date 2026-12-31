@@ -16,7 +16,7 @@ import type {
 } from "@dbx-tools/shared-model";
 import { z } from "zod";
 
-import { rankEndpoints } from "./_ranking.ts";
+import { acceptsImageInput, rankEndpoints } from "./_ranking.ts";
 import { FALLBACK_MODEL_IDS } from "./fallback.ts";
 import { endpointSupportsTools } from "./policy.ts";
 
@@ -99,11 +99,15 @@ export function resolveModel(
   if (input.explicit !== undefined) {
     if (input.fuzzy === false) {
       if (input.requiresTools) assertToolSupport(endpoints, input.explicit);
+      if (input.requiresImageInput) assertImageInput(endpoints, input.explicit);
       return { modelId: input.explicit, source: "explicit" };
     }
     const [top] = lookupModels(endpoints, buildQuery(input, input.explicit), policy);
     if (input.requiresTools && !top) {
       throw new Error(`No tool-capable model matches "${input.explicit}"`);
+    }
+    if (input.requiresImageInput && !top) {
+      throw new Error(`No image-capable model matches "${input.explicit}"`);
     }
     return top
       ? { modelId: top.endpoint.name, source: "fuzzy-match" }
@@ -112,6 +116,7 @@ export function resolveModel(
 
   const fits = (endpoint: ServingEndpointSummary) =>
     (!input.requiresTools || endpointSupportsTools(endpoint)) &&
+    (!input.requiresImageInput || acceptsImageInput(endpoint)) &&
     (!input.requiresForcedToolChoice ||
       endpoint.catalog?.capabilities.forced_tool_choice !== false);
   if (input.modelTier === undefined && input.fallbacks && input.fallbacks.length > 0) {
@@ -135,12 +140,14 @@ export function resolveModel(
     .concat(FALLBACK_MODEL_IDS)
     .distinct()
     .toArray();
-  if (input.requiresTools || input.requiresForcedToolChoice) {
+  if (input.requiresTools || input.requiresForcedToolChoice || input.requiresImageInput) {
     const available = new Set(endpoints.filter(fits).map((endpoint) => endpoint.name));
     const selected = floor.find((id) => available.has(id));
     if (!selected) {
       throw new Error(
-        `No ${input.requiresTools ? "tool-capable " : ""}model${
+        `No ${input.requiresTools ? "tool-capable " : ""}${
+          input.requiresImageInput ? "image-capable " : ""
+        }model${
           input.requiresForcedToolChoice ? " that accepts a forced tool choice" : ""
         } is available`,
       );
@@ -161,6 +168,9 @@ function buildQuery(input: ResolveModelInput, search: string | undefined): Model
     ...(input.requiresForcedToolChoice !== undefined
       ? { requiresForcedToolChoice: input.requiresForcedToolChoice }
       : {}),
+    ...(input.requiresImageInput !== undefined
+      ? { requiresImageInput: input.requiresImageInput }
+      : {}),
     ...(input.optimizeFor !== undefined ? { optimizeFor: input.optimizeFor } : {}),
     ...(input.modelSource !== undefined ? { modelSource: input.modelSource } : {}),
     ...(input.task !== undefined ? { task: input.task } : {}),
@@ -173,6 +183,13 @@ function assertToolSupport(endpoints: readonly ServingEndpointSummary[], modelId
   const endpoint = endpoints.find((candidate) => candidate.name === modelId);
   if (!endpoint || !endpointSupportsTools(endpoint)) {
     throw new Error(`Model "${modelId}" does not support function tools`);
+  }
+}
+
+function assertImageInput(endpoints: readonly ServingEndpointSummary[], modelId: string): void {
+  const endpoint = endpoints.find((candidate) => candidate.name === modelId);
+  if (!endpoint || !acceptsImageInput(endpoint)) {
+    throw new Error(`Model "${modelId}" does not accept image input`);
   }
 }
 

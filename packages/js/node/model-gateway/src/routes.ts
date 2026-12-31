@@ -30,6 +30,7 @@ import {
   gatewayErrorResponse,
   MODEL_GATEWAY_ROUTES,
   type AiDecideRecordView,
+  aIDecide,
 } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
 
@@ -151,6 +152,16 @@ function includeMessages(request: express.Request): boolean {
   return parsed.data;
 }
 
+/** Read `?agent=`, which addresses one subagent's records. */
+function subagent(request: express.Request): string | undefined {
+  const value = request.query[aIDecide.AI_DECIDE_AGENT_QUERY];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !value.trim()) {
+    throw new ModelGatewayError(400, `${aIDecide.AI_DECIDE_AGENT_QUERY} must be one non-empty id`);
+  }
+  return value.trim();
+}
+
 /**
  * Send one retained AI Decide decision record, or 404 when it is unknown or expired.
  * `?view=summary` returns only the display-safe summary fields; the full view
@@ -196,7 +207,10 @@ export async function sendAiDecideSession(
   try {
     const view = recordView(request);
     const messages = includeMessages(request);
-    const session = await gateway.aiDecideSession(String(request.params.sessionId));
+    const session = await gateway.aiDecideSession(
+      String(request.params.sessionId),
+      subagent(request),
+    );
     if (!session) return sendNotFound(response, "AI Decide session was not found");
     response.json(
       expandJsonText(
@@ -229,6 +243,7 @@ export async function sendAiDecideUpgrade(
     const upgrade = await gateway.requestAiDecideUpgrade(
       String(request.params.sessionId),
       parsed.data,
+      subagent(request),
     );
     response.json(upgrade);
   } catch (error) {

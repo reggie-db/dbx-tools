@@ -140,6 +140,12 @@ export const ModelQuerySchema = z
       .boolean()
       .optional()
       .describe("When true, only endpoints documented for structured output are returned."),
+    requiresImageInput: z
+      .boolean()
+      .optional()
+      .describe(
+        "When true, only endpoints whose published record accepts image input are returned.",
+      ),
     requiresForcedToolChoice: z
       .boolean()
       .optional()
@@ -247,6 +253,7 @@ export const ResolveModelInputSchema = ModelQuerySchema.pick({
   requiresTools: true,
   requiresStructuredOutput: true,
   requiresForcedToolChoice: true,
+  requiresImageInput: true,
   optimizeFor: true,
   modelSource: true,
   modelTier: true,

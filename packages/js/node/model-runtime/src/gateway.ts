@@ -18,9 +18,9 @@ import {
   type AiDecideCandidate,
 } from "@dbx-tools/model";
 import { gatewayDecode, gatewayHistory } from "@dbx-tools/model-transport";
-import type { DatabricksLanguageModel } from "@dbx-tools/model-transport";
+import type { DatabricksImageModel } from "@dbx-tools/model-transport";
 import { closeCache, createCache } from "@dbx-tools/cache";
-import { log } from "@dbx-tools/shared-core";
+import { log, toError } from "@dbx-tools/shared-core";
 import {
   AI_DECIDE_AUTO_TIER,
   sessionIdSha256,
@@ -61,6 +61,7 @@ import {
   type RequestedFeatures,
   RequestedFeaturesSchema,
   type ResolvedModelGatewayOptions,
+  aIDecide,
 } from "@dbx-tools/shared-model-gateway";
 import type { ModelMessage } from "ai";
 
@@ -77,7 +78,7 @@ import {
 } from "./failover.ts";
 import { estimateContextTokens } from "./model-context.ts";
 import { listModelsPayload } from "./models.ts";
-import { createNativeLanguageModel } from "./native-execution.ts";
+import { createNativeImageModels, NativeRoute } from "./native-execution.ts";
 import {
   ProfileFallback,
   type ModelGatewayProfile,
@@ -198,7 +199,13 @@ export interface ModelGatewayOptions extends Readonly<
 
 /** Native generation inputs, before provider-sensitive prompt preparation. */
 export interface ResolveNativeModelInput {
-  readonly requestedModel?: string;
+  /**
+   * Models to use, best first. Later entries take over when an earlier one is
+   * limited or fails; entries the workspace cannot serve are skipped.
+   */
+  readonly requestedModels?: readonly string[];
+  /** Model a continued run already uses. It stays first while it is available. */
+  readonly startWith?: string;
   readonly modelTier?: Tier;
   readonly resolveOptions?: Omit<ResolveModelInput, "explicit" | "modelTier">;
   readonly messages: readonly ModelMessage[];
@@ -209,14 +216,12 @@ export interface ResolveNativeModelInput {
   readonly providerName?: string;
 }
 
-/** Concrete model and route decision for an in-process consumer. */
+/** Route and the selection that produced it for an in-process consumer. */
 export interface ResolvedNativeModel {
-  readonly model: DatabricksLanguageModel;
-  readonly target: ModelTarget;
+  /** Holds the concrete model for each call and moves between models on failure. */
+  readonly route: NativeRoute;
+  /** How the preferred model was selected. */
   readonly selection: GatewayModelSelection;
-  readonly plan: RoutePlan;
-  readonly aiDecide?: AiDecideObservation;
-  readonly reasoningEffort?: ReasoningEffort;
 }
 
 /** Error carrying an HTTP status and protocol-safe message. */
@@ -509,68 +514,148 @@ export class ModelGateway {
   }
 
   /**
-   * Resolve a concrete native AI SDK model for Mastra or another in-process caller.
-   * Resolution happens before prompt preparation; no client wire protocol is fabricated.
+   * Resolve the models an in-process caller may use, with a concrete AI SDK model
+   * ready before the caller prepares a prompt. No client wire protocol is involved.
    */
   async resolveNativeModel(input: ResolveNativeModelInput): Promise<ResolvedNativeModel> {
     const profiles = await this.requestProfiles();
-    const signal = input.signal ?? new AbortController().signal;
     const features = RequestedFeaturesSchema.parse(input.features ?? requestedFeatures({}));
-    const requested = input.requestedModel?.trim() || undefined;
-    const configured = selectGatewayModel(
-      requested,
-      input.modelTier,
-      {
-        ...(this.settings.model ? { model: this.settings.model } : {}),
-        ...this.tierDefault(),
-      },
-      this.chains,
-    );
-    const selection: GatewayModelSelection =
-      configured.kind === "default" &&
-      input.messages.length > 0 &&
-      this.settings.aiDecide !== "false"
-        ? { kind: "ai-decide", tier: AI_DECIDE_AUTO_TIER }
-        : configured;
     const request: PlanRequest = {
-      signal,
+      signal: input.signal ?? new AbortController().signal,
       features,
       profiles,
       messages: input.messages,
       ...(input.session ? { session: input.session } : {}),
     };
-    let plan: RoutePlan;
-    if (selection.kind === "ai-decide") {
-      plan = await this.aiDecidePlan(selection.tier, request);
-    } else if (selection.kind === "chain") {
-      plan = await this.chainPlan(selection.chain);
-    } else {
-      plan = await this.explicitPlan(selection, undefined, features, input.resolveOptions);
+    const names = (input.requestedModels ?? []).map((name) => name.trim()).filter(Boolean);
+    // A caller holds the provider's model id, which can be an alias of the endpoint.
+    const start = input.startWith ? await this.registry.resolve(input.startWith) : undefined;
+    const planned = await this.nativePlans(
+      names.length > 0 ? names : [undefined],
+      input,
+      request,
+      start,
+    );
+    const [preferred] = planned;
+    const seen = new Set<string>();
+    const candidates = planned
+      .flatMap(({ plan }) => plan.candidates)
+      .filter(({ target }) => !seen.has(target.id) && seen.add(target.id));
+    if (start && !seen.has(start.id) && nativeCompatible(start, features)) {
+      candidates.unshift({ target: start });
     }
-    const candidate = plan.candidates[0];
-    if (!candidate) throw new ModelGatewayError(404, "No native model matches the request");
-    if (!nativeCompatible(candidate.target, features)) {
-      throw new ModelGatewayError(
-        400,
-        "Selected model does not support the native request features",
-      );
-    }
-    const model = await createNativeLanguageModel({
+    const { strategy } = preferred!.plan;
+    const plan: RoutePlan = {
+      ...preferred!.plan,
+      strategy: strategy === "explicit" && candidates.length > 1 ? "chain" : strategy,
+      candidates,
+    };
+    const route = await NativeRoute.create({
       plan,
       profiles,
       executor: this.executor,
       profileFallback: this.profileFallback,
+      settings: this.settings,
+      observer: this.failoverObserver(undefined, plan.strategy),
+      ...(start ? { startWith: start.id } : {}),
       ...(input.providerName ? { providerName: input.providerName } : {}),
       ...(input.promptCacheKey ? { promptCacheKey: input.promptCacheKey } : {}),
     });
-    return {
-      model,
-      target: candidate.target,
-      selection,
-      plan,
-      ...(plan.aiDecide ? { aiDecide: plan.aiDecide } : {}),
-      ...(candidate.reasoningEffort ? { reasoningEffort: candidate.reasoningEffort } : {}),
-    };
+    return { route, selection: preferred!.selection };
+  }
+
+  /** Image-generation models for this workspace, best first, with cooling models last. */
+  async imageModels(
+    options: { readonly providerName?: string } = {},
+  ): Promise<DatabricksImageModel[]> {
+    const profiles = await this.requestProfiles();
+    return createNativeImageModels({
+      ...options,
+      targets: (await this.registry.imageModels?.()) ?? [],
+      profiles,
+      executor: this.executor,
+      profileFallback: this.profileFallback,
+    });
+  }
+
+  /** Plan each requested model, skipping those the workspace cannot serve natively. */
+  private async nativePlans(
+    names: readonly (string | undefined)[],
+    input: ResolveNativeModelInput,
+    request: PlanRequest,
+    start: ModelTarget | undefined,
+  ): Promise<{ readonly selection: GatewayModelSelection; readonly plan: RoutePlan }[]> {
+    const planned: { selection: GatewayModelSelection; plan: RoutePlan }[] = [];
+    let failure: unknown;
+    for (const name of names) {
+      try {
+        const selection = this.nativeSelection(name, input);
+        const plan = await this.nativePlan(selection, input, request, start);
+        // Images in the conversation steer automatic picks but never veto a model the caller named.
+        const features =
+          selection.kind === "model" && !input.resolveOptions?.requiresImageInput
+            ? { ...request.features, imageInput: false }
+            : request.features;
+        const candidates = plan.candidates.filter(({ target }) =>
+          nativeCompatible(target, features),
+        );
+        if (candidates.length === 0) {
+          throw new ModelGatewayError(
+            400,
+            "Selected model does not support the native request features",
+          );
+        }
+        planned.push({ selection, plan: { ...plan, candidates } });
+      } catch (error) {
+        request.signal.throwIfAborted();
+        failure ??= error;
+        if (names.length > 1) {
+          logger.warn("requested model skipped", { model: name, error: toError(error) });
+        }
+      }
+    }
+    if (planned.length === 0) throw failure;
+    return planned;
+  }
+
+  private nativeSelection(
+    name: string | undefined,
+    { modelTier, messages }: ResolveNativeModelInput,
+  ): GatewayModelSelection {
+    const selection = selectGatewayModel(
+      name,
+      modelTier,
+      { ...(this.settings.model ? { model: this.settings.model } : {}), ...this.tierDefault() },
+      this.chains,
+    );
+    return selection.kind === "default" && messages.length > 0 && this.settings.aiDecide !== "false"
+      ? { kind: "ai-decide", tier: AI_DECIDE_AUTO_TIER }
+      : selection;
+  }
+
+  private async nativePlan(
+    selection: GatewayModelSelection,
+    { resolveOptions }: ResolveNativeModelInput,
+    request: PlanRequest,
+    start: ModelTarget | undefined,
+  ): Promise<RoutePlan> {
+    switch (selection.kind) {
+      case "ai-decide": {
+        const { tier } = selection;
+        // A continued run already has its decision. Route again only if that model fails.
+        return start && nativeCompatible(start, request.features)
+          ? {
+              strategy: "ai-decide",
+              candidates: [{ target: start }],
+              replan: (excluded) => this.aiDecidePlan(tier, request, excluded),
+            }
+          : this.aiDecidePlan(tier, request);
+      }
+      case "chain":
+        return this.chainPlan(selection.chain);
+      default:
+        return this.explicitPlan(selection, undefined, request.features, resolveOptions);
+    }
   }
 
   /** Refresh the active principal's model catalogue. */
@@ -585,16 +670,20 @@ export class ModelGateway {
   }
 
   /** AI Decide affinity, upgrade floor and recent decisions for one session. */
-  async aiDecideSession(sessionId: string): Promise<AiDecideSessionResponse | undefined> {
-    return this.aiDecide.session(await this.requestClients(), sessionId);
+  async aiDecideSession(
+    sessionId: string,
+    agent?: string,
+  ): Promise<AiDecideSessionResponse | undefined> {
+    return this.aiDecide.session(await this.requestClients(), sessionId, agent);
   }
 
   /** Reserve an upward-only model upgrade for the session's next routed request. */
   async requestAiDecideUpgrade(
     sessionId: string,
     input: AiDecideUpgradeInput,
+    agent?: string,
   ): Promise<AiDecideUpgrade> {
-    return this.aiDecide.requestUpgrade(await this.requestClients(), sessionId, input);
+    return this.aiDecide.requestUpgrade(await this.requestClients(), sessionId, input, agent);
   }
 
   private tierDefault(): { readonly modelTier?: Tier } {
@@ -642,6 +731,7 @@ export class ModelGateway {
         ...(protocol === "openai-embeddings" ? { task: "llm/v1/embeddings" } : {}),
         ...(selection.kind === "tier" ? { modelTier: selection.modelTier } : {}),
         ...(features.tools ? { requiresTools: true } : {}),
+        ...(features.imageInput && model === undefined ? { requiresImageInput: true } : {}),
         ...(forced ? { requiresForcedToolChoice: true } : {}),
       })
       .catch((error: unknown) => {
@@ -714,6 +804,7 @@ export class ModelGateway {
       .resolve(undefined, {
         ...(modelTier ? { modelTier } : {}),
         ...(features.tools ? { requiresTools: true } : {}),
+        ...(features.imageInput ? { requiresImageInput: true } : {}),
         ...(features.forcedToolChoice ? { requiresForcedToolChoice: true } : {}),
       })
       .catch((error: unknown) => {
@@ -726,7 +817,11 @@ export class ModelGateway {
       : undefined;
   }
 
-  private async aiDecidePlan(tier: AiDecideTier, request: PlanRequest): Promise<RoutePlan> {
+  private async aiDecidePlan(
+    tier: AiDecideTier,
+    request: PlanRequest,
+    excluded?: ReadonlySet<string>,
+  ): Promise<RoutePlan> {
     if (this.settings.aiDecide === "false") {
       throw new ModelGatewayError(404, "Databricks AI Decide is disabled");
     }
@@ -770,6 +865,7 @@ export class ModelGateway {
         tier,
         clients,
         session,
+        ...(request.features.encryptedAgentMessages ? { unreadableAgentMessages: true } : {}),
         messages: request.messages,
         ...(request.maxOutputTokens !== undefined
           ? { expectedOutputTokens: request.maxOutputTokens }
@@ -778,6 +874,7 @@ export class ModelGateway {
         ...(tierDefinitions ? { tierDefinitions } : {}),
         requirements: {
           ...(request.features.tools ? { requiresTools: true } : {}),
+          ...(request.features.imageInput ? { requiresImageInput: true } : {}),
           ...(request.features.forcedToolChoice ? { requiresForcedToolChoice: true } : {}),
           ...(request.features.structuredOutput ? { requiresStructuredOutput: true } : {}),
         },
@@ -832,7 +929,15 @@ export class ModelGateway {
         strategy: "ai-decide",
         candidates: ranked,
         aiDecide: decision.observation,
-        ...(wire && session ? { headers: aiDecideHeaders(decision.observation, session) } : {}),
+        ...(wire && session
+          ? {
+              headers: aiDecideHeaders(
+                decision.observation,
+                session,
+                this.settings.aiDecideSubagentScope,
+              ),
+            }
+          : {}),
         replan: (excluded) => route(excluded),
         settled: async (candidate, index) => {
           if (!session || (index === 0 && !exclude)) return;
@@ -847,7 +952,7 @@ export class ModelGateway {
         },
       };
     };
-    return route();
+    return route(excluded);
   }
 
   private async chainModels(targets: readonly ModelTarget[]): Promise<VirtualModel[]> {
@@ -1387,6 +1492,7 @@ function endpointFor(target: ModelTarget): ServingEndpointSummary {
 function aiDecideHeaders(
   observation: AiDecideObservation,
   session: RoutingSession,
+  subagentScope: ResolvedModelGatewayOptions["aiDecideSubagentScope"],
 ): Record<string, string> {
   return {
     ...aiDecideReportedHeaders(observation),
@@ -1397,6 +1503,9 @@ function aiDecideHeaders(
       ? { [AI_DECIDE_CONFIDENCE_HEADER]: String(observation.confidence) }
       : {}),
     ...(session.addressable ? { [AI_DECIDE_SESSION_HEADER]: session.key } : {}),
+    ...(session.addressable && session.agent && subagentScope === "agent"
+      ? { [aIDecide.AI_DECIDE_AGENT_HEADER]: session.agent }
+      : {}),
   };
 }
 

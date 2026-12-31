@@ -11,6 +11,7 @@ import {
   servingEndpointSummaries,
   type LegacyModelServingClient,
   modelServingClientOption,
+  modelServices,
 } from "../index.ts";
 import { unityGatewayRoute } from "../src/policy.ts";
 
@@ -137,6 +138,66 @@ describe("Unity Gateway model-service inventory", () => {
       fetcher: async () => new Response("denied", { status: 403 }),
     });
     assert.equal(listed, undefined);
+  });
+});
+
+describe("Unity Catalog image model-service listing", () => {
+  const listImageModelServices = modelServices.listImageModelServices;
+  const service = (id: string, destinations: unknown[] = []) => ({
+    name: `model-services/system.ai.${id}`,
+    config: { routing: { destinations } },
+  });
+
+  it("pages the full view, keeps destination identities and caches per client", async () => {
+    const requests: URL[] = [];
+    const fetcher: Fetcher = async (input) => {
+      const url = new URL(input instanceof Request ? input.url : input.toString());
+      requests.push(url);
+      return url.searchParams.has("page_token")
+        ? Response.json({ model_services: [service("plain")] })
+        : Response.json({
+            model_services: [
+              service("edit", [
+                { name: "edit-destination", pay_per_token_config: { model: "models/backing" } },
+              ]),
+            ],
+            next_page_token: "next",
+          });
+    };
+    const client = gatewayClient("https://images.example.com");
+
+    const first = await listImageModelServices(client, { fetcher });
+    await listImageModelServices(client, { fetcher });
+
+    assert.deepEqual(first, [
+      {
+        modelId: "system.ai.edit",
+        identities: ["model-services/system.ai.edit", "edit-destination", "models/backing"],
+      },
+      { modelId: "system.ai.plain", identities: ["model-services/system.ai.plain"] },
+    ]);
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0]!.pathname, "/api/2.1/unity-catalog/model-services");
+    assert.equal(requests[0]!.searchParams.get("view"), "FULL");
+    assert.equal(requests[0]!.searchParams.get("parent"), "schemas/system.ai");
+  });
+
+  it("stops at a repeated page token and reports no inventory on failure", async () => {
+    let calls = 0;
+    const listed = await listImageModelServices(gatewayClient("https://loop.example.com"), {
+      fetcher: async () => {
+        calls += 1;
+        return Response.json({ model_services: [], next_page_token: "same" });
+      },
+    });
+    assert.deepEqual(listed, []);
+    assert.equal(calls, 2);
+    assert.equal(
+      await listImageModelServices(gatewayClient("https://denied.example.com"), {
+        fetcher: async () => new Response("denied", { status: 403 }),
+      }),
+      undefined,
+    );
   });
 });
 

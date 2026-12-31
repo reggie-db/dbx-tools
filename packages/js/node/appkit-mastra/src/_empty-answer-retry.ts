@@ -11,17 +11,19 @@
  * @module
  */
 import type { Logger } from "@dbx-tools/shared-core";
+import { MODEL_GATEWAY_DEFAULTS } from "@dbx-tools/shared-model-gateway";
 import type { OutputProcessor } from "@mastra/core/processors";
 
 /** Retries allowed for one turn before an empty answer becomes an explicit error. */
 export const EMPTY_ANSWER_RETRY_LIMIT = 3;
 
 /**
- * Agent-level `maxProcessorRetries`. Mastra only honors processor retries when
- * this is set, and an explicit value also caps its error processors, whose
- * implicit default is 3, so keep that default rather than lowering it.
+ * Agent-level `maxProcessorRetries`, shared by every retry of one step: moves to
+ * another model, empty answers and the error processors. Each owner keeps its own
+ * smaller limit, so this only has to leave room for them together.
  */
-export const AGENT_MAX_PROCESSOR_RETRIES = Math.max(3, EMPTY_ANSWER_RETRY_LIMIT);
+export const AGENT_MAX_PROCESSOR_RETRIES =
+  EMPTY_ANSWER_RETRY_LIMIT + MODEL_GATEWAY_DEFAULTS.retryMax;
 
 /** Feedback the retried step receives in place of its empty answer. */
 export const EMPTY_ANSWER_RETRY_FEEDBACK =

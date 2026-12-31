@@ -45,6 +45,7 @@ import {
   resolveCodeModeTransport,
   type CodeModeProvider,
 } from "@dbx-tools/mastra-code-mode";
+import type { DatabricksLanguageModel } from "@dbx-tools/model-transport";
 import {
   log,
   toError,
@@ -67,6 +68,7 @@ import { Agent } from "@mastra/core/agent";
 import { createDurableAgent, isDurableAgent } from "@mastra/core/agent/durable";
 import { SkillSearchProcessor, ToolCallFilter, ToolSearchProcessor } from "@mastra/core/processors";
 import type {
+  ErrorProcessor,
   InputProcessor,
   OutputProcessor,
   ProcessInputStepResult,
@@ -127,7 +129,13 @@ import {
   emitModelUsagePart,
   modelRoutePartData,
 } from "./model-usage.ts";
-import { buildModelList, continueModel, modelCaller, type SelectedModel } from "./model.ts";
+import {
+  aiDecideSessionOf,
+  buildModel,
+  modelCaller,
+  type ModelRoute,
+  resolveModelRoute,
+} from "./model.ts";
 import {
   buildResponsesProviderOptionsProcessor,
   providerHistoryCompatProcessor,
@@ -139,7 +147,14 @@ import {
   MASTRA_APPLICATION_USER_KEY,
   MASTRA_ORIGIN_KEY,
 } from "./request-context.ts";
-import { MASTRA_RESOLVED_MODEL_KEY } from "./serving.ts";
+import {
+  MASTRA_AI_DECIDE_REASONING_EFFORT_KEY,
+  MASTRA_AI_DECIDE_SESSION_KEY,
+  MASTRA_AI_DECIDE_UPGRADE_KEY,
+  MASTRA_MODEL_ROUTE_KEY,
+  MASTRA_MODEL_ROUTING_INPUT_KEY,
+  MASTRA_RESOLVED_MODEL_KEY,
+} from "./serving.ts";
 import { TYPOGRAPHY_RULE } from "./style.ts";
 import { buildSummarizeTool } from "./summarize.ts";
 import { buildTraceMessageProcessor } from "./trace-message.ts";
@@ -373,7 +388,10 @@ export type MastraAgentWorkspaceResolver = () => Workspace | undefined;
 export interface CompletionCheckContext {
   /** The agent's MCP tools, scoped to this caller. */
   tools(): Promise<MastraTools>;
-  /** Models for a reviewing agent: the first one, then its fallbacks. */
+  /**
+   * Model for a reviewing agent, which uses the first id and moves to a later one when it is
+   * limited or fails. Give the reviewer one self-contained prompt.
+   */
   models(...modelIds: string[]): Promise<ModelWithRetries[]>;
 }
 
@@ -417,8 +435,8 @@ export interface MastraAgentDefinition<
    *   from the per-request `WorkspaceClient`.
    * - `string`: shorthand for "use the default resolver but swap the
    *   `modelId`" (e.g. `"databricks-meta-llama-3-3-70b-instruct"`).
-   * - `string[]`: the first model, then the ones Mastra falls back to when a
-   *   call still fails after its retries, for example on a rate limit.
+   * - `string[]`: the first model, then the ones a run moves to when it is rate
+   *   limited, cooling down or still failing after its retries.
    * - Any other Mastra `DynamicArgument<MastraModelConfig>`: passed
    *   straight through to `Agent.model`. Use this when you need full
    *   control over auth or providerId.
@@ -829,7 +847,19 @@ function trackedDelegation(
         : result;
     },
     onDelegationStart: async (context) => {
-      context.requestContext.set(MASTRA_DELEGATION_CALL_KEY, context.toolCallId);
+      const { requestContext, prompt, threadId, toolCallId } = context;
+      requestContext.set(MASTRA_DELEGATION_CALL_KEY, toolCallId);
+      // The copied context describes the calling agent's task and model.
+      requestContext.set(MASTRA_MODEL_ROUTING_INPUT_KEY, {
+        messages: [{ role: "user", content: prompt }],
+      });
+      requestContext.delete(MASTRA_MODEL_ROUTE_KEY);
+      requestContext.delete(MASTRA_RESOLVED_MODEL_KEY);
+      requestContext.delete(MASTRA_AI_DECIDE_REASONING_EFFORT_KEY);
+      const session = aiDecideSessionOf(requestContext)?.key ?? threadId;
+      if (session) {
+        requestContext.set(MASTRA_AI_DECIDE_SESSION_KEY, { key: session, agent: toolCallId });
+      }
       const result = await delegation?.onDelegationStart?.(context);
       return { modifiedMaxSteps: await maxStepsFor(context.primitiveId), ...result };
     },
@@ -1196,14 +1226,15 @@ export async function buildAgents(opts: {
             ? {
                 isTaskComplete: def.isTaskComplete({
                   tools: () => nativeMcpTools.resolve(requestContext),
-                  models: async (...modelIds) =>
-                    fallbackEntries(
-                      await buildModelList(
+                  models: async (...modelIds) => [
+                    modelEntry(
+                      await buildModel(
                         { ...config, modelOverride: false },
                         new RequestContext(requestContext.entries()),
-                        modelIds,
+                        { modelIds },
                       ),
                     ),
+                  ],
                 }),
               }
             : {}),
@@ -1253,7 +1284,7 @@ export async function buildAgents(opts: {
         aiDecideUpgradeProcessor(config),
       ],
       maxProcessorRetries: AGENT_MAX_PROCESSOR_RETRIES,
-      ...(def.errorProcessors ? { errorProcessors: def.errorProcessors } : {}),
+      ...withModelFailover(def.errorProcessors, runModel.failover),
       ...(def.agents?.length
         ? { agents: () => Object.fromEntries(def.agents!.map((key) => [key, agents[key]!])) }
         : {}),
@@ -1479,13 +1510,9 @@ function fallbackDefinitions(): Record<string, AnyMastraAgentDefinition> {
   };
 }
 
-/** Explicit fallbacks move on only after the gateway exhausts the current model's retry budget. */
-function fallbackEntries(models: readonly SelectedModel[]): ModelWithRetries[] {
-  return models.map(({ model }) => ({
-    id: model.modelId,
-    model,
-    maxRetries: 0,
-  }));
+/** The engine owns retries and failover, so Mastra tries its one model once. */
+function modelEntry(model: DatabricksLanguageModel): ModelWithRetries {
+  return { id: model.modelId, model, maxRetries: 0 };
 }
 
 /** Endpoint names in `model`, or undefined for a model the application provides itself. */
@@ -1497,70 +1524,111 @@ function modelIdsOf(model: AnyMastraAgentDefinition["model"]): readonly string[]
   return ids.length === model.length ? ids : undefined;
 }
 
+/** Models of one request context, as resolved for the credential and upgrade it carries. */
+interface RunRoute {
+  readonly route: Promise<ModelRoute>;
+  /** Value of {@link MASTRA_AI_DECIDE_UPGRADE_KEY} when the route was resolved. */
+  readonly upgrade: unknown;
+  /** Whether a step has already used the route. */
+  used: boolean;
+}
+
+/** An agent's model and the processors that keep it on the engine's current choice. */
+interface RunModel {
+  readonly model: AgentConfig["model"];
+  readonly processor?: InputProcessor;
+  readonly failover?: ErrorProcessor;
+}
+
 /**
  * Resolve an agent's model, in order: `def.model`, `config.defaultModel`, then the
- * automatic resolver. Endpoint names go through {@link buildModelList}, so fuzzy matching
- * and the request's own model choice apply; several names become Mastra's native fallback
- * list. Any other Mastra model passes through and manages its own credentials.
+ * automatic resolver. Endpoint names go through {@link resolveModelRoute}, so fuzzy matching
+ * and the request's own model choice apply. Any other Mastra model passes through and
+ * manages its own credentials.
  *
- * The processor keeps each step's credential and route current. A durable run keeps the
- * model it started with, whose headers hold the original request's token, so steps after
- * a resume need the same endpoint with the resuming request's credential.
+ * Mastra resolves a model once and keeps it for the whole run, so it cannot see a cooldown
+ * that starts later or a renewed credential. The engine's route is therefore consulted
+ * before every step, and a failed step runs again on the next model with a prompt
+ * prepared for that model.
  */
-function resolveRunModel(
-  config: MastraPluginConfig,
-  def: AnyMastraAgentDefinition,
-): { model: AgentConfig["model"]; processor?: InputProcessor } {
+function resolveRunModel(config: MastraPluginConfig, def: AnyMastraAgentDefinition): RunModel {
   const effective = def.model ?? config.defaultModel;
   const modelIds = modelIdsOf(effective);
   if (!modelIds) return { model: effective as AgentConfig["model"] };
   const modelConfig = def.modelOverride === false ? { ...config, modelOverride: false } : config;
-  const selected = new WeakMap<object, readonly SelectedModel[]>();
-  const renewed = new WeakMap<object, Map<string, Promise<SelectedModel>>>();
-  const pausing = (entry: SelectedModel, requestContext: RequestContext): SelectedModel => ({
-    ...entry,
-    model: pausableModel(entry.model, modelCaller(config, requestContext)),
-  });
+  const runs = new WeakMap<object, RunRoute>();
+  const start = (requestContext: RequestContext, startWith?: string): RunRoute => {
+    const run: RunRoute = {
+      route: resolveModelRoute(modelConfig, requestContext, {
+        modelIds,
+        requiresTools: true,
+        ...(startWith ? { startWith } : {}),
+      }),
+      upgrade: requestContext.get(MASTRA_AI_DECIDE_UPGRADE_KEY),
+      used: false,
+    };
+    runs.set(requestContext, run);
+    void run.route.catch(() => {
+      if (runs.get(requestContext) === run) runs.delete(requestContext);
+    });
+    return run;
+  };
+  const current = ({ native }: ModelRoute, requestContext: RequestContext) =>
+    pausableModel(native.current.model, modelCaller(config, requestContext));
   return {
     model: async ({ requestContext }) => {
-      const models = (await buildModelList(modelConfig, requestContext, modelIds)).map((entry) =>
-        pausing(entry, requestContext),
-      );
-      selected.set(requestContext, models);
-      return fallbackEntries(models);
+      const route = await (runs.get(requestContext) ?? start(requestContext)).route;
+      route.record(requestContext);
+      return [modelEntry(current(route, requestContext))];
     },
     processor: {
       id: "databricks-run-model",
-      description:
-        "Records the model serving each step and uses the resuming request's credential after a run resumes.",
-      async processInputStep({ model: current, requestContext }) {
+      description: "Uses the engine's current model and the request's credential for each step.",
+      async processInputStep({ model: held, requestContext }) {
         if (!requestContext) return undefined;
-        const own = selected
-          .get(requestContext)
-          ?.find(({ model }) => model.modelId === current.modelId);
-        if (own) {
-          own.select(requestContext);
-          // Mastra also resolves a delegated agent's model for the resuming request, but the
-          // resumed run still holds the model it started with.
-          return current === (own.model as unknown)
-            ? undefined
-            : { model: own.model as unknown as ProcessInputStepResult["model"] };
+        let run = runs.get(requestContext) ?? start(requestContext, held.modelId);
+        let route = await run.route;
+        if (!run.used && route.native.current.model.modelId !== held.modelId) {
+          // A resumed run still holds the model it started with; keep its prompt cache.
+          run = start(requestContext, held.modelId);
+          route = await run.route;
+        } else if (
+          route.selection.kind === "ai-decide" &&
+          run.upgrade !== requestContext.get(MASTRA_AI_DECIDE_UPGRADE_KEY)
+        ) {
+          run = start(requestContext);
+          route = await run.route;
         }
-        const models = renewed.get(requestContext) ?? new Map<string, Promise<SelectedModel>>();
-        renewed.set(requestContext, models);
-        let next = models.get(current.modelId);
-        if (!next) {
-          next = continueModel(modelConfig, requestContext, current.modelId).then((entry) =>
-            pausing(entry, requestContext),
-          );
-          models.set(current.modelId, next);
-        }
-        const entry = await next;
-        entry.select(requestContext);
-        return { model: entry.model as unknown as ProcessInputStepResult["model"] };
+        run.used = true;
+        await route.native.prepare();
+        route.record(requestContext);
+        return {
+          model: current(route, requestContext) as unknown as ProcessInputStepResult["model"],
+        };
+      },
+    },
+    failover: {
+      id: "databricks-model-failover",
+      description: "Runs a failed step again on the engine's next model.",
+      async processAPIError({ requestContext }) {
+        const run = requestContext && runs.get(requestContext);
+        if (!run) return undefined;
+        return { retry: await (await run.route).native.advance() };
       },
     },
   };
+}
+
+/** Put model failover ahead of the agent's own error processors, which may wait and retry. */
+function withModelFailover(
+  configured: AgentConfig["errorProcessors"],
+  failover: ErrorProcessor | undefined,
+): Pick<AgentConfig, "errorProcessors"> {
+  if (!failover) return configured ? { errorProcessors: configured } : {};
+  if (typeof configured !== "function") {
+    return { errorProcessors: [failover, ...(configured ?? [])] };
+  }
+  return { errorProcessors: async (args) => [failover, ...(await configured(args))] };
 }
 
 /** Longest a workspace file tool is expected to need the user's credential. */

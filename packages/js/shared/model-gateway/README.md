@@ -15,12 +15,9 @@ const response = await client.listModels({ search: "claude sonnet" });
 const modelIds = "data" in response ? response.data.map((model) => model.id) : [];
 ```
 
-The catalogue includes the virtual `smart-router` chat model only when the
-gateway's memoized Databricks Smart Router probe succeeds. Its
-`capabilities.smart_router` field distinguishes it from concrete endpoints.
-Successful probes expire after five minutes by default and are also refreshed
-hourly in the background. A failed routed request invalidates a positive probe
-immediately so later model-list responses stop advertising the virtual model.
+The catalogue includes the virtual `ai-decide-*` chat models only when the
+gateway's Databricks AI Decide probe succeeds. Their `capabilities.ai_decide`
+field distinguishes them from concrete endpoints.
 
 In a browser, the client uses the active origin. Supply `baseUrl` in tests,
 server rendering, or any runtime without `globalThis.location`:

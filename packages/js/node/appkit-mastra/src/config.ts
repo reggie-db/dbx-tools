@@ -37,6 +37,7 @@ import {
   type GenieVisualizationMode,
   GenieVisualizationModeSchema,
 } from "@dbx-tools/shared-mastra";
+import type { ResolvedModelGatewayOptions } from "@dbx-tools/shared-model-gateway";
 import type { AgentConfig } from "@mastra/core/agent";
 import type {
   SkillSearchProcessorOptions,
@@ -430,6 +431,11 @@ export interface MastraPluginConfig extends BasePluginConfig {
    * Per-call `buildModel` overrides retain precedence.
    */
   modelWorkspaceClient?: WorkspaceClient;
+  /**
+   * Which AI Decide records a delegated agent uses. `"session"` (default) shares the
+   * delegating agent's model and upgrades; `"agent"` routes each delegation on its own task.
+   */
+  aiDecideSubagentScope?: ResolvedModelGatewayOptions["aiDecideSubagentScope"];
   /**
    * Fuzzy-match loose model names (`"claude sonnet"`) against the workspace's
    * Model Serving endpoints. Defaults to `true`; no env fallback.

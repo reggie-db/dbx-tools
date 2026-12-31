@@ -10,6 +10,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { invoke } from "@dbx-tools/model";
 import { parseRecord, trimToNull } from "@dbx-tools/shared-core";
 import {
+  APICallError,
   defaultSettingsMiddleware,
   type ImageModel,
   type LanguageModelMiddleware,
@@ -215,20 +216,27 @@ export function createDatabricksImageModel(
         },
       });
       const startedAt = new Date();
-      const response = await fetcher(
-        invoke.geminiGenerateContentUrl(options.host, options.modelId),
-        {
-          method: "POST",
-          headers: imageRequestHeaders(options.headers, headers),
-          body: JSON.stringify(body),
-          signal: abortSignal,
-        },
-      );
+      const url = invoke.geminiGenerateContentUrl(options.host, options.modelId);
+      const response = await fetcher(url, {
+        method: "POST",
+        headers: imageRequestHeaders(options.headers, headers),
+        body: JSON.stringify(body),
+        signal: abortSignal,
+      });
       if (!response.ok) {
-        const detail = (await response.text()).trim().slice(0, 1_000);
-        throw new Error(
-          `Databricks image generation failed with ${response.status}${detail ? `: ${detail}` : ""}`,
-        );
+        const responseBody = await response.text();
+        const detail = responseBody.trim().slice(0, 1_000);
+        const responseHeaders = Object.fromEntries(response.headers.entries());
+        delete responseHeaders["set-cookie"];
+        // The provider's own error type, so retries and cooldowns can classify it.
+        throw new APICallError({
+          message: `Databricks image generation failed with ${response.status}${detail ? `: ${detail}` : ""}`,
+          url,
+          requestBodyValues: body,
+          statusCode: response.status,
+          responseHeaders,
+          responseBody,
+        });
       }
       const parsed = GeminiGenerateContentResponseSchema.parse(await response.json());
       const images = parsed.candidates.flatMap(({ content }) =>

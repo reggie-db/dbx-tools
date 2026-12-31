@@ -25,7 +25,6 @@ import {
   credentialPauseProcessor,
   pausableCodeModeTransport,
 } from "../src/_credential-pause.ts";
-import { modelFetch } from "../src/_model-fetch.ts";
 import { buildAgents } from "../src/agents.ts";
 import { agentChatRoutes } from "../src/chat.ts";
 import { closeModelCatalogs } from "../src/model.ts";
@@ -619,19 +618,5 @@ describe("a run that uses the app's own credential", () => {
       ["Bearer first", "Bearer second"],
     );
     await mastra.shutdown();
-  });
-
-  it("keeps the token from other hosts", async () => {
-    const host = "https://workspace.cloud.databricks.com";
-    const user = signedIn(host, "app", 600_000).get(MASTRA_USER_KEY) as CallerUser;
-    const sent: Array<string | null> = [];
-    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-      sent.push(new Request(input as string, init).headers.get("authorization"));
-      return new Response();
-    }) as typeof fetch;
-    const send = modelFetch(user.executionContext.client as WorkspaceClient, host);
-    await send(`${host}/serving-endpoints/responses`, { method: "POST", body: "{}" });
-    await send("https://images.example.com/logo.png");
-    assert.deepEqual(sent, ["Bearer app", null]);
   });
 });

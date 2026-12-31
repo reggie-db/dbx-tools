@@ -13,7 +13,9 @@ import type { ModelCatalogClient, SelectionFeed } from "@dbx-tools/dbx-model-cat
 import {
   endpointCapabilities,
   expireModelServices,
+  image,
   modelCatalogPolicyRecordFor,
+  modelServices,
   modelCatalog,
   policy,
   selection,
@@ -56,6 +58,8 @@ export interface ModelRegistry {
    */
   profilesFor?(model: string): readonly number[] | undefined;
   selection?(): Promise<SelectionFeed>;
+  /** Image-generation targets, best first. They are never part of {@link list}. */
+  imageModels?(): Promise<ModelTarget[]>;
   search(query: string): Promise<ModelTarget[]>;
   resolve(model?: string, options?: ModelRegistryResolveOptions): Promise<ModelTarget | undefined>;
   refresh(): Promise<void>;
@@ -189,6 +193,22 @@ export class DatabricksModelRegistry implements ModelRegistry {
   async selection(): Promise<SelectionFeed> {
     const { catalog } = await this.availableCatalog();
     return structuredClone(await catalog.selection());
+  }
+
+  async imageModels(): Promise<ModelTarget[]> {
+    const { context, catalog } = await this.availableCatalog();
+    // A missing service listing still leaves the workspace's own image endpoints.
+    const services = await modelServices.listImageModelServices(context.client, {
+      ttlMs: this.ttlMs,
+    });
+    const candidates = image.imageGenerationModelCandidates(
+      await catalog.effectiveCatalog(),
+      services ?? [],
+    );
+    logger.debug("image models selected", {
+      models: candidates.map(({ modelId, source }) => ({ modelId, source })),
+    });
+    return candidates.map((candidate) => this.imageTarget(candidate));
   }
 
   async resolve(
@@ -516,6 +536,37 @@ export class DatabricksModelRegistry implements ModelRegistry {
     };
   }
 
+  /** A target that only generates images: no chat protocol or feature is advertised. */
+  private imageTarget({ modelId, catalog }: image.ImageGenerationModelCandidate): ModelTarget {
+    const target = this.target({
+      name: modelId,
+      displayName: catalog.name,
+      modelSource: "foundation",
+      catalog,
+    });
+    return {
+      ...target,
+      capabilities: {
+        ...target.capabilities,
+        responses: false,
+        openResponses: false,
+        chat: false,
+        anthropic: false,
+        embeddings: false,
+        aiGatewayCodex: false,
+        tools: false,
+        reasoning: false,
+        streaming: false,
+        parallelTools: false,
+        customTools: false,
+        structuredOutput: false,
+        webSearch: false,
+        applyPatch: false,
+      },
+      reasoningEfforts: [],
+    };
+  }
+
   private async context(): Promise<RegistryContext> {
     if (this.client) return clientContext(this.client, "injected");
     throw new Error("Model registry requires an explicit workspace client");
@@ -558,6 +609,7 @@ function positiveTtl(value = DEFAULT_CACHE_TTL_MS): number {
 
 function matchesResolveOptions(target: ModelTarget, options: ModelRegistryResolveOptions): boolean {
   if (options.requiresTools && !target.capabilities.tools) return false;
+  if (options.requiresImageInput && !target.capabilities.imageInput) return false;
   if (options.requiresStructuredOutput && !target.capabilities.structuredOutput) return false;
   if (options.liveOnly && target.endpoint?.state === "NOT_READY") return false;
   if (options.requiresForcedToolChoice && target.capabilities.forcedToolChoice === false) {

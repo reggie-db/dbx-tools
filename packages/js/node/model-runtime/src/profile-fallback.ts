@@ -106,6 +106,8 @@ export interface ProfileAvailableResult {
   readonly response?: Response;
   readonly profileIndex?: number;
   readonly retryAfterMs?: number;
+  /** Where `retryAfterMs` came from, when this call received the 429 that set it. */
+  readonly retryAfterSource?: ModelGatewayRateLimit["source"];
   readonly exhausted: boolean;
 }
 
@@ -252,6 +254,7 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
     let lastIndex: number | undefined;
     let lastFailure: unknown;
     let failed = false;
+    const sources = new Map<number, ModelGatewayRateLimit["source"]>();
     for (let index = 0; index < profiles.length; index += 1) {
       if (signal.aborted) throw signal.reason ?? new Error("Model request aborted");
       const profile = profiles[index]!;
@@ -330,6 +333,7 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
         const rateLimit = await (dispatched.rateLimit?.(this.now(), cooldownPolicy) ??
           profileRateLimit(null, undefined, this.now(), cooldownPolicy));
         this.cooldowns.set(key, this.now() + rateLimit.retryAfterMs);
+        sources.set(index, rateLimit.source);
         options.onRateLimit?.({
           model,
           profileIndex: index,
@@ -358,6 +362,7 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
     // With no 429 to return and no cooldown to wait for, every eligible profile
     // failed before reaching the model: surface that failure, not "rate limited".
     if (failed && !lastDispatch && !cooldown) throw lastFailure;
+    const retryAfterSource = cooldown && sources.get(cooldown.profileIndex);
     return {
       ...(lastDispatch ? { value: lastDispatch.value } : {}),
       ...(lastIndex !== undefined
@@ -366,6 +371,7 @@ export class ProfileFallback<P extends FallbackProfile = ModelGatewayProfile> {
           ? { profileIndex: cooldown.profileIndex }
           : {}),
       ...(cooldown ? { retryAfterMs: cooldown.retryAfterMs } : {}),
+      ...(retryAfterSource ? { retryAfterSource } : {}),
       exhausted: true,
     };
   }

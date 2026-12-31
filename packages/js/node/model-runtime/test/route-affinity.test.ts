@@ -153,6 +153,38 @@ describe("routingSession", () => {
     assert.equal(anthropic.agent, "agent-1");
   });
 
+  it("treats a thread id equal to the session id as the lead", async () => {
+    const lead = await routingSession(
+      "openai-chat",
+      messages,
+      new Headers({ "session-id": "s1", "thread-id": "s1" }),
+    );
+    assert.equal(lead.key, "s1");
+    assert.equal(lead.agent, undefined);
+    const subagent = await routingSession(
+      "openai-chat",
+      messages,
+      new Headers({ "session-id": "s1", "thread-id": " t2 " }),
+    );
+    assert.equal(subagent.agent, "t2");
+  });
+
+  it("reads a Codex guardian review as a subagent of the lead session", async () => {
+    // Headers sent by Codex 0.175.0 auto-review: the lead's session, a thread of its own.
+    const review = await routingSession(
+      "openai-chat",
+      messages,
+      new Headers({
+        "session-id": "lead",
+        "thread-id": "review",
+        "x-openai-subagent": "guardian",
+        "x-codex-parent-thread-id": "lead",
+      }),
+    );
+    assert.equal(review.key, "lead");
+    assert.equal(review.agent, "review");
+  });
+
   it("falls back to a non-addressable prompt hash that never contains prompt text", async () => {
     const session = await routingSession("openai-chat", messages, new Headers());
     assert.equal(session.addressable, false);

@@ -146,6 +146,7 @@
             "./test/gateway-events.test.ts",
             "./test/gateway.test.ts",
             "./test/models.test.ts",
+            "./test/native-execution.test.ts",
             "./test/profile-fallback.test.ts",
             "./test/registry-forced-tool-choice.test.ts",
             "./test/registry.test.ts",

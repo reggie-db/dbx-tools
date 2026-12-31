@@ -8,19 +8,26 @@ import { MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import type { ExecutionContextLike } from "@dbx-tools/appkit";
 import { aiDecideVirtualEndpoint } from "@dbx-tools/model-runtime";
 import { AI_DECIDE_PATH } from "@dbx-tools/model";
-import { isRecord } from "@dbx-tools/shared-core";
+import { isRecord, logger } from "@dbx-tools/shared-core";
 import { AiDecideRequestSchema, type ServingEndpointSummary } from "@dbx-tools/shared-model";
-import { RequestContext } from "@mastra/core/request-context";
+import { MASTRA_THREAD_ID_KEY, RequestContext } from "@mastra/core/request-context";
+import { createTool } from "@mastra/core/tools";
+import { z } from "zod";
 
 // oxlint-disable-next-line dbx-tools/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
+// oxlint-disable-next-line dbx-tools/no-relative-packages -- Reuse the engine's scripted upstream replies.
+import { upstreamResponse } from "../../model-runtime/test/fixtures/upstream.ts";
+import { buildAgents } from "../src/agents.ts";
+import type { MastraPluginConfig } from "../src/config.ts";
 import {
   buildImageModels,
   buildModel,
   closeModelCatalogs,
   evictModelEndpoints,
   listModelEndpoints,
+  requestAiDecideUpgrade,
   resolveDefaultModelId,
   resolveModelWorkspaceClient,
   RESPONSES_PROVIDER_OPTIONS,
@@ -71,43 +78,16 @@ describe("Mastra serving API selection", () => {
   });
 
   it("builds image models only from accessible Unity Gateway services", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "dbx-image-catalog-"));
-    const catalogPath = join(directory, "catalog.json");
-    const record = fixtureCatalogRecord("databricks-image-test", {
-      aliases: ["system.ai.databricks-image-test"],
-      type: "image",
-      modalities: { input: ["text", "image"], output: ["text", "image"] },
-      use_cases: ["image generation"],
-    });
-    const { id, ...model } = record;
-    await writeFile(
-      catalogPath,
-      JSON.stringify({
-        schema_version: 16,
-        updated_at: "2026-12-05T00:00:00Z",
-        models: { [id]: model },
+    const restoreCatalog = await useCatalog([
+      fixtureCatalogRecord("databricks-image-test", {
+        aliases: ["system.ai.databricks-image-test"],
+        type: "image",
+        modalities: { input: ["text", "image"], output: ["text", "image"] },
+        use_cases: ["image generation"],
       }),
-    );
-    await writeFile(
-      join(directory, "search-index.json"),
-      JSON.stringify({
-        schema_version: 1,
-        catalog_schema_version: 16,
-        updated_at: "2026-12-05T00:00:00Z",
-        weights: {
-          relevance: 1,
-          leaderboard: 0,
-          benchmark: 0,
-          version: 0,
-          freshness: 0,
-          lifecycle: 0,
-        },
-        documents: [],
-      }),
-    );
-    const previousCatalogPath = process.env.DBX_MODEL_CATALOG_PATH;
-    process.env.DBX_MODEL_CATALOG_PATH = catalogPath;
-    const requests: Array<{ path: string; query?: Record<string, string> }> = [];
+    ]);
+    const requests: string[] = [];
+    const previousFetch = globalThis.fetch;
     const host = new URL(`https://${crypto.randomUUID()}.cloud.databricks.com`);
     const client = {
       getHost: () => Promise.resolve(host),
@@ -115,34 +95,32 @@ describe("Mastra serving API selection", () => {
         headers.set("authorization", "Bearer test");
         return Promise.resolve();
       },
-      request: (request: { path: string; query?: Record<string, string> }) => {
-        requests.push(request);
-        return Promise.resolve(
-          Response.json({
-            model_services: [
-              {
-                name: "model-services/system.ai.image-service",
-                config: {
-                  routing: {
-                    destinations: [
-                      {
-                        name: "system.ai.databricks-image-test",
-                        pay_per_token_config: {
-                          model: "models/system.ai.databricks-image-test",
-                        },
-                      },
-                    ],
-                  },
-                },
-              },
-            ],
-          }),
-        );
-      },
       modelServing: {
         listInferenceEndpoints: () => Promise.resolve({ endpoints: [] }),
       },
     } as unknown as WorkspaceClient;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const { url } = new Request(input as string, init);
+      if (!url.includes("/unity-catalog/model-services")) return Response.json({ endpoints: [] });
+      requests.push(url);
+      return Response.json({
+        model_services: [
+          {
+            name: "model-services/system.ai.image-service",
+            config: {
+              routing: {
+                destinations: [
+                  {
+                    name: "system.ai.databricks-image-test",
+                    pay_per_token_config: { model: "models/system.ai.databricks-image-test" },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      });
+    }) as typeof fetch;
 
     try {
       await closeModelCatalogs();
@@ -151,18 +129,14 @@ describe("Mastra serving API selection", () => {
         models.map(({ modelId }) => modelId),
         ["system.ai.image-service"],
       );
-      assert.deepEqual(requests, [
-        {
-          method: "GET",
-          path: "/api/2.1/unity-catalog/model-services",
-          query: { parent: "schemas/system.ai", page_size: "100", view: "FULL" },
-        },
-      ]);
+      const [listed] = requests.map((url) => new URL(url));
+      assert.equal(listed?.pathname, "/api/2.1/unity-catalog/model-services");
+      assert.equal(listed?.searchParams.get("parent"), "schemas/system.ai");
+      assert.equal(listed?.searchParams.get("view"), "FULL");
     } finally {
+      globalThis.fetch = previousFetch;
       await closeModelCatalogs();
-      if (previousCatalogPath === undefined) delete process.env.DBX_MODEL_CATALOG_PATH;
-      else process.env.DBX_MODEL_CATALOG_PATH = previousCatalogPath;
-      await rm(directory, { force: true, recursive: true });
+      await restoreCatalog();
     }
   });
 
@@ -373,6 +347,138 @@ describe("Mastra serving API selection", () => {
       globalThis.fetch = previousFetch;
     }
   });
+
+  for (const upgrades of [false, true]) {
+    it(`asks AI Decide once per run${upgrades ? ", and again after a model upgrade" : ""}`, async () => {
+      const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
+      // Ordered weakest first: only a stronger measured model can satisfy an upgrade.
+      const ids = ["databricks-gpt-small", "databricks-gpt-large"];
+      const restoreCatalog = await useCatalog(
+        ids.map((id, level) =>
+          fixtureCatalogRecord(id, {
+            evidence: [
+              {
+                id,
+                source: "fixture",
+                source_model: id,
+                dataset: "artificial-analysis",
+                name: "intelligence_index",
+                score: 50,
+                usable: true,
+                sources: [],
+                fetched_at: "2026-12-01T00:00:00Z",
+                metadata: { capability_revision: 1, capability_level: level },
+              },
+            ],
+          }),
+        ),
+      );
+      const client = {
+        ...(workspaceClient(ids) as object),
+        getHost: () => Promise.resolve(new URL(host)),
+      } as unknown as WorkspaceClient;
+      let decisions = 0;
+      let lookups = 0;
+      const served: string[] = [];
+      mock.method(
+        globalThis,
+        "fetch",
+        async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
+          const request = new Request(input as string, init);
+          if (request.method === "GET") return Response.json({ object: "list", data: [] });
+          if (new URL(request.url).pathname === AI_DECIDE_PATH) {
+            const { questions } = AiDecideRequestSchema.parse(await request.json());
+            const { selection } = questions;
+            assert.ok(selection?.type === "choice");
+            // Pick a different model for each decision.
+            const wanted = ids[decisions++];
+            const choice = Object.entries(selection.criteria).find(([, text]) =>
+              text.includes(wanted!),
+            )?.[0];
+            return Response.json({
+              response: {
+                answers: {
+                  selection: {
+                    type: "choice",
+                    choice: choice ?? Object.keys(selection.criteria)[0],
+                    confidence: 0.9,
+                  },
+                },
+              },
+              metadata: { version: "2.0" },
+              error_message: null,
+            });
+          }
+          const text = JSON.stringify(await request.json());
+          const model = ids.find((id) => request.url.includes(id) || text.includes(id))!;
+          served.push(model);
+          return upstreamResponse(
+            request.url.endsWith("/responses") ? "responses" : "chat",
+            served.length === 1
+              ? { calls: [{ id: "call-1", name: "lookup", input: {} }] }
+              : { text: "Done." },
+          );
+        },
+      );
+      try {
+        const config: MastraPluginConfig = { modelWorkspaceClient: client };
+        const built = await buildAgents({
+          config: {
+            ...config,
+            agentMaxStepsCheck: false,
+            genieOne: false,
+            workspaceSkills: false,
+            backgroundTurns: false,
+            agents: {
+              assistant: {
+                instructions: "Answer.",
+                ambientTools: false,
+                codeMode: false,
+                workspace: () => undefined,
+                model: "ai-decide-auto",
+                tools: () => ({
+                  lookup: createTool({
+                    id: "lookup",
+                    description: "Look up.",
+                    inputSchema: z.object({}),
+                    execute: async (_input, context) => {
+                      lookups += 1;
+                      if (upgrades) {
+                        await requestAiDecideUpgrade(context.requestContext!, config, {
+                          reason: "The task needs planning.",
+                        });
+                      }
+                      return "found";
+                    },
+                  }),
+                }),
+              },
+            },
+          },
+          context: undefined,
+          log: logger("test/model"),
+        });
+        const requestContext = new RequestContext();
+        requestContext.set(MASTRA_THREAD_ID_KEY, crypto.randomUUID());
+        requestContext.set(MASTRA_MODEL_ROUTING_INPUT_KEY, {
+          messages: [{ role: "user", content: "Look it up." }],
+        });
+        const run = await built.agents.assistant!.stream("Look it up.", { requestContext });
+        assert.equal(await run.text, "Done.");
+        assert.equal(lookups, 1);
+        assert.equal(decisions, upgrades ? 2 : 1);
+        assert.equal(served.length, 2);
+        assert.equal(served[0] === served[1], !upgrades);
+        const route = requestContext.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute;
+        assert.equal(route.model, served[1]);
+        assert.equal(route.selection, "ai-decide");
+      } finally {
+        mock.restoreAll();
+        await closeModelCatalogs();
+        await restoreCatalog();
+      }
+    });
+  }
 
   it("keeps internal model tiers independent from the request model override", async () => {
     const previousEndpoint = process.env.DATABRICKS_SERVING_ENDPOINT_NAME;
@@ -670,6 +776,47 @@ describe("model catalog credentials", () => {
     assert.deepEqual(listed, ["token-a", "token-b"]);
   });
 });
+
+/** Serve a temporary model catalog; the result restores the previous one. */
+async function useCatalog(
+  records: readonly ReturnType<typeof fixtureCatalogRecord>[],
+): Promise<() => Promise<void>> {
+  const directory = await mkdtemp(join(tmpdir(), "dbx-model-catalog-"));
+  const catalogPath = join(directory, "catalog.json");
+  const updatedAt = "2026-12-05T00:00:00Z";
+  await writeFile(
+    catalogPath,
+    JSON.stringify({
+      schema_version: 16,
+      updated_at: updatedAt,
+      models: Object.fromEntries(records.map(({ id, ...model }) => [id, model])),
+    }),
+  );
+  await writeFile(
+    join(directory, "search-index.json"),
+    JSON.stringify({
+      schema_version: 1,
+      catalog_schema_version: 16,
+      updated_at: updatedAt,
+      weights: {
+        relevance: 1,
+        leaderboard: 0,
+        benchmark: 0,
+        version: 0,
+        freshness: 0,
+        lifecycle: 0,
+      },
+      documents: [],
+    }),
+  );
+  const previous = process.env.DBX_MODEL_CATALOG_PATH;
+  process.env.DBX_MODEL_CATALOG_PATH = catalogPath;
+  return async () => {
+    if (previous === undefined) delete process.env.DBX_MODEL_CATALOG_PATH;
+    else process.env.DBX_MODEL_CATALOG_PATH = previous;
+    await rm(directory, { force: true, recursive: true });
+  };
+}
 
 function workspaceClient(names: readonly string[]): WorkspaceClient {
   return {

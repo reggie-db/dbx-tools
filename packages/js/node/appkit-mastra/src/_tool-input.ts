@@ -1,7 +1,7 @@
 /**
  * Complete the Mastra-to-AI-SDK UI boundary without inventing tool arguments.
  *
- * Mastra AI SDK 1.12.1 maps optional payload.args to required UI input, even
+ * Mastra AI SDK 1.12.4 maps optional payload.args to required UI input, even
  * when undefined. Its converter has no invalid-input branch or configuration.
  * Keep this separate from model execution: recovered display input must never
  * cause a tool to execute.
@@ -10,18 +10,15 @@
  */
 
 import { RATE_LIMITED_TEXT } from "@dbx-tools/shared-mastra";
-import type { handleChatStream } from "@mastra/ai-sdk";
+import type { UIMessageChunk } from "ai";
 
 import { RESPONSE_FAILED_TEXT, TOOL_FAILED_TEXT } from "./_chat-errors.ts";
 
-type ChatStream = Awaited<ReturnType<typeof handleChatStream>>;
-type ChatStreamChunk = ChatStream extends ReadableStream<infer Chunk> ? Chunk : never;
-
 /** Preserve real inputs and report missing or unparseable arguments as errors. */
-export function buildToolInputTransform(): TransformStream<ChatStreamChunk, ChatStreamChunk> {
+export function buildToolInputTransform(): TransformStream<UIMessageChunk, UIMessageChunk> {
   const pending = new Map<string, string>();
   const rejected = new Set<string>();
-  const endPending = (controller: TransformStreamDefaultController<ChatStreamChunk>) => {
+  const endPending = (controller: TransformStreamDefaultController<UIMessageChunk>) => {
     for (const toolCallId of pending.keys()) {
       controller.enqueue({
         type: "error",

@@ -54,6 +54,12 @@ export const AI_DECIDE_SOURCE_HEADER = "x-dbx-tools-ai-decide-source";
 /** Client-supplied routing session, present only when the session routes can address it. */
 export const AI_DECIDE_SESSION_HEADER = "x-dbx-tools-ai-decide-session";
 
+/** Response header naming the subagent whose routing records served the request. */
+export const AI_DECIDE_AGENT_HEADER = "x-dbx-tools-ai-decide-agent";
+
+/** Query parameter that addresses one subagent on the session and upgrade routes. */
+export const AI_DECIDE_AGENT_QUERY = "agent";
+
 /** Public service handling this decision, distinct from its underlying model. */
 export const AI_DECIDE_SERVICE_HEADER = "x-dbx-tools-ai-decide-service";
 
@@ -152,6 +158,11 @@ export type AiDecideAffinity = z.infer<typeof AiDecideAffinitySchema>;
 export const AiDecideSessionResponseSchema = z
   .object({
     session: z.string().min(1).describe("Client-supplied routing session identifier."),
+    agent: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Subagent whose records these are; absent for the session's own records."),
     affinities: z.array(AiDecideAffinitySchema).describe("Sticky routing per requested tier."),
     upgrade: AiDecideUpgradeSchema.optional().describe("Capability floor, when one was requested."),
     decisions: z
@@ -200,6 +211,8 @@ export const AiDecideDecisionSummarySchema = AiDecideObservationSchema.pick({
   decidedAt: true,
   tier: true,
   source: true,
+  subagent: true,
+  unreadableAgentMessages: true,
   selectedModel: true,
   reasoningEffort: true,
   confidence: true,

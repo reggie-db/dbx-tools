@@ -60,3 +60,22 @@ describe("browser model-gateway client", () => {
     );
   });
 });
+
+describe("AI Decide subagent addressing", () => {
+  it("adds the agent query only when a subagent is named", async () => {
+    const urls: string[] = [];
+    const client = createModelGatewayClient({
+      baseUrl: "https://gateway.example",
+      fetch: async (input) => {
+        urls.push(String(input));
+        return Response.json({ session: "s1", affinities: [], decisions: [] });
+      },
+    });
+    await client.aiDecideSession("s1");
+    await client.aiDecideSessionSummary("s1", undefined, { agent: "a1" });
+    assert.deepEqual(urls, [
+      "https://gateway.example/v1/ai-decide/sessions/s1",
+      "https://gateway.example/v1/ai-decide/sessions/s1?view=summary&agent=a1",
+    ]);
+  });
+});

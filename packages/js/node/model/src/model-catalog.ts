@@ -234,8 +234,8 @@ export function servingEndpointSummaries(
     };
     const identities = endpoint.identities.map(({ value }) => value);
     // Foundation identities such as `system.ai.databricks-gpt-6-luna` name the
-    // Unity Gateway service `system.ai.gpt-6-luna`; Smart Router and Unified
-    // Responses accept only the normalized service name. The catalog links a
+    // Unity Gateway service `system.ai.gpt-6-luna`; Unified
+    // Responses accepts only the normalized service name. The catalog links a
     // serving endpoint to its listed service, whose name wins over a legacy
     // identity such as `system.ai.llama_v3_3_70b_instruct`.
     const serviceName = modelServiceName(

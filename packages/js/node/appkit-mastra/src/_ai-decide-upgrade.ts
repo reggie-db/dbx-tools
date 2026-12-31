@@ -16,11 +16,10 @@ import {
 } from "@dbx-tools/shared-model-gateway";
 import type { InputProcessor, ProcessInputStepResult } from "@mastra/core/processors";
 import type { RequestContext } from "@mastra/core/request-context";
-import { MASTRA_THREAD_ID_KEY } from "@mastra/core/request-context";
 import { createTool } from "@mastra/core/tools";
 
 import type { MastraPluginConfig } from "./config.ts";
-import { requestAiDecideUpgrade } from "./model.ts";
+import { aiDecideSessionOf, requestAiDecideUpgrade } from "./model.ts";
 import {
   MASTRA_MODEL_OVERRIDE_KEY,
   MASTRA_MODEL_ROUTE_KEY,
@@ -56,7 +55,7 @@ export function aiDecideUpgradeProcessor(config: MastraPluginConfig): InputProce
 }
 
 function routedByAiDecide(context: RequestContext | undefined): boolean {
-  if (!context || typeof context.get(MASTRA_THREAD_ID_KEY) !== "string") return false;
+  if (!context || !aiDecideSessionOf(context)) return false;
   const route = context.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute | undefined;
   return (
     route?.selection === "ai-decide" ||
