@@ -24,8 +24,17 @@ import type {
   OpenAIModelListResponse,
 } from "@dbx-tools/shared-model-gateway";
 
-const CODEX_BASE_INSTRUCTIONS =
-  "You are a coding agent. Follow the user's instructions and use the available tools to work in the current repository.";
+/**
+ * Codex sends this as the system prompt for every gateway model. Codex's own
+ * prompt asks its models for progress updates; without the same request,
+ * models such as Claude chain tool calls and stay silent until the end.
+ */
+const CODEX_BASE_INSTRUCTIONS = [
+  "You are a coding agent. Follow the user's instructions and use the available tools to work in the current repository.",
+  "Keep the user informed while you work. Before a group of related tool calls, write one or two short sentences saying what you are about to do and why.",
+  "After a finding or result that changes the plan, report the progress in a sentence before continuing.",
+  "Skip an update for a trivial single read, and end with a concise summary of what changed and what is left.",
+].join(" ");
 const CODEX_VIRTUAL_PRIORITY_BASE = 9_000;
 const CODEX_MODEL_PRIORITY_BASE = 10_000;
 /**

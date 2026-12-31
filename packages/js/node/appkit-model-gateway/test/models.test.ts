@@ -259,6 +259,15 @@ describe("model gateway catalogue", () => {
     );
   });
 
+  it("asks Codex models for short progress updates around tool calls", () => {
+    const codex = listModelsPayload([catalogTarget("databricks-claude-sonnet-5-6")], {
+      codex: true,
+    }).models[0];
+    assert.ok(codex);
+    assert.match(codex.base_instructions, /before .*tool calls/i);
+    assert.match(codex.base_instructions, /progress/i);
+  });
+
   it("sorts OpenAI models as major-provider families, other chat, then embeddings", () => {
     const payload = listModelsPayload(
       [

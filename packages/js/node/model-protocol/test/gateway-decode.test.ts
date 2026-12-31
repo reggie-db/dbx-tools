@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { modelMessageSchema } from "ai";
+import { modelMessageSchema, type ModelMessage } from "ai";
 
 import {
   decodeGatewayMessages,
@@ -108,6 +108,116 @@ describe("gateway protocol decoding", () => {
 
     assert.equal(normalized.duplicateItems, 0);
     assert.deepEqual(normalized.body.input, [message, message]);
+  });
+});
+
+describe("gateway tool result pairing", () => {
+  const call = (id: string, name = "exec_command") => ({
+    type: "function_call",
+    call_id: id,
+    name,
+    arguments: "{}",
+  });
+  const output = (id: string) => ({
+    type: "function_call_output",
+    call_id: id,
+    output: `ran ${id}`,
+  });
+  /** Each tool call id in order, and the id of every tool result that follows its call. */
+  const shape = (messages: readonly ModelMessage[]) =>
+    messages.flatMap((message) =>
+      Array.isArray(message.content)
+        ? message.content.flatMap((part) =>
+            part.type === "tool-call"
+              ? [`call:${part.toolCallId}`]
+              : part.type === "tool-result"
+                ? [`result:${part.toolCallId}`]
+                : [],
+          )
+        : [`${message.role}`],
+    );
+
+  it("answers unanswered calls and moves late results up to their calls", () => {
+    // Codex history: two responses of two calls each, only the exec_command calls answered.
+    const decoded = decodeGatewayRequest("openai-responses", {
+      input: [
+        { type: "message", role: "user", content: "Fix the collector" },
+        call("patch-1", "apply_patch"),
+        call("exec-1"),
+        { type: "message", role: "assistant", content: "Checking tests." },
+        call("patch-2", "apply_patch"),
+        call("exec-2"),
+        output("exec-1"),
+        output("exec-2"),
+        { type: "message", role: "user", content: "resume" },
+      ],
+    });
+    assert.deepEqual(shape(decoded.messages), [
+      "user",
+      "call:patch-1",
+      "call:exec-1",
+      "assistant",
+      "call:patch-2",
+      "call:exec-2",
+      "result:patch-1",
+      "result:exec-1",
+      "result:patch-2",
+      "result:exec-2",
+      "user",
+    ]);
+    const missing = decoded.messages.flatMap((message) =>
+      message.role === "tool"
+        ? message.content.flatMap((part) =>
+            part.type === "tool-result" && part.toolCallId === "patch-1" ? [part] : [],
+          )
+        : [],
+    );
+    assert.equal(missing[0]?.toolName, "apply_patch");
+    assert.match(JSON.stringify(missing[0]?.output), /No result was recorded/);
+    assert.equal(modelMessageSchema.array().safeParse(decoded.messages).success, true);
+  });
+
+  it("puts each result right after the calls it answers when the client sends them later", () => {
+    const decoded = decodeGatewayRequest("openai-responses", {
+      input: [
+        call("a"),
+        { type: "message", role: "user", content: "interrupt" },
+        output("a"),
+        { type: "message", role: "user", content: "next" },
+      ],
+    });
+    assert.deepEqual(shape(decoded.messages), ["call:a", "result:a", "user", "user"]);
+  });
+
+  it("drops a result whose call is not in the conversation", () => {
+    const decoded = decodeGatewayRequest("openai-chat", {
+      messages: [
+        { role: "user", content: "hi" },
+        { role: "tool", tool_call_id: "gone", content: "stale" },
+        { role: "user", content: "again" },
+      ],
+    });
+    assert.deepEqual(shape(decoded.messages), ["user", "user"]);
+  });
+
+  it("leaves well-formed parallel calls and a trailing unanswered call unchanged", () => {
+    const input = [
+      { type: "message", role: "user", content: "go" },
+      call("a"),
+      call("b"),
+      output("a"),
+      output("b"),
+      call("c"),
+    ];
+    const decoded = decodeGatewayRequest("openai-responses", { input });
+    assert.deepEqual(shape(decoded.messages), [
+      "user",
+      "call:a",
+      "call:b",
+      "result:a",
+      "result:b",
+      "call:c",
+    ]);
   });
 });
 

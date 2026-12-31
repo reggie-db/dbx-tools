@@ -151,7 +151,7 @@ const decodedConversations = new WeakMap<
  * conversation. The result is cached against the conversation array itself
  * (`input` or `messages`) and its system preamble, so AI Decide's decode and
  * the chosen model's translation share one decode, while a per-attempt body
- * that replaces the conversation (a forced-tool note, for one) decodes fresh.
+ * that replaces the conversation decodes fresh.
  * Nothing is added to the body, so nothing needs removing before it is sent.
  */
 export function decodeGatewayMessages(
@@ -176,7 +176,7 @@ export function decodeGatewayMessages(
         : decodeChatMessages(body);
   const messages: readonly ModelMessage[] = modelMessageSchema
     .array()
-    .parse(consolidateSystemMessages(raw));
+    .parse(pairToolResults(consolidateSystemMessages(raw)));
   if (key) decodedConversations.set(key, { protocol, preamble, messages });
   return messages;
 }
@@ -514,6 +514,63 @@ function responseItemIdentity(value: unknown): string | undefined {
     return `${type}:call:${callId}`;
   }
   return undefined;
+}
+
+/** Result text for a tool call the client's history never answered. */
+const UNRECORDED_TOOL_RESULT = "No result was recorded for this tool call.";
+
+/**
+ * Put every tool result right after the assistant turn that made its call.
+ * Anthropic rejects a tool call whose result is not in the next message, and
+ * a client history can break that rule: Codex has sent calls with no output,
+ * and outputs after a later turn's calls. A run of assistant messages is one
+ * turn. Its results follow it in call order; a call with no result gets
+ * {@link UNRECORDED_TOOL_RESULT}, and a result with no call is dropped. A
+ * final turn with no later message stays as sent, so pending calls are not
+ * answered. Well-formed conversations come out unchanged.
+ */
+function pairToolResults(messages: readonly ModelMessage[]): ModelMessage[] {
+  const results = new Map<string, ModelMessage>();
+  for (const message of messages) {
+    if (message.role !== "tool") continue;
+    for (const part of message.content) {
+      if (part.type === "tool-result") {
+        results.set(part.toolCallId, { role: "tool", content: [part] });
+      }
+    }
+  }
+  const paired: ModelMessage[] = [];
+  let index = 0;
+  while (index < messages.length) {
+    const message = messages[index]!;
+    if (message.role === "tool") {
+      index += 1;
+      continue;
+    }
+    if (message.role !== "assistant") {
+      paired.push(message);
+      index += 1;
+      continue;
+    }
+    const calls: Array<{ readonly toolCallId: string; readonly toolName: string }> = [];
+    while (index < messages.length && messages[index]!.role === "assistant") {
+      const turn = messages[index]!;
+      paired.push(turn);
+      if (Array.isArray(turn.content)) {
+        for (const part of turn.content) {
+          if (part.type === "tool-call") calls.push(part);
+        }
+      }
+      index += 1;
+    }
+    const later = messages.slice(index).some((next) => next.role !== "tool");
+    for (const { toolCallId, toolName } of calls) {
+      const result = results.get(toolCallId);
+      if (result) paired.push(result);
+      else if (later) paired.push(toolResultMessage(toolCallId, toolName, UNRECORDED_TOOL_RESULT));
+    }
+  }
+  return paired;
 }
 
 function consolidateSystemMessages(messages: readonly ModelMessage[]): ModelMessage[] {
