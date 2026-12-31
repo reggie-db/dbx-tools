@@ -4,7 +4,7 @@
  * @module
  */
 import { randomUUID } from "node:crypto";
-import { normalizeModelContext, truncateModelText } from "@dbx-tools/model-gateway";
+import { normalizeModelContext, truncateModelText } from "@dbx-tools/model-runtime";
 import { invokeAiDecide } from "@dbx-tools/model";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";

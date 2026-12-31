@@ -121,7 +121,7 @@ const INTERNAL_DEPENDENCY_EXCEPTIONS = new Map<string, string>([
     "The public model catalog is released from the separate dbx-model-catalog repository.",
   ],
   [
-    "@dbx-tools/model-gateway:dependencies:@dbx-tools/dbx-model-catalog",
+    "@dbx-tools/model-runtime:dependencies:@dbx-tools/dbx-model-catalog",
     "The public model catalog is released from the separate dbx-model-catalog repository.",
   ],
   [

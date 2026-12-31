@@ -105,7 +105,7 @@ Add a dbx-tools plugin for behavior outside that native surface:
   hosts Mastra agents.
 - [@dbx-tools/appkit-lakebox](../packages/js/node/appkit-lakebox/README.md)
   adds per-user Lakebox workloads.
-- [@dbx-tools/appkit-model-gateway](../packages/js/node/appkit-model-gateway/README.md)
+- [@dbx-tools/model-gateway](../packages/js/node/model-gateway/README.md)
   exposes OpenAI, Anthropic, embedding, and Codex routes.
 - [@dbx-tools/appkit-memory](../packages/js/node/appkit-memory/README.md)
   adds Databricks-first durable memory tools.

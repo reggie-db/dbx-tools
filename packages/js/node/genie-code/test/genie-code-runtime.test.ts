@@ -4,10 +4,7 @@ import { describe, it } from "node:test";
 import type { AuthClient, DatabricksAuthOptions } from "@dbx-tools/auth";
 import { configUtils, type BinContext } from "@dbx-tools/core";
 import { AuthType, TargetKind } from "@dbx-tools/shared-auth";
-import {
-  AI_DECIDE_MODEL_IDS,
-  virtualModelAliases,
-} from "@dbx-tools/shared-model-gateway";
+import { AI_DECIDE_MODEL_IDS, virtualModelAliases } from "@dbx-tools/shared-model-gateway";
 
 import { RUNNER_OPTIONS_KEY } from "../src/runner.ts";
 import {

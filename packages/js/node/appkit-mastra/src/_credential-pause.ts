@@ -18,7 +18,7 @@ import {
   stampedCaller,
   withCaller,
 } from "@dbx-tools/appkit";
-import type { DatabricksLanguageModel } from "@dbx-tools/model-protocol";
+import type { DatabricksLanguageModel } from "@dbx-tools/model-transport";
 import { ReauthResumeDataSchema, ReauthSuspendPayloadSchema } from "@dbx-tools/shared-core";
 import type { InputProcessor, ProcessInputStepResult } from "@mastra/core/processors";
 import { type CodeModeTransport, createTool } from "@mastra/core/tools";

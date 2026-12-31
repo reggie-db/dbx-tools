@@ -44,7 +44,6 @@
     "src/**/*.tsx",
     "index.ts",
     "index.*.ts",
-    "scripts/**/*.ts",
     "index*.ts"
   ],
   "exclude": [

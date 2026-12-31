@@ -105,7 +105,7 @@ Repeated profiles form an ordered failover list. A request tries the profiles
 that advertise the selected model in declaration order. An HTTP 429 cools down
 that workspace and model id, and the gateway returns to the first profile after
 the retry interval expires. The
-[model gateway guide](../../node/appkit-model-gateway) describes routing,
+[model gateway guide](../../node/model-gateway) describes routing,
 AI Decide, and failover.
 
 Point an OpenAI-compatible client at
@@ -130,8 +130,8 @@ dbx model-gateway service install
 dbx model-gateway service status
 ```
 
-Embed [@dbx-tools/appkit-model-gateway](../../node/appkit-model-gateway)
-instead when the gateway belongs inside an AppKit application.
+Use [@dbx-tools/model-runtime](../../node/model-runtime) in applications that
+need model inference without an HTTP listener.
 
 ## Run Genie Code
 
@@ -176,8 +176,7 @@ dbx genie --model claude -- exec --ephemeral "Review this repository."
 ```
 
 Select `ai-decide-auto` to let AI Decide choose a concrete workspace model for
-each request. The other AI Decide ids and `smart-router` select other routing
-policies over the same gateway:
+each request. Tier-specific AI Decide IDs restrict selection to a catalog tier:
 
 ```sh
 dbx genie --model ai-decide-auto
@@ -339,18 +338,18 @@ generation.
 
 Each command is a thin parser over a package you can import directly:
 
-| Command          | Package entrypoint                                                              |
-| ---------------- | ------------------------------------------------------------------------------- |
-| `appkit env`     | [`@dbx-tools/appkit/auto-configure`](../../node/appkit)                         |
-| `auth`           | [`@dbx-tools/auth`](../../node/auth)                                            |
-| `auth-proxy`     | [`@dbx-tools/auth-fetch/server`](../../node/auth-fetch)                         |
-| `brand`          | [`@dbx-tools/appkit-generator/brand-export`](../../node/appkit-generator)       |
-| `genie`          | [`@dbx-tools/genie-code`](../../node/genie-code)                                |
-| `graphiti`       | [`@dbx-tools/appkit-memory/graphiti`](../../node/appkit-memory)                 |
-| `lakebase-proxy` | [`@dbx-tools/lakebase/proxy`](../../node/lakebase)                              |
-| `model-gateway`  | [`@dbx-tools/appkit-model-gateway/standalone`](../../node/appkit-model-gateway) |
-| `slides`         | [`@dbx-tools/appkit-slides/deck-build`](../../node/appkit-slides)               |
-| `tunnel`         | [`@dbx-tools/tunnel/standalone`](../../node/tunnel)                             |
+| Command          | Package entrypoint                                                        |
+| ---------------- | ------------------------------------------------------------------------- |
+| `appkit env`     | [`@dbx-tools/appkit/auto-configure`](../../node/appkit)                   |
+| `auth`           | [`@dbx-tools/auth`](../../node/auth)                                      |
+| `auth-proxy`     | [`@dbx-tools/auth-fetch/server`](../../node/auth-fetch)                   |
+| `brand`          | [`@dbx-tools/appkit-generator/brand-export`](../../node/appkit-generator) |
+| `genie`          | [`@dbx-tools/genie-code`](../../node/genie-code)                          |
+| `graphiti`       | [`@dbx-tools/appkit-memory/graphiti`](../../node/appkit-memory)           |
+| `lakebase-proxy` | [`@dbx-tools/lakebase/proxy`](../../node/lakebase)                        |
+| `model-gateway`  | [`@dbx-tools/model-gateway`](../../node/model-gateway)                    |
+| `slides`         | [`@dbx-tools/appkit-slides/deck-build`](../../node/appkit-slides)         |
+| `tunnel`         | [`@dbx-tools/tunnel/standalone`](../../node/tunnel)                       |
 
 To embed a command's Commander parser instead, import `buildProgram` from the
 matching `@dbx-tools/cli` subpath, such as `@dbx-tools/cli/tunnel`.
@@ -381,7 +380,7 @@ dbx [command]
 | `tunnel [options] [command...]`  | Expose a local HTTP port or command through a public tunnel and passwordless auth  |
 | `lakebase-proxy [options]`       | Run a loopback PostgreSQL proxy for Databricks Lakebase                            |
 | `auth-proxy [options]`           | Run a local proxy that adds Databricks credentials to upstream requests            |
-| `model-gateway [options]`        | Run or manage the AppKit Databricks model gateway                                  |
+| `model-gateway [options]`        | Run or manage the Databricks model gateway HTTP proxy                              |
 | `genie [options] [genieArgs...]` | Run Genie Code through an authenticated local Databricks model gateway             |
 | `graphiti [options]`             | Run Graphiti or manage its current-user desktop service                            |
 
@@ -1353,7 +1352,7 @@ dbx auth-proxy service uninstall
 
 ### `dbx model-gateway`
 
-Run or manage the AppKit Databricks model gateway
+Run or manage the Databricks model gateway HTTP proxy
 
 ```sh
 dbx model-gateway [options] [command]
@@ -1366,21 +1365,6 @@ dbx model-gateway [options] [command]
 | `-v, --version`                                    | output the version number                                                                                                                                                                                                                |
 | `--model <value>`                                  | Optional fuzzy or exact model name. (env: MODEL)                                                                                                                                                                                         |
 | `--model-tier <value>`                             | Optional catalog-owned model tier used when selecting a default model. (choices: "frontier", "advanced", "fast", "economy", env: MODEL_TIER)                                                                                             |
-| `--smart-router <value>`                           | Smart Router mode: auto advertises smart-router only when available, true requires it, and false disables it. (choices: "auto", "true", "false", default: "auto", env: SMART_ROUTER)                                                     |
-| `--smart-router-name <value>`                      | Databricks router name sent as route_selector.router_name. (default: "stable", env: SMART_ROUTER_NAME)                                                                                                                                   |
-| `--smart-router-policy-version <value>`            | Routing policy version sent in route_selector.config.smart_router when set. (env: SMART_ROUTER_POLICY_VERSION)                                                                                                                           |
-| `--smart-router-timeout-ms <value>`                | Total milliseconds for one Smart Router selection, retries included. (default: 10000, env: SMART_ROUTER_TIMEOUT_MS)                                                                                                                      |
-| `--smart-router-retries <value>`                   | Retries after an HTTP 429 or 503 from Smart Router. (default: 2, env: SMART_ROUTER_RETRIES)                                                                                                                                              |
-| `--smart-router-retry-after-max-ms <value>`        | Longest Smart Router Retry-After honored before a retry. (default: 60000, env: SMART_ROUTER_RETRY_AFTER_MAX_MS)                                                                                                                          |
-| `--smart-router-min-attempt-ms <value>`            | Time a Smart Router retry must leave before the deadline, or it is skipped. (default: 5000, env: SMART_ROUTER_MIN_ATTEMPT_MS)                                                                                                            |
-| `--smart-router-max-route-options <value>`         | Most route options offered to Smart Router, which accepts at most 50 model services; Claude families keep their newest model first. (default: 50, env: SMART_ROUTER_MAX_ROUTE_OPTIONS)                                                   |
-| `--smart-router-instruction-max-chars <value>`     | Characters and UTF-8 bytes kept from the end of the latest user instruction. (default: 8192, env: SMART_ROUTER_INSTRUCTION_MAX_CHARS)                                                                                                    |
-| `--smart-router-context-token-budget <value>`      | o200k_base token budget for the Smart Router task prompt. (default: 4096, env: SMART_ROUTER_CONTEXT_TOKEN_BUDGET)                                                                                                                        |
-| `--smart-router-accept-effort`                     | Apply the router's high or max reasoning effort when the request sets none. (default: false, env: SMART_ROUTER_ACCEPT_EFFORT)                                                                                                            |
-| `--no-smart-router-accept-effort`                  | Disable apply the router's high or max reasoning effort when the request sets none.                                                                                                                                                      |
-| `--smart-router-fail-open`                         | Use the default model when Smart Router fails instead of failing the request. (default: true, env: SMART_ROUTER_FAIL_OPEN)                                                                                                               |
-| `--no-smart-router-fail-open`                      | Disable use the default model when smart router fails instead of failing the request.                                                                                                                                                    |
-| `--smart-router-pin-ttl-ms <value>`                | Idle milliseconds a subagent task keeps its Smart Router model. (default: 7200000, env: SMART_ROUTER_PIN_TTL_MS)                                                                                                                         |
 | `--ai-decide <value>`                              | AI Decide mode: auto advertises ai-decide-* only when available, true requires it, and false disables it. (choices: "auto", "true", "false", default: "auto", env: AI_DECIDE)                                                            |
 | `--ai-decide-affinity <value>`                     | AI Decide reuse: session keeps the model until it is unavailable or upgraded, turn re-decides on each new user message, request decides every time. (choices: "session", "turn", "request", default: "session", env: AI_DECIDE_AFFINITY) |
 | `--ai-decide-timeout-ms <value>`                   | Total milliseconds for one AI Decide decision, across every profile tried. (default: 10000, env: AI_DECIDE_TIMEOUT_MS)                                                                                                                   |
@@ -1411,7 +1395,7 @@ dbx model-gateway [options] [command]
 | `--no-failover-profiles`                           | Disable try later configured profiles for the same model after a failure.                                                                                                                                                                |
 | `--failover-models`                                | Try later candidates (chain members or AI Decide alternatives) after a model fails. (default: true, env: FAILOVER_MODELS)                                                                                                                |
 | `--no-failover-models`                             | Disable try later candidates (chain members or ai decide alternatives) after a model fails.                                                                                                                                              |
-| `--skip-cooling`                                   | Skip cooling targets instead of waiting before trying the next candidate. (default: true, env: SKIP_COOLING)                                                                                                                             |
+| `-s, --skip-cooling`                               | Skip cooling targets instead of waiting before trying the next candidate. (default: true, env: SKIP_COOLING)                                                                                                                             |
 | `--no-skip-cooling`                                | Disable skip cooling targets instead of waiting before trying the next candidate.                                                                                                                                                        |
 | `--rate-limit-cooldown-ms <value>`                 | Cooldown for an unclassified HTTP 429 without an upstream retry hint. (default: 15000, env: RATE_LIMIT_COOLDOWN_MS)                                                                                                                      |
 | `--rate-limit-workspace-token-cooldown-ms <value>` | Cooldown for a recognized Databricks workspace token-window limit without a hint. (default: 60000, env: RATE_LIMIT_WORKSPACE_TOKEN_COOLDOWN_MS)                                                                                          |
@@ -1430,7 +1414,6 @@ dbx model-gateway [options] [command]
 | `--body-limit <value>`                             | Maximum JSON request body size. (default: "100mb", env: BODY_LIMIT)                                                                                                                                                                      |
 | `--runtime-info`                                   | Print runtime implementation metadata. (default: false, env: RUNTIME_INFO)                                                                                                                                                               |
 | `--no-runtime-info`                                | Disable print runtime implementation metadata.                                                                                                                                                                                           |
-| `--select-model-from <value>`                      | Select a Smart Router model from a JSON or text file; use - for standard input. (env: SELECT_MODEL_FROM)                                                                                                                                 |
 | `--bearer-token-file <value>`                      | File containing the model-gateway bearer token; created when missing or empty. Uses ~/.dbx-tools/model-gateway/token when no token source is set. (env: MODEL_GATEWAY_BEARER_TOKEN_FILE)                                                 |
 
 #### Commands

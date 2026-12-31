@@ -22,7 +22,7 @@ The README's "Use a command's runtime from Node" table lists each command's owni
 entrypoint. Two owners need care when editing:
 
 - The optional standalone model gateway registers `modelGatewayHttpRoutes()`.
-  In-process inference uses the gateway directly and never starts a listener.
+  In-process inference uses `@dbx-tools/model-runtime` directly and never starts a listener.
 - `@dbx-tools/genie-code` runs managed Genie Code. `@dbx-tools/genie` is the
   separate Genie Spaces driver.
 

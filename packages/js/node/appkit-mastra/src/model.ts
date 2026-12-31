@@ -48,27 +48,26 @@ import {
   routingSession,
   requestedFeatures,
   uiModelMessages,
-} from "@dbx-tools/model-gateway";
+} from "@dbx-tools/model-runtime";
 import {
   createModelCatalogClient,
   TierSchema,
   type ModelCatalogClient,
   type Tier,
 } from "@dbx-tools/dbx-model-catalog";
-import {
-  image,
-  modelCatalog,
-  modelCatalogPolicyRecordFor,
-  selection,
-} from "@dbx-tools/model";
+import { image, modelCatalog, modelCatalogPolicyRecordFor, selection } from "@dbx-tools/model";
 import {
   createDatabricksImageModel,
   gatewayDecode,
   type DatabricksImageModel,
   type DatabricksLanguageModel,
-} from "@dbx-tools/model-protocol";
+} from "@dbx-tools/model-transport";
 import { isRecord, log } from "@dbx-tools/shared-core";
-import { AI_DECIDE_AUTO_TIER, type ModelOptimization, type ServingEndpointSummary } from "@dbx-tools/shared-model";
+import {
+  AI_DECIDE_AUTO_TIER,
+  type ModelOptimization,
+  type ServingEndpointSummary,
+} from "@dbx-tools/shared-model";
 import {
   aiDecideModelId,
   aiDecideTierFromModelId,
@@ -124,7 +123,8 @@ const modelGateways = new LRUCache<string, ModelGatewayEntry>({
   disposeAfter: ({ gateway }) => {
     const closing = gateway.close();
     pendingGatewayClosures.add(closing);
-    void closing.catch((error: unknown) => log.logger("mastra/model").warn("gateway close failed", { error }))
+    void closing
+      .catch((error: unknown) => log.logger("mastra/model").warn("gateway close failed", { error }))
       .finally(() => pendingGatewayClosures.delete(closing));
   },
 });
@@ -547,19 +547,6 @@ export function resolveDefaultModelId(
   ).modelId;
 }
 
-/**
- * Resolve a Databricks ProviderV4 model for the current agent step. Runs
- * while `agent.stream` is inside the `asUser(req)` scope so tokens
- * are user-scoped; outside an active user context the workspace
- * client falls back to the service principal.
- *
- * Endpoint precedence: the per-request override
- * ({@link MASTRA_MODEL_OVERRIDE_KEY}, only when `config.modelOverride` allows
- * it), then {@link BuildModelOverrides.modelId} from the agent / plugin
- * config, then `DATABRICKS_SERVING_ENDPOINT_NAME`. With none of those set the
- * catalog tier and fallback ladder in `@dbx-tools/model` choose the
- * endpoint.
- */
 /** Reuse one bounded gateway per trusted identity and workspace, replacing only that identity's credential. */
 function modelGateway(
   client: WorkspaceClient,
@@ -579,6 +566,13 @@ function modelGateway(
     getHost: () => entry.client.getHost(),
     authenticate: (headers: Headers) => entry.client.authenticate(headers),
   };
+  // Keep discovery on the SDK's serving API when the caller's client has one.
+  if ("servingEndpoints" in client) {
+    Object.defineProperty(forwardingClient, "servingEndpoints", {
+      enumerable: true,
+      get: (): unknown => Reflect.get(entry.client, "servingEndpoints"),
+    });
+  }
   const gateway = new ModelGateway({
     profiles: [{ client: forwardingClient, identity, workspace }],
     cacheTtlMs: resolveServingConfig(config).ttlMs,
@@ -589,6 +583,19 @@ function modelGateway(
   return gateway;
 }
 
+/**
+ * Resolve a Databricks ProviderV4 model for the current agent step. Runs
+ * while `agent.stream` is inside the `asUser(req)` scope so tokens
+ * are user-scoped; outside an active user context the workspace
+ * client falls back to the service principal.
+ *
+ * Endpoint precedence: the per-request override
+ * ({@link MASTRA_MODEL_OVERRIDE_KEY}, only when `config.modelOverride` allows
+ * it), then {@link BuildModelOverrides.modelId} from the agent / plugin
+ * config, then `DATABRICKS_SERVING_ENDPOINT_NAME`. With none of those set the
+ * catalog tier and fallback ladder in `@dbx-tools/model` choose the
+ * endpoint.
+ */
 export async function buildModel(
   config: MastraPluginConfig,
   requestContext?: RequestContext,
@@ -635,7 +642,8 @@ export async function buildModel(
     throw new Error("AI Decide requires task input before selecting a concrete model");
   }
   const body = isRecord(routingInput) ? routingInput : {};
-  const messages = (await uiModelMessages(body)) ?? gatewayDecode.decodeGatewayMessages("openai-chat", body);
+  const messages =
+    (await uiModelMessages(body)) ?? gatewayDecode.decodeGatewayMessages("openai-chat", body);
   const threadId = context.get(MASTRA_THREAD_ID_KEY);
   const session = await routingSession(
     "openai-chat",
@@ -643,27 +651,29 @@ export async function buildModel(
     new Headers(typeof threadId === "string" ? { "x-mastra-thread-id": threadId } : {}),
   );
   const gateway = modelGateway(client, catalogIdentity, host, config);
-  // Helper-only ranking stays in the catalog owner until the native resolver
-  // accepts the same optimization requirements. Primary agent routing is owned
-  // by the gateway and never crosses a local HTTP interface.
-  const helperSelection = internalTierOnly || overrides.optimizeFor !== undefined || overrides.requiresImageInput === true;
+  // The runtime owns selection. Image input is the one helper requirement it
+  // cannot express yet, so only that case ranks the catalogue here.
   let resolvedHelper: ReturnType<typeof selection.resolveModel> | undefined;
-  if (helperSelection) {
+  if (overrides.requiresImageInput) {
     const catalog = await modelCatalogClient(client, host, catalogIdentity, serving.ttlMs);
     let endpoints = await modelCatalog.loadServingEndpointSummaries(catalog, client, {
       measureEmbeddingDimensions: false,
     });
-    if (overrides.requiresImageInput) {
-      endpoints = endpoints.filter((endpoint) =>
-        modelCatalogPolicyRecordFor(endpoint)?.modalities.input.includes("image"),
-      );
-    }
-    resolvedHelper = selection.resolveModel(endpoints, selectionInput(config, requested, overrides.modelTier, serving, overrides));
+    endpoints = endpoints.filter((endpoint) =>
+      modelCatalogPolicyRecordFor(endpoint)?.modalities.input.includes("image"),
+    );
+    resolvedHelper = selection.resolveModel(
+      endpoints,
+      selectionInput(config, requested, overrides.modelTier, serving, overrides),
+    );
   }
   const requestedTier = requested !== undefined ? parseModelTier(requested) : null;
-  const nativeRequested = resolvedHelper?.modelId ??
+  const nativeRequested =
+    resolvedHelper?.modelId ??
     (requestedTier ? aiDecideModelId(requestedTier) : requested) ??
-    (messages.length > 0 ? aiDecideModelId(AI_DECIDE_AUTO_TIER) : undefined);
+    (messages.length > 0 && overrides.modelTier === undefined
+      ? aiDecideModelId(AI_DECIDE_AUTO_TIER)
+      : undefined);
   const resolve = () => {
     const {
       explicit: _explicit,
@@ -678,6 +688,7 @@ export async function buildModel(
     );
     return gateway.resolveNativeModel({
       ...(nativeRequested ? { requestedModel: nativeRequested } : {}),
+      ...(!nativeRequested && overrides.modelTier ? { modelTier: overrides.modelTier } : {}),
       resolveOptions,
       messages,
       session,
@@ -690,10 +701,13 @@ export async function buildModel(
       providerName: config.providerId ?? "openai",
     });
   };
-  const memoized = requestedAiDecideTier !== undefined || nativeRequested === aiDecideModelId(AI_DECIDE_AUTO_TIER);
+  const memoized =
+    requestedAiDecideTier !== undefined || nativeRequested === aiDecideModelId(AI_DECIDE_AUTO_TIER);
   const saved = memoized ? context.get(MASTRA_AI_DECIDE_RESOLUTION_KEY) : undefined;
-  const pending = saved instanceof Promise ? saved as ReturnType<typeof resolve> : resolve();
-  if (memoized && !(saved instanceof Promise)) context.set(MASTRA_AI_DECIDE_RESOLUTION_KEY, pending);
+  const pending = saved instanceof Promise ? (saved as ReturnType<typeof resolve>) : resolve();
+  if (memoized && !(saved instanceof Promise)) {
+    context.set(MASTRA_AI_DECIDE_RESOLUTION_KEY, pending);
+  }
   let native: Awaited<ReturnType<typeof resolve>>;
   try {
     native = await pending;
@@ -703,9 +717,14 @@ export async function buildModel(
     }
     throw error;
   }
-  const source: MastraModelRoute["selection"] = native.aiDecide ? "ai-decide" :
-    resolvedHelper?.source ?? (native.selection.kind === "tier" ? "tier" :
-      native.selection.kind === "chain" || native.selection.kind === "default" ? "fallback" : "explicit");
+  const source: MastraModelRoute["selection"] = native.aiDecide
+    ? "ai-decide"
+    : (resolvedHelper?.source ??
+      (native.selection.kind === "tier"
+        ? "tier"
+        : native.selection.kind === "chain" || native.selection.kind === "default"
+          ? "fallback"
+          : "explicit"));
   let route: MastraModelRoute = {
     model: native.target.id,
     selection: source,
@@ -716,7 +735,10 @@ export async function buildModel(
   const continued = context.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute | undefined;
   if (overrides.continueModelId && continued?.model === native.target.id) route = continued;
   logger.debug("model selected", { modelId: native.target.id, source, requested });
-  context.set(MASTRA_AI_DECIDE_REASONING_EFFORT_KEY, native.reasoningEffort ?? native.aiDecide?.reasoningEffort);
+  context.set(
+    MASTRA_AI_DECIDE_REASONING_EFFORT_KEY,
+    native.reasoningEffort ?? native.aiDecide?.reasoningEffort,
+  );
   context.set(MASTRA_RESOLVED_MODEL_KEY, native.target.id);
   context.set(MASTRA_MODEL_ROUTE_KEY, route);
   recordActiveTraceModel(native.target.id);
@@ -872,10 +894,12 @@ export async function requestAiDecideUpgrade(
     throw new Error("A model upgrade requires a chat thread.");
   }
   const upgrade = await aiDecideRouter.requestUpgrade(
-    [(() => {
-      const { client, catalogIdentity } = resolveModelWorkspaceContext(context, config);
-      return { client, identity: catalogIdentity };
-    })()],
+    [
+      (() => {
+        const { client, catalogIdentity } = resolveModelWorkspaceContext(context, config);
+        return { client, identity: catalogIdentity };
+      })(),
+    ],
     threadId,
     input,
   );

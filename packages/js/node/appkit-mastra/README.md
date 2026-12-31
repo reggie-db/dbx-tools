@@ -68,11 +68,10 @@ by response ID alongside the existing Genie space tools.
 Set an agent or request model to an AI Decide virtual model: `ai-decide-auto`
 chooses across every eligible catalog tier, and `ai-decide-frontier`,
 `ai-decide-advanced`, `ai-decide-fast`, or `ai-decide-economy` restrict the
-choice to that tier. The routing is owned by the gateway's AI Decide router in
-[@dbx-tools/model-gateway](../model-gateway). The server uses the
-current turn as routing context, decodes it once into AI SDK messages for the
-disposable routing projection, and retains the original provider request for
-inference.
+choice to that tier. Mastra passes the current turn to
+[@dbx-tools/model-runtime](../model-runtime) in process. The runtime resolves
+a concrete AI SDK model before prompt preparation. No local proxy or external
+client protocol conversion is needed.
 
 Mastra applies the returned model and supported reasoning effort to the native
 provider request. It also offers the `request_model_upgrade` tool on

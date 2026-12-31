@@ -71,7 +71,7 @@
       "type": "build"
     },
     {
-      "name": "@dbx-tools/model-gateway-http",
+      "name": "@dbx-tools/model-gateway",
       "version": "workspace:*",
       "type": "build"
     },
@@ -196,7 +196,7 @@
       "type": "peer"
     },
     {
-      "name": "@dbx-tools/model-gateway-http",
+      "name": "@dbx-tools/model-gateway",
       "version": "workspace:*",
       "type": "peer"
     },

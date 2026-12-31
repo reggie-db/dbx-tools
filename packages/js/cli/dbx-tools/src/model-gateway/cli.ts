@@ -6,7 +6,7 @@
 
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { startModelGateway } from "@dbx-tools/model-gateway-http";
+import { startModelGateway } from "@dbx-tools/model-gateway";
 import { type BearerTokenSources, resolveBearerToken } from "@dbx-tools/auth-fetch";
 import { addArgs, parseArgs, pickArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {

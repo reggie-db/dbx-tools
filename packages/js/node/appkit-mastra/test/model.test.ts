@@ -6,7 +6,7 @@ import { after, afterEach, before, describe, it, mock } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import type { ExecutionContextLike } from "@dbx-tools/appkit";
-import { aiDecideVirtualEndpoint } from "@dbx-tools/model-gateway";
+import { aiDecideVirtualEndpoint } from "@dbx-tools/model-runtime";
 import { AI_DECIDE_PATH } from "@dbx-tools/model";
 import { isRecord } from "@dbx-tools/shared-core";
 import { AiDecideRequestSchema, type ServingEndpointSummary } from "@dbx-tools/shared-model";

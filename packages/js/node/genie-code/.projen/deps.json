@@ -26,7 +26,7 @@
       "type": "runtime"
     },
     {
-      "name": "@dbx-tools/model-gateway",
+      "name": "@dbx-tools/model-runtime",
       "version": "workspace:*",
       "type": "runtime"
     },

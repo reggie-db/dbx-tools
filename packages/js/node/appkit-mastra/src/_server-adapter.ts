@@ -301,10 +301,7 @@ export class MastraServer extends ExpressMastraServer {
   }
 
   /** Preserve the parsed request body for task-aware AI Decide selection. */
-  configureModelRoutingInput(
-    req: express.Request,
-    requestContext: RequestContext,
-  ): void {
+  configureModelRoutingInput(req: express.Request, requestContext: RequestContext): void {
     if (req.body !== undefined) requestContext.set(MASTRA_MODEL_ROUTING_INPUT_KEY, req.body);
   }
 }

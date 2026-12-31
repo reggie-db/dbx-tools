@@ -105,17 +105,13 @@ When a bearer-token file or its parent directory is missing, the CLI creates a
 random token while holding a cross-process file lock. It also replaces an empty
 token file. Created and existing token files are restricted to mode `0600`.
 
-The `smartRouter` module exports the canonical `smart-router` id, validated
-`routes:select` contracts, and response-header names used to observe the
-selected concrete model and `task_v3` profile.
-
 ## Runtime boundary
 
 The discovery client performs HTTP requests to `GET /v1/models`. The schemas and
 option helpers don't start a gateway, resolve Databricks credentials, or invoke
 models. Use
-[@dbx-tools/appkit-model-gateway](../../node/appkit-model-gateway) for AppKit
-gateway transport and [@dbx-tools/model](../../node/model) for server-side
+[@dbx-tools/model-gateway](../../node/model-gateway) for the standalone HTTP
+gateway and [@dbx-tools/model](../../node/model) for server-side
 model discovery and selection.
 
 ## Package exports

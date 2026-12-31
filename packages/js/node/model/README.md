@@ -170,7 +170,7 @@ a set of workspace-accessible endpoints with known invocation routes. AI SDK
 callers pass their messages directly without a wire-protocol conversion.
 
 The package's in-repo caller is `AiDecideRouterService` in
-[@dbx-tools/appkit-model-gateway](../appkit-model-gateway). The gateway uses it
+[@dbx-tools/model-runtime](../model-runtime). The HTTP gateway uses it
 for `ai-decide-*` requests on its HTTP routes, and the Mastra integration
 ([@dbx-tools/appkit-mastra](../appkit-mastra)) uses it for AI Decide-routed
 agent runs. That service owns session affinity, upgrade floors, failover

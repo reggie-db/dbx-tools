@@ -1,7 +1,7 @@
 /** Request credentials for model calls. */
 import type { WorkspaceClient } from "@databricks/appkit";
 import { fetchWorkspace } from "@dbx-tools/auth-fetch";
-import type { DatabricksLanguageModelOptions } from "@dbx-tools/model-protocol";
+import type { DatabricksLanguageModelOptions } from "@dbx-tools/model-transport";
 
 /**
  * Send each model call with the client's current token. A run can outlast the token it

@@ -146,12 +146,12 @@
       "type": "runtime"
     },
     {
-      "name": "@dbx-tools/model-gateway",
+      "name": "@dbx-tools/model-runtime",
       "version": "workspace:*",
       "type": "runtime"
     },
     {
-      "name": "@dbx-tools/model-protocol",
+      "name": "@dbx-tools/model-transport",
       "version": "workspace:*",
       "type": "runtime"
     },

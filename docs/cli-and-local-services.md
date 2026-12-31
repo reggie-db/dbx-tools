@@ -40,7 +40,7 @@ dbx genie --profile MY-PROFILE --model ai-decide-auto
 The other AI Decide ids (`ai-decide-frontier`, `ai-decide-advanced`,
 `ai-decide-fast`, and `ai-decide-economy`) and `smart-router` select other
 routing policies. Routing, fallback, and rate-limit behavior belong to the
-[@dbx-tools/appkit-model-gateway guide](../packages/js/node/appkit-model-gateway/README.md).
+[@dbx-tools/model-gateway guide](../packages/js/node/model-gateway/README.md).
 
 Run Genie Code with dbx-tools model discovery and authentication. Arguments
 that the wrapper does not own are forwarded to Genie Code. The CLI

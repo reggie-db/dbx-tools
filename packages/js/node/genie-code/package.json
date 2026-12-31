@@ -29,7 +29,7 @@
   "dependencies": {
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/core": "workspace:*",
-    "@dbx-tools/model-gateway": "workspace:*",
+    "@dbx-tools/model-runtime": "workspace:*",
     "@dbx-tools/shared-core": "workspace:*",
     "@dbx-tools/shared-model": "workspace:*",
     "@dbx-tools/shared-model-gateway": "workspace:*",

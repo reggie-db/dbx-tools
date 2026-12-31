@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { delimiter, dirname } from "node:path";
 import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
-import { DatabricksModelRegistry, codexModelSlug } from "@dbx-tools/model-gateway";
+import { DatabricksModelRegistry, codexModelSlug } from "@dbx-tools/model-runtime";
 import { configUtils, type BinContext } from "@dbx-tools/core";
 import { formatListenAddress, listenClientUrl, log } from "@dbx-tools/shared-core";
 import type { ResolveModelInput } from "@dbx-tools/shared-model";

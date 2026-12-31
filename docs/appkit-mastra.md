@@ -520,11 +520,11 @@ Graphiti. Mastra storage and PgVector memory remain independently configured.
 
 ## Model selection
 
-`model.buildModel()` adapts the generic resolver from
-[@dbx-tools/model](../packages/js/node/model) to Mastra, then constructs a request-scoped
-Vercel AI SDK ProviderV4 model through
-[@dbx-tools/model-protocol](../packages/js/node/model-protocol). It resolves the model per
-request, so OBO identity and request-specific overrides stay isolated.
+`model.buildModel()` resolves a concrete AI SDK model in process through
+[@dbx-tools/model-runtime](../packages/js/node/model-runtime). Mastra passes
+its request-scoped Databricks identity and does not start a proxy. The runtime
+uses [@dbx-tools/model-transport](../packages/js/node/model-transport) for the
+upstream provider.
 
 Model priority is:
 
@@ -561,7 +561,7 @@ each model, the same rule the model gateway uses when it translates a request:
 Claude uses the native Anthropic provider, OpenAI's hosted GPT and Codex models
 and models whose catalog lists Responses use the Responses provider, and the rest
 use Chat Completions. Each provider uses its own fetch from
-`@dbx-tools/model-protocol`, which repairs Databricks-specific request and
+`@dbx-tools/model-transport`, which repairs Databricks-specific request and
 response differences without patching `globalThis.fetch`.
 
 Chat routes emit provider reasoning parts to the AI SDK UI stream by default.
@@ -572,10 +572,7 @@ the Responses summary request and suppress reasoning parts from the UI stream.
 Every completed agent turn also emits a persisted `data-model-usage` part
 through Mastra's native `onFinish` writer. Its validated payload contains the
 concrete endpoint, selection policy, cumulative token usage, and an estimated
-USD cost when the selected catalogue entry publishes a blended cost rate. A
-Smart Router turn additionally includes the router observation: returned model
-service, harness, source, latency, rationale, and profiler metadata. The
-selection remains available to server-side tools through
+USD cost when the selected catalogue entry publishes a blended cost rate. An AI Decide-routed turn includes its routing observation. The selection remains available to server-side tools through
 `MASTRA_RESOLVED_MODEL_KEY`; callers do not need a second inference route to
 observe it.
 

@@ -345,6 +345,8 @@ describe("Mastra model usage events", () => {
         route: "mastra-language-model",
         tier: "auto",
         source: "router",
+        preparationMs: 1,
+        routerMs: 2,
       },
     });
 
@@ -357,6 +359,8 @@ describe("Mastra model usage events", () => {
         route: "mastra-language-model",
         tier: "auto",
         source: "router",
+        preparationMs: 1,
+        routerMs: 2,
       },
       pricing: GPT_5_4_PRICE,
     });
@@ -379,6 +383,8 @@ describe("Mastra model usage events", () => {
         route: "mastra-language-model",
         tier: "auto",
         source: "router",
+        preparationMs: 1,
+        routerMs: 2,
       },
       pricing: GPT_5_4_PRICE,
       usage: { inputTokens: 800, outputTokens: 200, totalTokens: 1_000 },

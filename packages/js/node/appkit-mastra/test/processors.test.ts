@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 
-import { createDatabricksLanguageModel } from "@dbx-tools/model-protocol";
+import { createDatabricksLanguageModel } from "@dbx-tools/model-transport";
 import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
 import { MessageList } from "@mastra/core/agent";
 import type { ProcessInputStepResult } from "@mastra/core/processors";

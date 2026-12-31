@@ -228,9 +228,8 @@ dbx model-gateway --profile MY-PROFILE --listen tcp://127.0.0.1:4000
 ```
 
 Point the client at `http://127.0.0.1:4000/v1` and use the output of
-`dbx model-gateway token` as its API key. Register
-[@dbx-tools/appkit-model-gateway](packages/js/node/appkit-model-gateway) instead
-when the protocol routes belong inside a Databricks App.
+`dbx model-gateway token` as its API key. For in-process inference without a listener, use
+[@dbx-tools/model-runtime](packages/js/node/model-runtime).
 
 ### Route Genie Code through AI Decide
 
@@ -242,9 +241,8 @@ dbx genie --profile MY-PROFILE --model ai-decide-auto
 ```
 
 The other AI Decide ids (`ai-decide-frontier`, `ai-decide-advanced`,
-`ai-decide-fast`, and `ai-decide-economy`) and `smart-router` select other
-routing policies over the same gateway. See
-[@dbx-tools/appkit-model-gateway](packages/js/node/appkit-model-gateway) for
+`ai-decide-fast`, and `ai-decide-economy`) route within their respective tiers. See
+[@dbx-tools/model-gateway](packages/js/node/model-gateway) for
 routing, fallback, and rate-limit behavior.
 
 ### Resolve Databricks authentication for local tools
@@ -315,8 +313,8 @@ Browser code can consume the same validated shape through
 | AppKit-hosted Mastra agents and workflows | [@dbx-tools/appkit-mastra](packages/js/node/appkit-mastra), [@dbx-tools/shared-mastra](packages/js/shared/mastra), [@dbx-tools/ui-mastra](packages/js/ui/mastra)                                                                                             |
 | Genie streaming and browser contracts     | [@dbx-tools/genie](packages/js/node/genie), [@dbx-tools/shared-genie](packages/js/shared/genie)                                                                                                                                                              |
 | Per-user Lakebox workloads                | [@dbx-tools/lakebox](packages/js/node/lakebox), [@dbx-tools/appkit-lakebox](packages/js/node/appkit-lakebox), [@dbx-tools/shared-lakebox](packages/js/shared/lakebox), [@dbx-tools/ui-lakebox](packages/js/ui/lakebox)                                       |
-| Workspace model discovery and policy      | [@dbx-tools/model](packages/js/node/model), [@dbx-tools/model-protocol](packages/js/node/model-protocol), [@dbx-tools/shared-model](packages/js/shared/model)                                                                                                |
-| Model protocol gateway                    | [@dbx-tools/appkit-model-gateway](packages/js/node/appkit-model-gateway), [@dbx-tools/shared-model-gateway](packages/js/shared/model-gateway), [@dbx-tools/cli](packages/js/cli/dbx-tools)                                                                   |
+| Workspace model discovery and policy      | [@dbx-tools/model](packages/js/node/model), [@dbx-tools/model-transport](packages/js/node/model-transport), [@dbx-tools/shared-model](packages/js/shared/model)                                                                                                |
+| Model protocol gateway                    | [@dbx-tools/model-gateway](packages/js/node/model-gateway), [@dbx-tools/shared-model-gateway](packages/js/shared/model-gateway), [@dbx-tools/cli](packages/js/cli/dbx-tools)                                                                   |
 | Managed Genie Code                        | [@dbx-tools/genie-code](packages/js/node/genie-code), [@dbx-tools/cli](packages/js/cli/dbx-tools)                                                                                                                                                            |
 | Databricks authentication                 | [@dbx-tools/auth](packages/js/node/auth), [@dbx-tools/shared-auth](packages/js/shared/auth), [@dbx-tools/cli](packages/js/cli/dbx-tools)                                                                                                                     |
 | Durable memory and Graphiti               | [@dbx-tools/appkit-memory](packages/js/node/appkit-memory), [dbx-tools-graphiti](packages/py/graphiti)                                                                                                                                                       |

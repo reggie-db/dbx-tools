@@ -45,7 +45,7 @@
     "@dbx-tools/email": "workspace:*",
     "@dbx-tools/genie-code": "workspace:*",
     "@dbx-tools/lakebase": "workspace:*",
-    "@dbx-tools/model-gateway-http": "workspace:*",
+    "@dbx-tools/model-gateway": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-graphiti": "workspace:*",
@@ -72,7 +72,7 @@
     "@dbx-tools/email": "workspace:*",
     "@dbx-tools/genie-code": "workspace:*",
     "@dbx-tools/lakebase": "workspace:*",
-    "@dbx-tools/model-gateway-http": "workspace:*",
+    "@dbx-tools/model-gateway": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/shared-graphiti": "workspace:*",
     "@dbx-tools/shared-model-gateway": "workspace:*",
@@ -122,7 +122,7 @@
     "@dbx-tools/lakebase": {
       "optional": true
     },
-    "@dbx-tools/model-gateway-http": {
+    "@dbx-tools/model-gateway": {
       "optional": true
     },
     "@dbx-tools/postgres": {
