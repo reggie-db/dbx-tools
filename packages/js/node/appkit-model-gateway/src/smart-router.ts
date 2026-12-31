@@ -13,9 +13,11 @@ import { createHash } from "node:crypto";
 import { CacheManager, getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import { fetchWorkspace } from "@dbx-tools/auth-fetch";
 import {
+  clampReasoningEffort,
   classifyModelFailure,
   compareVersionTuples,
   parseReasoningEffort,
+  requestedReasoningEffort,
   retryAfterHeaderMs,
   versionTuple,
 } from "@dbx-tools/model";
@@ -64,13 +66,8 @@ const EXPLANATION_MAX_BYTES = 65_536;
 const CANONICAL_MODEL_MAX = 160;
 const CLAUDE_FAMILIES = ["opus", "sonnet", "haiku"] as const;
 const ROUTER_EFFORTS: ReadonlySet<string> = new Set(["high", "max"]);
-const EFFORT_RANKS: Readonly<Record<string, number>> = {
-  low: 0,
-  medium: 1,
-  high: 2,
-  xhigh: 3,
-  max: 4,
-};
+/** Levels a router effort never lowers to: they turn reasoning off or nearly off. */
+const NON_ROUTER_EFFORTS: ReadonlySet<string> = new Set(["none", "minimal"]);
 const TIER_RANKS: Readonly<Record<string, number>> = { Low: 0, Medium: 1, High: 2 };
 const ATTRIBUTION_NAMES = {
   claude: ["x-claude-code-session-id", "x-claude-code-agent-id"],
@@ -148,8 +145,9 @@ export interface SmartRouterStore {
 
 /** Result applied to one concrete gateway request. */
 export interface SmartRouterResult {
-  readonly body: Readonly<Record<string, unknown>>;
   readonly observation: SmartRouterObservation;
+  /** Effort the router asks for; absent when the client set its own. */
+  readonly reasoningEffort?: ReasoningEffort;
   readonly target: ModelTarget;
 }
 
@@ -603,8 +601,8 @@ export class SmartModelRouter {
       const target = eligibleTargets.find((candidate) => candidate.id === pinned.selectedModel)!;
       return {
         target,
-        body: applyEffort(input.body, pinned.reasoningEffort),
         observation: { ...pinned, source: "pin" },
+        ...routedEffort(input.body, pinned.reasoningEffort),
       };
     }
 
@@ -626,7 +624,6 @@ export class SmartModelRouter {
       logger.debug("Smart Router failed open", { failure, model: fallback.id });
       return {
         target: fallback,
-        body: input.body,
         observation: SmartRouterObservationSchema.parse({
           selectedModel: fallback.id,
           routeModel: fallback.modelServiceName ?? fallback.id,
@@ -640,7 +637,10 @@ export class SmartModelRouter {
 
     const target = selected.value;
     const effort = selected.routedEffort
-      ? clampReasoningEffort(selected.routedEffort, target.reasoningEfforts)
+      ? clampReasoningEffort(
+          selected.routedEffort,
+          target.reasoningEfforts.filter((level) => !NON_ROUTER_EFFORTS.has(level)),
+        )
       : undefined;
     const observation = SmartRouterObservationSchema.parse({
       selectedModel: target.id,
@@ -664,7 +664,7 @@ export class SmartModelRouter {
       routeModel: observation.routeModel,
       routerName: observation.routerName,
     });
-    return { target, body: applyEffort(input.body, effort), observation };
+    return { target, observation, ...routedEffort(input.body, effort) };
   }
 
   private async readPinned(
@@ -827,25 +827,6 @@ export function formatRationale(params: SmartRouterParams | undefined, raw: stri
   return [reasonText, notice].filter(Boolean).join(" ");
 }
 
-/**
- * Clamp a router effort to the nearest level the target supports: exact match,
- * else the highest at or below, else the lowest above. Unranked levels are ignored.
- */
-export function clampReasoningEffort(
-  requested: ReasoningEffort,
-  supported: readonly ReasoningEffort[],
-): ReasoningEffort | undefined {
-  const ranked = supported
-    .filter((effort) => effort in EFFORT_RANKS)
-    .sort((left, right) => EFFORT_RANKS[left]! - EFFORT_RANKS[right]!);
-  if (ranked.length === 0) return undefined;
-  if (ranked.includes(requested)) return requested;
-  const rank = EFFORT_RANKS[requested];
-  if (rank === undefined) return undefined;
-  const below = ranked.filter((effort) => EFFORT_RANKS[effort]! < rank).at(-1);
-  return below ?? ranked.find((effort) => EFFORT_RANKS[effort]! > rank);
-}
-
 function isEligibleTarget(
   target: ModelTarget,
   input: {
@@ -891,28 +872,20 @@ function isEligibleTarget(
   }
 }
 
-/** Raw reasoning effort from the request, before normalization. */
-function rawReasoningEffort(body: Readonly<Record<string, unknown>>): unknown {
-  const reasoning = isRecord(body.reasoning) ? body.reasoning : undefined;
-  const outputConfig = isRecord(body.output_config) ? body.output_config : undefined;
-  return body.reasoning_effort ?? reasoning?.effort ?? outputConfig?.effort;
-}
-
 /** Effort the request explicitly asks for; provider default is not explicit. */
 function explicitReasoningEffort(
   body: Readonly<Record<string, unknown>>,
 ): ReasoningEffort | undefined {
-  const parsed = parseReasoningEffort(rawReasoningEffort(body));
+  const parsed = parseReasoningEffort(requestedReasoningEffort(body));
   return parsed && parsed !== "default" ? parsed : undefined;
 }
 
-/** Set `reasoning_effort` on a copy of the body, only when the request sets none. */
-function applyEffort(
+/** The router's effort, used only when the client sets none. */
+function routedEffort(
   body: Readonly<Record<string, unknown>>,
   effort: ReasoningEffort | undefined,
-): Readonly<Record<string, unknown>> {
-  if (!effort || rawReasoningEffort(body) !== undefined) return body;
-  return { ...body, reasoning_effort: effort };
+): Pick<SmartRouterResult, "reasoningEffort"> {
+  return effort && requestedReasoningEffort(body) === undefined ? { reasoningEffort: effort } : {};
 }
 
 /** Attribution headers forwarded to Smart Router for the harness. */

@@ -696,7 +696,12 @@ export class ModelGateway {
     });
     return {
       strategy: "smart-router",
-      candidates: [{ target: resolved.target, body: resolved.body }],
+      candidates: [
+        {
+          target: resolved.target,
+          ...(resolved.reasoningEffort ? { reasoningEffort: resolved.reasoningEffort } : {}),
+        },
+      ],
       headers: smartRouterHeaders(resolved.observation),
     };
   }

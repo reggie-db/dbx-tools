@@ -1,26 +1,34 @@
 /**
- * Reasoning-effort adaptation for gateway round trips.
- *
- * Proactively remaps client efforts onto the known ladder, then on a single
- * unsupported-value 400 resolves the preferred published-or-learned ladder
- * and retries once.
+ * Reasoning effort on a model request: where each protocol keeps it, which
+ * value a model accepts, and what to send after the model rejects one.
  *
  * @module
  */
 
+import { isRecord, log, parse } from "@dbx-tools/shared-core";
+import type {
+  ClientProtocol,
+  ReasoningEffort,
+  ServingEndpointSummary,
+} from "@dbx-tools/shared-model";
+
 import {
-  adaptRequestReasoningEffort,
   learnReasoningLevelsFromError,
   modelDefaultReasoningEffortFor,
   modelReasoningEffortsFor,
+} from "./metadata.ts";
+import {
   adaptRequestReasoning,
+  adaptRequestReasoningEffort,
   parseReasoningEfforts,
   parseReasoningLevels,
-} from "@dbx-tools/model";
-import { isRecord, log, parse } from "@dbx-tools/shared-core";
-import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
+  type AdaptedRequestReasoning,
+} from "./reasoning-translation.ts";
 
-const logger = log.logger("appkit/model-gateway/reasoning");
+/** A model request body in any client protocol. */
+type RequestBody = Readonly<Record<string, unknown>>;
+
+const logger = log.logger("model/reasoning");
 const INVALID_ENCRYPTED_REASONING_PATTERN =
   /invalid encrypted reasoning|invalid_encrypted_content|encrypted content .+ could not be verified/i;
 const REASONING_UNSUPPORTED_PATTERN = /does not support ['"]reasoning['"]/i;
@@ -29,19 +37,51 @@ const CHAT_TOOL_NONE_PATTERNS = [
   /reasoning[_ ]effort.{0,80}(?:must be|needs? to be|is required to be|only accepts?).{0,30}['"]?none['"]?.{0,200}(?:tool|function)/is,
 ] as const;
 
-/** Result of the first proactive adaptation pass. */
-export interface AdaptedInferenceBody {
-  readonly body: Readonly<Record<string, unknown>>;
-  readonly wireEffort?: string;
-  readonly changed: boolean;
+/** Return the reasoning effort a request asks for as the client wrote it, in any protocol. */
+export function requestedReasoningEffort(body: RequestBody): unknown {
+  const { reasoning, output_config: outputConfig } = body;
+  return (
+    body.reasoning_effort ??
+    (isRecord(reasoning) ? reasoning.effort : undefined) ??
+    (isRecord(outputConfig) ? outputConfig.effort : undefined)
+  );
 }
 
-/** Adapt a request body onto the current known ladder for `model`. */
+/**
+ * Replace every reasoning control in `body` with `effort`, written where
+ * `protocol` reads it: `reasoning.effort` for Responses, `output_config.effort`
+ * for Anthropic Messages, and `reasoning_effort` for Chat Completions. Strict
+ * upstreams reject each other's fields.
+ */
+export function applyReasoningEffort(
+  body: RequestBody,
+  effort: ReasoningEffort | undefined,
+  protocol: ClientProtocol,
+): RequestBody {
+  if (!effort) return body;
+  const {
+    reasoning,
+    reasoning_effort: _effort,
+    thinking,
+    ...rest
+  } = withoutOutputConfigEffort(body);
+  if (protocol === "openai-responses") {
+    return { ...rest, reasoning: { ...(isRecord(reasoning) ? reasoning : {}), effort } };
+  }
+  if (protocol !== "anthropic-messages") return { ...rest, reasoning_effort: effort };
+  if (effort === "none") return rest;
+  return {
+    ...rest,
+    ...(thinking === undefined ? {} : { thinking }),
+    output_config: { ...(isRecord(rest.output_config) ? rest.output_config : {}), effort },
+  };
+}
+
+/** Change the effort in `body` to one `model` accepts; the same body when it already is. */
 export function adaptInferenceReasoning(
   model: string | ServingEndpointSummary,
-  body: Readonly<Record<string, unknown>>,
-): AdaptedInferenceBody {
-  const modelId = typeof model === "string" ? model : (model.modelServiceName ?? model.name);
+  body: RequestBody,
+): AdaptedRequestReasoning {
   const adapted = adaptRequestReasoningEffort(
     body,
     modelReasoningEffortsFor(model),
@@ -49,15 +89,11 @@ export function adaptInferenceReasoning(
   );
   if (adapted.changed) {
     logger.debug("adapted reasoning effort before upstream", {
-      model: modelId,
+      model: typeof model === "string" ? model : (model.modelServiceName ?? model.name),
       effort: adapted.wireEffort,
     });
   }
-  return {
-    body: adapted.body,
-    wireEffort: adapted.wireEffort,
-    changed: adapted.changed,
-  };
+  return adapted;
 }
 
 /**
@@ -67,11 +103,11 @@ export function adaptInferenceReasoning(
  */
 export async function learnAndAdaptReasoningRetry(input: {
   readonly model: string;
-  readonly body: Readonly<Record<string, unknown>>;
+  readonly body: RequestBody;
   readonly response: Response;
   readonly previousWireEffort?: string;
   readonly allowChatToolNoneFallback?: boolean;
-}): Promise<Readonly<Record<string, unknown>> | undefined> {
+}): Promise<RequestBody | undefined> {
   if (input.response.ok || input.response.status !== 400) return undefined;
 
   const errorBody = parse(await input.response.clone().text());
@@ -101,7 +137,7 @@ export async function learnAndAdaptReasoningRetry(input: {
     logger.info("retrying direct tool chat with upstream-authorized none effort", {
       model: input.model,
     });
-    return withChatReasoningEffort(input.body, "none");
+    return applyReasoningEffort(input.body, "none", "openai-chat");
   }
 
   const exactEfforts = parseReasoningEfforts(errorBody);
@@ -141,39 +177,26 @@ export async function learnAndAdaptReasoningRetry(input: {
   return adapted.body;
 }
 
-function withChatReasoningEffort(
-  body: Readonly<Record<string, unknown>>,
-  effort: string,
-): Readonly<Record<string, unknown>> {
-  const next: Record<string, unknown> = { ...body, reasoning_effort: effort };
-  delete next.reasoning;
-  delete next.output_config;
-  return next;
-}
-
-function stripReasoningHistory(
-  body: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> | undefined {
+function stripReasoningHistory(body: RequestBody): RequestBody | undefined {
   if (!Array.isArray(body.input)) return undefined;
   const input = body.input.filter((item) => !isRecord(item) || item.type !== "reasoning");
   if (input.length === body.input.length) return undefined;
   return { ...body, input };
 }
 
-function stripRequestReasoning(
-  body: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> | undefined {
-  if (!Object.hasOwn(body, "reasoning") && !Object.hasOwn(body, "reasoning_effort")) {
-    if (!Object.hasOwn(body, "output_config")) return undefined;
-  }
-  const stripped = { ...body };
-  delete stripped.reasoning;
-  delete stripped.reasoning_effort;
-  if (isRecord(stripped.output_config)) {
-    const outputConfig = { ...stripped.output_config };
-    delete outputConfig.effort;
-    if (Object.keys(outputConfig).length > 0) stripped.output_config = outputConfig;
-    else delete stripped.output_config;
-  }
-  return stripped;
+/** Return `body` without its reasoning settings, or undefined when it has none. */
+function stripRequestReasoning(body: RequestBody): RequestBody | undefined {
+  const { reasoning, reasoning_effort: effort, ...rest } = body;
+  const stripped = withoutOutputConfigEffort(rest);
+  return reasoning === undefined && effort === undefined && stripped === rest
+    ? undefined
+    : stripped;
+}
+
+/** Drop `output_config.effort`, and `output_config` itself when nothing else remains. */
+function withoutOutputConfigEffort(body: RequestBody): RequestBody {
+  const { output_config: outputConfig, ...rest } = body;
+  if (!isRecord(outputConfig) || outputConfig.effort === undefined) return body;
+  const { effort: _effort, ...config } = outputConfig;
+  return Object.keys(config).length > 0 ? { ...rest, output_config: config } : rest;
 }

@@ -19,6 +19,7 @@ export * as modelCatalog from "./src/model-catalog.ts";
 export * as modelClient from "./src/model-client.ts";
 export * as modelServices from "./src/model-services.ts";
 export * as policy from "./src/policy.ts";
+export * as reasoningAdapt from "./src/reasoning-adapt.ts";
 export * as reasoningTranslation from "./src/reasoning-translation.ts";
 export * as resolve from "./src/resolve.ts";
 export * as selection from "./src/selection.ts";
@@ -47,7 +48,8 @@ export { ModelServiceListSchema, listModelServices, expireModelServices } from "
 export type { ListModelServicesOptions } from "./src/model-services.ts";
 export { ModelFamily, modelFamily, modelFamilyRank, modelSearchQuery, inheritsNativeWebSearch, modelServiceName, unityGatewayProtocols, unityGatewayRoute, systemModelService, prefersSystemModelService, isOpenWeightsGpt, isOpenWeightsModel, modelReasoningEfforts, modelSupportsTools, endpointSupportsTools, isResponsesOnly, modelServingApi, modelServiceNames, reasoningControl, adaptAnthropicThinking } from "./src/policy.ts";
 export type { UnityGatewayProtocol, UnityGatewayRoute, ReasoningControl } from "./src/policy.ts";
-export { ReasoningLevel, REASONING_LEVELS, parseReasoning, parseReasoningEffort, parseReasoningLevels, parseReasoningEfforts, documentedReasoningLevels, defaultReasoningLevels, formatReasoning, remapReasoning, adaptRequestReasoningEffort, adaptRequestReasoning, normalizeReasoningToken, uniqueReasoningLevels } from "./src/reasoning-translation.ts";
+export { requestedReasoningEffort, applyReasoningEffort, adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "./src/reasoning-adapt.ts";
+export { ReasoningLevel, REASONING_LEVELS, parseReasoning, parseReasoningEffort, parseReasoningLevels, parseReasoningEfforts, documentedReasoningLevels, defaultReasoningLevels, formatReasoning, remapReasoning, adaptRequestReasoningEffort, adaptRequestReasoning, clampReasoningEffort, normalizeReasoningToken, uniqueReasoningLevels } from "./src/reasoning-translation.ts";
 export type { ReasoningModelCatalogue, AdaptedRequestReasoning } from "./src/reasoning-translation.ts";
 export { searchModels, selectModel } from "./src/resolve.ts";
 export { CapabilityRungSchema, ModelUpgradeFloorSchema, lookupModels, rankModelId, resolveModel, eligibleModelTierDefinitions, capabilityRung, upgradeTarget, upgradeAllows, compactionThreshold, contextFits, modelCapabilityLevel } from "./src/selection.ts";

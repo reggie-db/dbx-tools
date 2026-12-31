@@ -164,7 +164,6 @@
             "./test/gateway.test.ts",
             "./test/models.test.ts",
             "./test/profile-fallback.test.ts",
-            "./test/reasoning-adapt.test.ts",
             "./test/registry-forced-tool-choice.test.ts",
             "./test/registry.test.ts",
             "./test/route-affinity.test.ts",

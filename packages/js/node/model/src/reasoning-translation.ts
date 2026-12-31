@@ -390,52 +390,28 @@ export function adaptRequestReasoningEffort(
   efforts: readonly ReasoningEffort[],
   defaultEffort?: ReasoningEffort,
 ): AdaptedRequestReasoning {
-  const reasoning = isRecord(body.reasoning) ? body.reasoning : undefined;
-  const outputConfig = isRecord(body.output_config) ? body.output_config : undefined;
-  const fields = [
-    Object.hasOwn(body, "reasoning_effort")
-      ? { owner: "body" as const, value: body.reasoning_effort }
-      : undefined,
-    reasoning && Object.hasOwn(reasoning, "effort")
-      ? { owner: "reasoning" as const, value: reasoning.effort }
-      : undefined,
-    outputConfig && Object.hasOwn(outputConfig, "effort")
-      ? { owner: "output_config" as const, value: outputConfig.effort }
-      : undefined,
-  ].filter((field) => field !== undefined);
-  if (fields.length === 0) return { body, changed: false };
-
+  const next: Record<string, unknown> = { ...body };
   let changed = false;
   let wireEffort: ReasoningEffort | undefined;
-  const next: Record<string, unknown> = { ...body };
-  let nextReasoning = reasoning ? { ...reasoning } : undefined;
-  let nextOutputConfig = outputConfig ? { ...outputConfig } : undefined;
+  const adapt = (settings: Record<string, unknown>, field: string) => {
+    if (!Object.hasOwn(settings, field)) return;
+    const adapted = adaptExactEffort(settings[field], efforts, defaultEffort);
+    wireEffort ??= adapted;
+    if (adapted === settings[field]) return;
+    changed = true;
+    if (adapted === undefined) delete settings[field];
+    else settings[field] = adapted;
+  };
 
-  for (const field of fields) {
-    const adapted = adaptExactEffort(field.value, efforts, defaultEffort);
-    if (adapted) wireEffort ??= adapted;
-    if (adapted === undefined) {
-      changed = true;
-      if (field.owner === "body") delete next.reasoning_effort;
-      if (field.owner === "reasoning") delete nextReasoning!.effort;
-      if (field.owner === "output_config") delete nextOutputConfig!.effort;
-      continue;
-    }
-    if (field.value !== adapted) changed = true;
-    if (field.owner === "body") next.reasoning_effort = adapted;
-    if (field.owner === "reasoning") nextReasoning!.effort = adapted;
-    if (field.owner === "output_config") nextOutputConfig!.effort = adapted;
+  adapt(next, "reasoning_effort");
+  for (const owner of ["reasoning", "output_config"]) {
+    if (!isRecord(body[owner])) continue;
+    const settings = { ...body[owner] };
+    adapt(settings, "effort");
+    if (Object.keys(settings).length > 0) next[owner] = settings;
+    else delete next[owner];
   }
-
-  if (nextReasoning) {
-    if (Object.keys(nextReasoning).length > 0) next.reasoning = nextReasoning;
-    else delete next.reasoning;
-  }
-  if (nextOutputConfig) {
-    if (Object.keys(nextOutputConfig).length > 0) next.output_config = nextOutputConfig;
-    else delete next.output_config;
-  }
-  return changed ? { body: next, changed, wireEffort } : { body, changed, wireEffort };
+  return { body: changed ? next : body, changed, wireEffort };
 }
 
 /**
@@ -484,25 +460,29 @@ export function adaptRequestReasoning(
     : { body, changed: false, wireEffort: wire };
 }
 
+/**
+ * Return the supported effort closest to `requested` without exceeding it, or
+ * the lowest supported effort when all are higher. Undefined when none is
+ * supported.
+ */
+export function clampReasoningEffort(
+  requested: ReasoningEffort,
+  supported: readonly ReasoningEffort[],
+): ReasoningEffort | undefined {
+  const rank = (effort: ReasoningEffort) => REASONING_EFFORT_ORDER.indexOf(effort);
+  const ordered = unique(supported).sort((left, right) => rank(left) - rank(right));
+  return ordered.filter((effort) => rank(effort) <= rank(requested)).at(-1) ?? ordered[0];
+}
+
 function adaptExactEffort(
   requested: unknown,
   efforts: readonly ReasoningEffort[],
   defaultEffort: ReasoningEffort | undefined,
 ): ReasoningEffort | undefined {
-  const supported = unique(efforts);
-  const fallback = defaultEffort;
   const parsed = parseReasoningEffort(requested);
-  if (parsed === undefined || parsed === "default") return fallback;
-  if (supported.includes(parsed)) return parsed;
-  if (parsed === ReasoningEffortValues.None) return fallback;
-  if (supported.length === 0) return fallback;
-  const requestedIndex = REASONING_EFFORT_ORDER.indexOf(parsed);
-  const lower = supported
-    .filter((effort) => REASONING_EFFORT_ORDER.indexOf(effort) <= requestedIndex)
-    .sort(
-      (left, right) => REASONING_EFFORT_ORDER.indexOf(right) - REASONING_EFFORT_ORDER.indexOf(left),
-    )[0];
-  return lower ?? supported[0];
+  if (parsed === undefined || parsed === "default") return defaultEffort;
+  if (parsed === ReasoningEffortValues.None && !efforts.includes(parsed)) return defaultEffort;
+  return clampReasoningEffort(parsed, efforts) ?? defaultEffort;
 }
 
 /** Normalize labels for alias lookup (`Extra High` → `extra-high`). */

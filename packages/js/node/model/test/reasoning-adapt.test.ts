@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "../src/reasoning-adapt.ts";
+import {
+  adaptInferenceReasoning,
+  applyReasoningEffort,
+  learnAndAdaptReasoningRetry,
+  requestedReasoningEffort,
+} from "../src/reasoning-adapt.ts";
+import { clampReasoningEffort } from "../src/reasoning-translation.ts";
 
 describe("reasoning adaptation", () => {
   it("omits unsupported no-reasoning tokens before upstream", () => {
@@ -239,5 +245,108 @@ describe("reasoning adaptation", () => {
       previousWireEffort: "high",
     });
     assert.equal(retry, undefined);
+  });
+});
+
+describe("applyReasoningEffort", () => {
+  it("writes reasoning.effort for Responses and keeps other reasoning fields", () => {
+    const body = applyReasoningEffort(
+      { reasoning: { effort: "low", summary: "auto" }, reasoning_effort: "low" },
+      "high",
+      "openai-responses",
+    );
+    assert.deepEqual(body, { reasoning: { effort: "high", summary: "auto" } });
+  });
+
+  it("writes top-level reasoning_effort for Chat Completions", () => {
+    const body = applyReasoningEffort({ reasoning: { effort: "low" } }, "high", "openai-chat");
+    assert.deepEqual(body, { reasoning_effort: "high" });
+  });
+
+  it("writes output_config.effort for Anthropic Messages", () => {
+    const body = applyReasoningEffort(
+      { thinking: { type: "adaptive" }, output_config: { format: "json" } },
+      "high",
+      "anthropic-messages",
+    );
+    assert.deepEqual(body, {
+      thinking: { type: "adaptive" },
+      output_config: { format: "json", effort: "high" },
+    });
+  });
+
+  it("turns Anthropic thinking off for none", () => {
+    const body = applyReasoningEffort(
+      { thinking: { type: "adaptive" }, output_config: { effort: "high" } },
+      "none",
+      "anthropic-messages",
+    );
+    assert.deepEqual(body, {});
+  });
+});
+
+describe("clampReasoningEffort", () => {
+  it("picks the nearest supported effort at or below the request, else the lowest", () => {
+    for (const [requested, supported, expected] of [
+      ["max", ["low", "medium", "high"], "high"],
+      ["medium", ["low", "high"], "low"],
+      ["high", ["high", "max"], "high"],
+      ["high", ["xhigh", "max"], "xhigh"],
+      ["low", ["none", "medium"], "none"],
+      ["max", [], undefined],
+    ] as const) {
+      assert.equal(clampReasoningEffort(requested, supported), expected, `${requested}`);
+    }
+  });
+});
+
+describe("reasoning effort protocol matrix", () => {
+  const PROTOCOLS = ["openai-chat", "openai-responses", "anthropic-messages"] as const;
+  const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+  // A body that carries a stale control in every protocol's field.
+  const STALE = {
+    model: "m",
+    reasoning_effort: "low",
+    reasoning: { effort: "low", summary: "auto" },
+    output_config: { effort: "low", format: "json" },
+    thinking: { type: "adaptive" },
+  } as const;
+  const FIELD = {
+    "openai-chat": "reasoning_effort",
+    "openai-responses": "reasoning",
+    "anthropic-messages": "output_config",
+  } as const;
+
+  for (const protocol of PROTOCOLS) {
+    for (const effort of EFFORTS) {
+      it(`${protocol} × ${effort} writes one control and reads back`, () => {
+        const body = applyReasoningEffort(STALE, effort, protocol);
+        const anthropicOff = protocol === "anthropic-messages" && effort === "none";
+        assert.equal(requestedReasoningEffort(body), anthropicOff ? undefined : effort);
+        assert.equal(body.model, "m");
+        assert.deepEqual(
+          (body.output_config as Record<string, unknown> | undefined)?.format,
+          "json",
+          "unrelated output_config fields survive",
+        );
+        for (const [other, field] of Object.entries(FIELD)) {
+          if (other === protocol || field === "output_config") continue;
+          assert.equal(field in body, false, `${protocol} leaves no ${field}`);
+        }
+        if (protocol !== "anthropic-messages") {
+          assert.equal("effort" in (body.output_config as Record<string, unknown>), false);
+        }
+        if (protocol === "openai-responses") {
+          assert.equal((body.reasoning as Record<string, unknown>).summary, "auto");
+        }
+        assert.equal("thinking" in body, protocol === "anthropic-messages" && !anthropicOff);
+      });
+    }
+  }
+
+  it("leaves the body untouched without an effort", () => {
+    for (const protocol of PROTOCOLS) {
+      assert.equal(applyReasoningEffort(STALE, undefined, protocol), STALE);
+    }
   });
 });

@@ -12,7 +12,6 @@ import type { ProbeStore } from "../src/_probe-cache.ts";
 import type { RouterAttempt } from "../src/_router-events.ts";
 import {
   capInstruction,
-  clampReasoningEffort,
   formatRationale,
   parseRoutingExplanation,
   SmartModelRouter,
@@ -471,7 +470,7 @@ describe("Smart Router fail-open", () => {
     assert.equal(result.target.id, "fast");
     assert.equal(result.observation.source, "fallback");
     assert.equal(result.observation.failure, "router returned HTTP 500");
-    assert.deepEqual(result.body, body(MESSAGES));
+    assert.equal(result.reasoningEffort, undefined);
   });
 
   it("throws without a fallback target or when fail-open is off", async () => {
@@ -642,7 +641,7 @@ describe("Smart Router reasoning effort", () => {
       fakeClient(),
     );
     const applied = await router.resolve({ ...common(), body: body(MESSAGES) });
-    assert.equal(applied.body.reasoning_effort, "high");
+    assert.equal(applied.reasoningEffort, "high");
     assert.equal(applied.observation.reasoningEffort, "high");
 
     const explicit = await new SmartModelRouter(
@@ -654,7 +653,22 @@ describe("Smart Router reasoning effort", () => {
       ...common(),
       body: { ...body(MESSAGES), reasoning: { effort: "low" } },
     });
-    assert.equal(explicit.body.reasoning_effort, undefined);
+    assert.equal(explicit.reasoningEffort, undefined);
+  });
+
+  it("never lowers a routed effort to none or minimal", async () => {
+    const inv = scripted(() => picked("system.ai.gpt-thinking", { reasoning_effort: "high" }));
+    const offOrXhigh = common().targets.map((candidate) => ({
+      ...candidate,
+      reasoningEfforts: ["none", "minimal", "xhigh"] as const,
+    }));
+    const applied = await new SmartModelRouter(
+      ACCEPT,
+      serviceFor(inv.invoke, ACCEPT),
+      new MemoryStore(),
+      fakeClient(),
+    ).resolve({ ...common(), targets: offOrXhigh, body: body(MESSAGES) });
+    assert.equal(applied.reasoningEffort, "xhigh");
   });
 
   it("ignores provider_default and disabled acceptance", async () => {
@@ -665,7 +679,7 @@ describe("Smart Router reasoning effort", () => {
       new MemoryStore(),
       fakeClient(),
     ).resolve({ ...common(), body: body(MESSAGES) });
-    assert.equal(off.body.reasoning_effort, undefined);
+    assert.equal(off.reasoningEffort, undefined);
 
     const inv2 = scripted(() =>
       picked("system.ai.gpt-thinking", { reasoning_effort: "provider_default" }),
@@ -677,14 +691,6 @@ describe("Smart Router reasoning effort", () => {
       fakeClient(),
     ).resolve({ ...common(), body: body(MESSAGES) });
     assert.equal(provider.observation.reasoningEffort, undefined);
-  });
-
-  it("clamps to the nearest supported effort", () => {
-    assert.equal(clampReasoningEffort("max", ["low", "medium", "high"]), "high");
-    assert.equal(clampReasoningEffort("medium", ["low", "high"]), "low");
-    assert.equal(clampReasoningEffort("high", ["high", "max"]), "high");
-    assert.equal(clampReasoningEffort("high", ["xhigh", "max"]), "xhigh");
-    assert.equal(clampReasoningEffort("max", []), undefined);
   });
 });
 

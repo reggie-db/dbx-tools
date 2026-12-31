@@ -153,6 +153,7 @@
             "./test/model-client.test.ts",
             "./test/model-services.test.ts",
             "./test/policy.test.ts",
+            "./test/reasoning-adapt.test.ts",
             "./test/reasoning-translation.test.ts",
             "./test/resolve.test.ts",
             "./test/selection.test.ts",

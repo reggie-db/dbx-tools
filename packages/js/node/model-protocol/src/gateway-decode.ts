@@ -4,6 +4,7 @@
  * @module
  */
 
+import { requestedReasoningEffort } from "@dbx-tools/model";
 import { isRecord } from "@dbx-tools/shared-core";
 import {
   ReasoningEffortSchema,
@@ -104,7 +105,7 @@ export function decodeGatewayRequest(
     stopSequences: stopSequences(body),
     temperature: finiteNumber(body.temperature),
     topP: finiteNumber(body.top_p),
-    reasoningEffort: reasoningEffort(body),
+    reasoningEffort: ReasoningEffortSchema.safeParse(requestedReasoningEffort(body)).data,
     responseFormat: parseResponseFormat(body),
     parallelToolCalls: disablesParallelTools(body) ? false : undefined,
     ...toolChoiceSetting(parseToolChoice(source.tool_choice), tools),
@@ -455,12 +456,6 @@ function disablesParallelTools(body: Readonly<Record<string, unknown>>): boolean
     body.parallel_tool_calls === false ||
     record(body.tool_choice).disable_parallel_tool_use === true
   );
-}
-
-function reasoningEffort(body: Readonly<Record<string, unknown>>): ReasoningEffort | undefined {
-  return ReasoningEffortSchema.safeParse(
-    body.reasoning_effort ?? record(body.reasoning).effort ?? record(body.output_config).effort,
-  ).data;
 }
 
 function booleanValue(value: unknown): boolean | undefined {

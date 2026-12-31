@@ -13,7 +13,10 @@
  */
 
 import {
+  adaptInferenceReasoning,
+  applyReasoningEffort,
   classifyRouteFailure,
+  learnAndAdaptReasoningRetry,
   modelTemperatureSupportFor,
   policy,
   retryAfterHeaderMs,
@@ -26,7 +29,7 @@ import {
   restoreNamespacedResponse,
   sanitizeGeminiResponsesTools,
 } from "@dbx-tools/model-protocol";
-import { isRecord, log, sleep } from "@dbx-tools/shared-core";
+import { log, sleep } from "@dbx-tools/shared-core";
 import type {
   ClientProtocol,
   ModelEvent,
@@ -48,7 +51,6 @@ import {
   type ProfileWaitObservation,
   type ResolvedCooldownPolicy,
 } from "./profile-fallback.ts";
-import { adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "./reasoning-adapt.ts";
 import { resolveRoute, UnsupportedGatewayFeatureError } from "./router.ts";
 import { translateGatewayRequest } from "./translation.ts";
 import { fetchDatabricks, gatewayResponseHeaders, repairDatabricksResponse } from "./transport.ts";
@@ -71,8 +73,6 @@ export interface RouteCandidate {
   readonly upstreamProtocol?: GatewayRoute["upstreamProtocol"];
   /** Chain member query, used for cooldown overrides keyed by the configured name. */
   readonly memberQuery?: string;
-  /** Request body a router rewrote for this candidate. */
-  readonly body?: Readonly<Record<string, unknown>>;
 }
 
 /** Ordered candidates produced by one routing strategy. */
@@ -453,11 +453,7 @@ export class FailoverExecutor {
     if (candidate.upstreamProtocol && route.upstreamProtocol !== candidate.upstreamProtocol) {
       return { failure: "incompatible" };
     }
-    const base = applyReasoningEffort(
-      candidate.body ?? request.body,
-      candidate.reasoningEffort,
-      request.protocol,
-    );
+    const base = applyReasoningEffort(request.body, candidate.reasoningEffort, request.protocol);
     const temperatureBody = adaptInferenceTemperature(
       target.endpoint ?? target.id,
       request.protocol === "anthropic-messages"
@@ -650,55 +646,6 @@ export function adaptInferenceTemperature(
     Math.max(DATABRICKS_TEMPERATURE_MIN, body.temperature),
   );
   return temperature === body.temperature ? body : { ...body, temperature };
-}
-
-/**
- * Replace every client reasoning control with a router-selected effort.
- *
- * The effort is written in the client protocol's own field, because direct
- * routes forward the body verbatim: Responses uses `reasoning.effort`, Chat
- * Completions uses top-level `reasoning_effort`, and Anthropic Messages uses
- * `output_config.effort`. Strict upstreams reject the other protocols' fields.
- */
-export function applyReasoningEffort(
-  body: Readonly<Record<string, unknown>>,
-  effort: ReasoningEffort | undefined,
-  protocol: ClientProtocol = "openai-chat",
-): Readonly<Record<string, unknown>> {
-  if (!effort) return body;
-  const next: Record<string, unknown> = { ...body };
-  delete next.reasoning_effort;
-  if (protocol === "openai-responses") {
-    delete next.thinking;
-    withoutOutputConfigEffort(next);
-    const reasoning = isRecord(body.reasoning) ? body.reasoning : {};
-    next.reasoning = { ...reasoning, effort };
-    return next;
-  }
-  delete next.reasoning;
-  if (protocol === "anthropic-messages") {
-    withoutOutputConfigEffort(next);
-    if (effort === "none") {
-      delete next.thinking;
-      return next;
-    }
-    const outputConfig = isRecord(next.output_config) ? next.output_config : {};
-    next.output_config = { ...outputConfig, effort };
-    return next;
-  }
-  delete next.thinking;
-  withoutOutputConfigEffort(next);
-  next.reasoning_effort = effort;
-  return next;
-}
-
-/** Drop `output_config.effort`, and `output_config` itself when nothing else remains. */
-function withoutOutputConfigEffort(body: Record<string, unknown>): void {
-  if (!isRecord(body.output_config)) return;
-  const outputConfig = { ...body.output_config };
-  delete outputConfig.effort;
-  if (Object.keys(outputConfig).length > 0) body.output_config = outputConfig;
-  else delete body.output_config;
 }
 
 async function failureText(response: Response): Promise<string> {
