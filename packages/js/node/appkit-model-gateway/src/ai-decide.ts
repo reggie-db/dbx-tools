@@ -40,6 +40,7 @@ import { z } from "zod";
 
 import { CapabilityProbeCache, type ProbeStore } from "./_probe-cache.ts";
 import { type RouterObserver } from "./_router-events.ts";
+import { estimateContextTokens } from "./model-context.ts";
 import { rotateProfiles } from "./profile-fallback.ts";
 import {
   principalIdentity,
@@ -51,7 +52,6 @@ import {
 const logger = log.logger("appkit/model-gateway/ai-decide");
 const PROBE_KEY = AI_DECIDE_SERVICE_ID;
 const ROUTER = "ai-decide" as const;
-const MIN_CONTEXT_TOKENS = 1;
 
 /** Settings this service reads, all owned by the gateway option schema. */
 const AI_DECIDE_SETTING_KEYS = [
@@ -276,7 +276,7 @@ export class AiDecideRouterService {
                   "Choose the lowest-latency sufficient model for a one-sentence factual answer.",
               },
             ],
-            estimatedInputTokens: MIN_CONTEXT_TOKENS,
+            estimatedInputTokens: 1,
           },
           candidates,
           tier: AI_DECIDE_AUTO_TIER,
@@ -308,7 +308,7 @@ export class AiDecideRouterService {
     const floor = activeFloor(record?.upgrade, input.tier, mode, input.session?.turn);
     const exclude = new Set(input.exclude ?? []);
     const available = input.available ?? (() => true);
-    const contextTokens = input.contextTokens ?? estimateInputTokens(input.messages);
+    const contextTokens = input.contextTokens ?? estimateContextTokens(input.messages);
     const forced = input.requirements?.requiresForcedToolChoice === true;
     const pool = input.candidates.filter(
       ({ endpoint }) =>
@@ -843,11 +843,6 @@ function canRetryDecision(error: unknown): boolean {
     }
   }
   return false;
-}
-
-function estimateInputTokens(messages: readonly ModelMessage[]): number {
-  const bytes = new TextEncoder().encode(JSON.stringify(messages)).length;
-  return Math.max(MIN_CONTEXT_TOKENS, Math.ceil(bytes / 4));
 }
 
 /** True when the catalog says `endpoint` rejects or ignores a forced tool choice. */

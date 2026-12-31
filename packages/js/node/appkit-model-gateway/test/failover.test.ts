@@ -11,6 +11,7 @@ import {
   applyReasoningEffort,
   FailoverExecutor,
   FailoverExhaustedError,
+  finishRouteResponse,
   type FailoverObserver,
   type FailoverSettings,
   type RoutePlan,
@@ -18,6 +19,7 @@ import {
 import { ProfileFallback, type ModelGatewayProfile } from "../src/profile-fallback.ts";
 import { requestedFeatures } from "../src/router.ts";
 import { decodeGatewayRequest } from "@dbx-tools/model-protocol";
+import { scriptedUpstream, upstreamResponse } from "./fixtures/upstream.ts";
 
 const WORKSPACE = "https://failover.example.com";
 
@@ -378,6 +380,73 @@ describe("FailoverExecutor", () => {
   });
 });
 
+describe("FailoverExecutor with a translated route", () => {
+  // The scripted models have no Anthropic Messages API, so these requests are translated.
+  const body = { max_tokens: 64, messages: [{ role: "user", content: "Hello" }] };
+  const translated = { protocol: "anthropic-messages", body } as const;
+
+  it("tries the next profile when a connection fails", async () => {
+    const upstream = scriptedUpstream(({ host, wire }) => {
+      if (host === "second.example.com") return upstreamResponse(wire, { text: "ok" });
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+      });
+    });
+    globalThis.fetch = upstream.fetch;
+    for (const stream of [false, true]) {
+      upstream.sent.length = 0;
+      const { executor, request } = setup({}, [
+        testProfile(),
+        testProfile("https://second.example.com", "SECOND"),
+      ]);
+      const result = await executor.execute(
+        plan("explicit", "model-1"),
+        request({ ...translated, body: { ...body, stream } }),
+      );
+      assert.equal(result.route.upstreamProtocol, "ai-sdk");
+      assert.equal(result.response.status, 200, `stream=${stream}`);
+      assert.deepEqual(
+        upstream.sent.map(({ host }) => host),
+        ["failover.example.com", "second.example.com"],
+        `stream=${stream}`,
+      );
+    }
+  });
+
+  it("moves to the next model on an upstream failure", async () => {
+    const upstream = scriptedUpstream(({ body: sentBody, wire }) =>
+      sentBody.model === "model-1"
+        ? new Response("down", { status: 503 })
+        : upstreamResponse(wire, { text: "ok" }),
+    );
+    globalThis.fetch = upstream.fetch;
+    const { executor, request } = setup();
+    const result = await executor.execute(plan("chain", "model-1", "model-2"), request(translated));
+    assert.equal(result.candidate.target.id, "model-2");
+    assert.equal(result.response.status, 200);
+  });
+
+  it("drops the length and encoding headers of an upstream error it returns", async () => {
+    // Fetch has already decoded the body, so these headers no longer describe it.
+    const headers = {
+      "content-encoding": "gzip",
+      "content-length": "999",
+      "x-request-id": "request-1",
+    };
+    globalThis.fetch = scriptedUpstream(
+      () => new Response("bad request", { status: 400, headers }),
+    ).fetch;
+    const { executor, request } = setup();
+    const result = await executor.execute(plan("explicit", "model-1"), request(translated));
+    const response = await finishRouteResponse(result, {});
+    assert.equal(response.status, 400);
+    assert.equal(response.headers.get("x-request-id"), "request-1");
+    assert.equal(response.headers.get("content-encoding"), null);
+    assert.equal(response.headers.get("content-length"), null);
+    assert.equal(await response.text(), "bad request");
+  });
+});
+
 /** Responses body with one function tool and `toolChoice`. */
 function forcedBody(toolChoice: unknown): Record<string, unknown> {
   return {
@@ -446,7 +515,10 @@ function chainOf(...targets: ModelTarget[]): RoutePlan {
   return { strategy: "chain", candidates: targets.map((value) => ({ target: value })) };
 }
 
-function setup(overrides: Partial<FailoverSettings> = {}) {
+function setup(
+  overrides: Partial<FailoverSettings> = {},
+  profiles: readonly ModelGatewayProfile[] = [testProfile()],
+) {
   let now = 1_000_000;
   const waits: number[] = [];
   const clock = () => now;
@@ -455,8 +527,7 @@ function setup(overrides: Partial<FailoverSettings> = {}) {
     now += ms;
   };
   const settings: FailoverSettings = { ...MODEL_GATEWAY_DEFAULTS, ...overrides };
-  const profile = testProfile();
-  const profileFallback = new ProfileFallback<ModelGatewayProfile>([profile], {
+  const profileFallback = new ProfileFallback<ModelGatewayProfile>(profiles, {
     now: clock,
     sleep,
     monotonicNow: clock,
@@ -475,7 +546,7 @@ function setup(overrides: Partial<FailoverSettings> = {}) {
     headers: new Headers(),
     signal: new AbortController().signal,
     features: requestedFeatures({ input: "Hello" }),
-    profiles: [profile],
+    profiles,
     ...extra,
   });
   return { executor, request, waits };
@@ -496,12 +567,12 @@ function limited(seconds: number): Response {
   });
 }
 
-function testProfile(): ModelGatewayProfile {
+function testProfile(workspace = WORKSPACE, profile = "PRIMARY"): ModelGatewayProfile {
   return {
-    workspace: WORKSPACE,
-    profile: "PRIMARY",
+    workspace,
+    profile,
     client: {
-      getHost: async () => WORKSPACE,
+      getHost: async () => workspace,
       authenticate: async (headers: Headers) => {
         headers.set("authorization", "Bearer token");
       },

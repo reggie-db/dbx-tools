@@ -6,12 +6,17 @@ import {
   type ModelUsageReport,
 } from "@dbx-tools/shared-model";
 
-import { observeModelUsage, USAGE_OBSERVATION_LIMIT } from "../src/usage.ts";
+import {
+  observeModelUsage,
+  USAGE_OBSERVATION_LIMIT,
+  type ModelTranslationObservation,
+} from "../src/usage.ts";
 
 function observe(
   response: Response,
   protocol: Parameters<typeof observeModelUsage>[1],
   signal = new AbortController().signal,
+  translation?: ModelTranslationObservation,
 ) {
   const reports: ModelUsageReport[] = [];
   const generation: ModelGenerationReport[] = [];
@@ -22,7 +27,7 @@ function observe(
     (report) => {
       reports.push(ModelUsageReportSchema.parse(report));
     },
-    undefined,
+    translation,
     (report) => generation.push(report),
   );
   return { result, reports, generation };
@@ -432,6 +437,105 @@ describe("gateway token observation", () => {
         source: "upstream",
         reason: "incomplete-stream",
       },
+    ]);
+  });
+
+  it("reports an Anthropic refusal as content filtering", async () => {
+    const observed = observe(
+      Response.json({ type: "message", content: [], stop_reason: "refusal" }),
+      "anthropic-messages",
+    );
+    await observed.result.text();
+    assert.deepEqual(observed.generation, [
+      { type: "generation.finished", finishReasons: ["content-filter"] },
+    ]);
+  });
+
+  it("counts a Responses tool search as a tool call", async () => {
+    const item = { type: "tool_search_call", id: "ts_1", call_id: "call_1", arguments: {} };
+    const completed = { status: "completed", output: [item] };
+    const streamed = observe(
+      new Response(
+        `data: ${JSON.stringify({ type: "response.output_item.added", item })}\n\n` +
+          `data: ${JSON.stringify({ type: "response.completed", response: completed })}\n\n`,
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+      "openai-responses",
+    );
+    await streamed.result.text();
+    assert.deepEqual(streamed.generation, [
+      { type: "request.first-output", kind: "tool-call" },
+      { type: "generation.finished", finishReasons: ["tool-calls"] },
+    ]);
+
+    const buffered = observe(Response.json(completed), "openai-responses");
+    await buffered.result.text();
+    assert.deepEqual(buffered.generation, [
+      { type: "generation.finished", finishReasons: ["tool-calls"] },
+    ]);
+  });
+
+  it("recognizes streamed Chat custom tool calls as output", async () => {
+    const call = { index: 0, id: "call_1", type: "custom", custom: { name: "apply_patch" } };
+    const observed = observe(
+      new Response(
+        `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n` +
+          'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\n' +
+          "data: [DONE]\n\n",
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+      "openai-chat",
+    );
+    await observed.result.text();
+    assert.deepEqual(observed.generation, [
+      { type: "request.first-output", kind: "tool-call" },
+      { type: "generation.finished", finishReasons: ["tool-calls"] },
+    ]);
+  });
+
+  it("keeps the final count when a client closes a translated stream after its last event", async () => {
+    const usage = {
+      inputTokens: 5,
+      inputTokenDetails: {
+        noCacheTokens: 5,
+        cacheReadTokens: undefined,
+        cacheWriteTokens: undefined,
+      },
+      outputTokens: 2,
+      outputTokenDetails: { textTokens: 2, reasoningTokens: undefined },
+      totalTokens: 7,
+    };
+    const closeAfterLastEvent = async (translation: ModelTranslationObservation) => {
+      const observed = observe(
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              const event = { type: "response.completed", response: { status: "completed" } };
+              controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+        "openai-responses",
+        undefined,
+        translation,
+      );
+      const reader = observed.result.body!.getReader();
+      await reader.read();
+      await reader.cancel();
+      return observed.reports;
+    };
+
+    assert.deepEqual(await closeAfterLastEvent({ usage, finishReason: "stop" }), [
+      {
+        usage: { inputTokens: 5, outputTokens: 2, totalTokens: 7 },
+        state: "complete",
+        source: "ai-sdk",
+      },
+    ]);
+    // Without a count from the SDK the stream was closed too early to report one.
+    assert.deepEqual(await closeAfterLastEvent({}), [
+      { usage: {}, state: "unavailable", source: "ai-sdk", reason: "aborted" },
     ]);
   });
 

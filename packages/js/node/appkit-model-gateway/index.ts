@@ -26,7 +26,7 @@ export { FailoverExhaustedError, FailoverExecutor, finishRouteResponse, adaptInf
 export type { RouteStrategy, RouteCandidate, RoutePlan, FailoverSettings, FailoverObserver, FailoverRequest, FailoverResult, FailoverDependencies } from "./src/failover.ts";
 export { ModelGatewayError, ModelGateway, sanitizeInferenceBody } from "./src/gateway.ts";
 export type { ModelGatewayOptions } from "./src/gateway.ts";
-export { normalizeModelContext, uiModelMessages, countModelTokens, truncateModelText } from "./src/model-context.ts";
+export { normalizeModelContext, uiModelMessages, countModelTokens, estimateContextTokens, truncateModelText } from "./src/model-context.ts";
 export type { ModelContextEvent, NormalizeModelContextOptions, NormalizedModelContext } from "./src/model-context.ts";
 export { gatewayModelTokenLimits, listModelsPayload, codexModelSlug } from "./src/models.ts";
 export type { GatewayModelTokenLimits, ListModelsPayloadOptions } from "./src/models.ts";

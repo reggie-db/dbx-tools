@@ -4,7 +4,7 @@
  * @module
  */
 
-import { isRecord, parseRecord } from "@dbx-tools/shared-core";
+import { isRecord } from "@dbx-tools/shared-core";
 import {
   ReasoningEffortSchema,
   type ClientProtocol,
@@ -23,7 +23,14 @@ import {
 import { decodeContent, decodeText, decodeToolOutput } from "./_content.ts";
 import { Conversation } from "./_conversation.ts";
 import { objectRootSchema } from "./_tool-schema.ts";
-import { finiteNumber, loadedToolLists, nonEmptyString, record, records } from "./_wire.ts";
+import {
+  finiteNumber,
+  loadedToolLists,
+  nonEmptyString,
+  record,
+  records,
+  toolInputRecord,
+} from "./_wire.ts";
 import {
   flattenNamespacedRequest,
   namespacedToolNames,
@@ -248,7 +255,7 @@ function addResponsesTurns(
     switch (item.type) {
       case "function_call":
         conversation.assistant([
-          toolCall(item.call_id ?? item.id, item.name, functionInput(item.arguments)),
+          toolCall(item.call_id ?? item.id, item.name, toolInputRecord(item.arguments)),
         ]);
         break;
       case "custom_tool_call":
@@ -280,7 +287,7 @@ function addChatTurns(conversation: Conversation, body: Readonly<Record<string, 
         return toolCall(
           call.id,
           name,
-          call.type === "custom" ? customInput(input) : functionInput(args),
+          call.type === "custom" ? customInput(input) : toolInputRecord(args),
         );
       });
       conversation.assistant([
@@ -305,7 +312,7 @@ function addAnthropicTurns(
         blocks.map((block) => {
           const { type, id, name, input } = record(block);
           return type === "tool_use"
-            ? toolCall(id, name, functionInput(input))
+            ? toolCall(id, name, toolInputRecord(input))
             : textPart(decodeText([block]));
         }),
       );
@@ -340,13 +347,6 @@ function toolCall(id: unknown, name: unknown, input: Record<string, unknown>): T
     toolName: nonEmptyString(name) ?? "tool",
     input,
   };
-}
-
-/** Function arguments as the object every provider requires; other text goes under `input`. */
-function functionInput(args: unknown): Record<string, unknown> {
-  if (isRecord(args)) return args;
-  if (typeof args !== "string" || !args.trim()) return {};
-  return parseRecord(args) ?? { input: args };
 }
 
 /** A custom tool's text in the one field {@link customToolSchema} declares. */
@@ -416,12 +416,15 @@ function customToolSchema(definition: Readonly<Record<string, unknown>>): Record
   };
 }
 
-/** A parsed choice in AI SDK form. A named tool the request does not declare is ignored. */
+/**
+ * A parsed choice in AI SDK form. A named tool the request does not declare is
+ * ignored, and so is any choice when there is no tool to choose.
+ */
 function toolChoiceSetting(
   choice: ParsedToolChoice | undefined,
   tools: ToolSet,
 ): Pick<DecodedGatewayRequest, "toolChoice" | "activeTools"> {
-  if (!choice) return {};
+  if (!choice || Object.keys(tools).length === 0) return {};
   if (choice.tool !== undefined) {
     return Object.hasOwn(tools, choice.tool)
       ? { toolChoice: { type: "tool", toolName: choice.tool } }

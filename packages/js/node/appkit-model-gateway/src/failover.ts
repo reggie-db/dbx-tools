@@ -609,18 +609,13 @@ function supportsToolNamespaces(target: ModelTarget): boolean {
   return policy.modelFamily(name) === "gpt" && !policy.isOpenWeightsGpt(name);
 }
 
-/** Finish a returned response: repair direct transports and attach routing headers. */
+/** Finish a returned response: repair its stream and attach routing headers. */
 export async function finishRouteResponse(
   result: FailoverResult,
   headers: Readonly<Record<string, string>>,
 ): Promise<Response> {
-  const direct = result.route.upstreamProtocol !== "ai-sdk";
-  const repaired = direct
-    ? await repairDatabricksResponse(result.route, result.response)
-    : result.response;
-  const forwarded = direct
-    ? gatewayResponseHeaders(repaired.headers)
-    : new Headers(repaired.headers);
+  const repaired = await repairDatabricksResponse(result.route, result.response);
+  const forwarded = gatewayResponseHeaders(repaired.headers);
   forwarded.set("x-dbx-tools-upstream", result.route.upstreamProtocol);
   forwarded.set("x-dbx-tools-route-strategy", result.plan.strategy);
   if (result.plan.strategy !== "explicit") {

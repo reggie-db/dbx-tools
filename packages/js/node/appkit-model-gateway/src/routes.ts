@@ -25,6 +25,7 @@ import {
   aiDecideSessionSummary,
   AiDecideUpgradeInputSchema,
   aiDecideReportedHeaders,
+  gatewayErrorResponse,
   MODEL_GATEWAY_ROUTES,
   type AiDecideRecordView,
 } from "@dbx-tools/shared-model-gateway";
@@ -231,7 +232,7 @@ export async function sendAiDecideUpgrade(
 }
 
 function sendNotFound(response: express.Response, message: string): void {
-  response.status(404).json({ error: { message, type: "invalid_request_error", code: 404 } });
+  response.status(404).json(gatewayErrorResponse("openai-responses", { status: 404, message }));
 }
 
 /** Send the active principal's dynamic model catalogue. */
@@ -436,20 +437,8 @@ function sendError(protocol: ClientProtocol, response: express.Response, error: 
   if (error instanceof ModelGatewayError) {
     for (const [name, value] of Object.entries(error.headers)) response.setHeader(name, value);
   }
-  if (protocol === "anthropic-messages") {
-    response.status(status).json({
-      type: "error",
-      error: { type: status < 500 ? "invalid_request_error" : "api_error", message },
-    });
-    return;
-  }
-  response.status(status).json({
-    error: {
-      message,
-      type: status < 500 ? "invalid_request_error" : "api_error",
-      code: error instanceof ModelGatewayError ? error.code : status,
-    },
-  });
+  const code = error instanceof ModelGatewayError ? error.code : undefined;
+  response.status(status).json(gatewayErrorResponse(protocol, { status, message, code }));
 }
 
 function record(value: unknown): Record<string, unknown> {

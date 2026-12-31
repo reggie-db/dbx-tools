@@ -647,7 +647,7 @@ export async function buildModel(
         const endpoints = await loadEligibleEndpoints();
         const messages =
           (await uiModelMessages(smartRouterInput)) ??
-          gatewayDecode.decodeGatewayRequest("openai-chat", smartRouterInput).messages;
+          gatewayDecode.decodeGatewayMessages("openai-chat", smartRouterInput);
         const threadId = context.get(MASTRA_THREAD_ID_KEY);
         const session = await routingSession(
           "openai-chat",

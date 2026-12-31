@@ -1,5 +1,6 @@
 /**
- * Vercel AI SDK fallback translation between external gateway protocols.
+ * AI SDK translation for a model that does not speak the client's protocol:
+ * decode the request, call the model in its own protocol, encode the reply.
  *
  * @module
  */
@@ -7,293 +8,249 @@
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
 import { invoke, policy, type ModelTranslationObservation } from "@dbx-tools/model";
 import {
+  collectGeneration,
+  createDatabricksLanguageModel,
   decodeGatewayRequest,
   encodeGatewayResponse,
   encodeGatewayStream,
-  namespacedToolNames,
-  restoreNamespacedResponse,
-  createDatabricksLanguageModel,
+  gatewayFailure,
+  generationEvents,
+  startGeneration,
+  type DatabricksLanguageModel,
   type DatabricksLanguageModelOptions,
   type DatabricksLanguageModelProtocol,
+  type DecodedGatewayRequest,
+  type GatewayResponseFormat,
+  type GenerationEvent,
 } from "@dbx-tools/model-protocol";
-import { isRecord, log, toError } from "@dbx-tools/shared-core";
-import type { GatewayRoute } from "@dbx-tools/shared-model-gateway";
-import { streamText, type LanguageModel, type ToolSet } from "ai";
+import { log } from "@dbx-tools/shared-core";
+import type { ClientProtocol } from "@dbx-tools/shared-model";
+import { gatewayErrorResponse, type GatewayRoute } from "@dbx-tools/shared-model-gateway";
+import {
+  APICallError,
+  defaultSettingsMiddleware,
+  experimental_streamTextLowMemory as streamText,
+  wrapLanguageModel,
+  type TextStreamPart,
+  type ToolSet,
+} from "ai";
 
 import { gatewayModelTokenLimits } from "./models.ts";
+import { isProfileUnavailableError } from "./profile-fallback.ts";
 
 const logger = log.logger("appkit/model-gateway/translation");
 
-/** Translate one request through a provider-owned AI SDK model. */
+interface TranslationOptions extends Pick<
+  DatabricksLanguageModelOptions,
+  "fetch" | "promptCacheKey"
+> {
+  /** Identity of the call. Defaults to the client of the current AppKit request. */
+  readonly client?: WorkspaceClient;
+  /** Receives the usage and the outcome the AI SDK reports. */
+  readonly observation?: ModelTranslationObservation;
+}
+
+/**
+ * Answer one request through a model that is called in another protocol.
+ *
+ * A failed call becomes an error response, except where nothing reached the
+ * model: a credential or connection failure is thrown, so the caller can try
+ * another profile. An aborted request throws the signal's reason.
+ */
 export async function translateGatewayRequest(
   route: GatewayRoute,
   body: Readonly<Record<string, unknown>>,
   signal: AbortSignal,
-  options: {
-    readonly client?: WorkspaceClient;
-    readonly fetch?: DatabricksLanguageModelOptions["fetch"];
-    /** Per-conversation prompt-cache key, re-applied to the translated upstream body. */
-    readonly promptCacheKey?: string;
-    readonly observation?: ModelTranslationObservation;
-  } = {},
+  options: TranslationOptions = {},
 ): Promise<Response> {
-  const decoded = decodeGatewayRequest(route.clientProtocol, body);
-  // Namespace members reach the model as flat functions; their calls go back namespaced.
-  const names = route.clientProtocol === "openai-responses" ? namespacedToolNames(body) : undefined;
-  const restore = (response: Response) =>
-    names ? restoreNamespacedResponse(response, names) : Promise.resolve(response);
-  const messages = decoded.messages;
-  logger.debug("decoded request", {
-    clientProtocol: route.clientProtocol,
-    messageCount: messages.length,
-    model: route.target.id,
+  const { clientProtocol } = route;
+  const { id } = route.target;
+  const { observation } = options;
+  const decoded = decodeGatewayRequest(clientProtocol, body);
+  const { model, protocol } = await translationModel(route, options);
+  logger.debug("translating request", {
+    clientProtocol,
+    messageCount: decoded.messages.length,
+    model: id,
     stream: body.stream === true,
     toolCount: Object.keys(decoded.tools).length,
+    upstreamProtocol: protocol,
   });
-  const { model, protocol } = await translationModel(
-    route,
-    options.client,
-    options.fetch,
-    options.promptCacheKey,
-  );
-  const providerOptions = translationReasoning(route, protocol, decoded.reasoningEffort);
   const result = streamText({
-    model,
-    messages: [...messages],
+    model: withResponseFormat(model, decoded.responseFormat),
+    messages: [...decoded.messages],
     allowSystemInMessages: true,
-    ...(Object.keys(decoded.tools).length > 0
-      ? {
-          tools: decoded.tools,
-          ...(decoded.toolChoice ? { toolChoice: decoded.toolChoice } : {}),
-          ...(decoded.activeTools ? { activeTools: [...decoded.activeTools] } : {}),
-        }
-      : {}),
-    ...(decoded.maxOutputTokens !== undefined ? { maxOutputTokens: decoded.maxOutputTokens } : {}),
-    ...(decoded.temperature !== undefined ? { temperature: decoded.temperature } : {}),
-    ...(decoded.topP !== undefined ? { topP: decoded.topP } : {}),
-    ...(providerOptions ? { providerOptions } : {}),
+    tools: decoded.tools,
+    toolChoice: decoded.toolChoice,
+    activeTools: decoded.activeTools,
+    maxOutputTokens: decoded.maxOutputTokens,
+    stopSequences: decoded.stopSequences,
+    temperature: decoded.temperature,
+    topP: decoded.topP,
+    providerOptions: providerOptions(route, protocol, decoded),
     maxRetries: 0,
     abortSignal: signal,
-    onError: ({ error }) => {
-      if (options.observation) options.observation.failure = "body-error";
-      logger.error("stream failed", {
-        error: toError(error),
-        model: route.target.id,
-      });
+    // Send file URLs on as they are. The gateway must not fetch what a client names.
+    experimental_download: async (files) => files.map(() => null),
+    // The stream reports the failure too, and that is where it is handled.
+    onError: () => undefined,
+    onWarning: ({ warnings }) => logger.debug("translation warnings", { model: id, warnings }),
+    // Also called for a failed generation, which has usage but no finish event.
+    onEnd: ({ usage }) => {
+      if (observation) observation.usage = usage;
     },
-    onAbort: () => {
-      if (options.observation) options.observation.failure = "aborted";
-      logger.debug("translation aborted", { model: route.target.id });
-    },
-    onFinish: ({ finishReason, usage }) => {
-      if (options.observation) {
-        options.observation.usage = usage;
-        options.observation.finishReason = finishReason;
-        if (finishReason === "error") options.observation.failure = "body-error";
-      }
+  });
+  const events = observedGeneration(result.stream, id, signal, observation);
+  try {
+    if (body.stream === true) {
+      return new Response(
+        encodeGatewayStream(clientProtocol, id, await startGeneration(events), decoded),
+        {
+          headers: {
+            "cache-control": "no-cache",
+            "content-type": "text/event-stream",
+            "x-accel-buffering": "no",
+          },
+        },
+      );
+    }
+    return Response.json(
+      encodeGatewayResponse(clientProtocol, id, await collectGeneration(events), decoded),
+    );
+  } catch (error) {
+    signal.throwIfAborted();
+    const answered = APICallError.isInstance(error) && error.statusCode !== undefined;
+    if (!answered && isProfileUnavailableError(error)) throw error;
+    return failureResponse(clientProtocol, error);
+  }
+}
+
+/** The generation's events, noting on the way how it ended. */
+async function* observedGeneration(
+  source: AsyncIterable<TextStreamPart<ToolSet>>,
+  model: string,
+  signal: AbortSignal,
+  observation: ModelTranslationObservation | undefined,
+): AsyncGenerator<GenerationEvent, void, undefined> {
+  for await (const event of generationEvents(source)) {
+    if (event.type === "finish") {
+      const { finishReason, usage } = event;
+      if (observation) observation.finishReason = finishReason;
       logger.debug("translation finished", {
         finishReason,
         inputTokens: usage.inputTokens,
-        model: route.target.id,
+        model,
         outputTokens: usage.outputTokens,
       });
-    },
-  });
-
-  if (body.stream === true) {
-    const prepared = await prepareGatewayStream(
-      result.stream as AsyncIterable<import("ai").TextStreamPart<ToolSet>>,
-    );
-    if ("error" in prepared) return translationErrorResponse(prepared.error);
-    logger.debug("returning translated stream", {
-      clientProtocol: route.clientProtocol,
-      model: route.target.id,
-    });
-    return restore(
-      new Response(encodeGatewayStream(route.clientProtocol, route.target.id, prepared.stream), {
-        headers: {
-          "cache-control": "no-cache",
-          "content-type": "text/event-stream",
-          "x-accel-buffering": "no",
-        },
-      }),
-    );
-  }
-
-  const [text, toolCalls, usage, finishReason] = await Promise.all([
-    result.text,
-    result.toolCalls,
-    result.usage,
-    result.finishReason,
-  ]);
-  logger.debug("returning translated response", {
-    clientProtocol: route.clientProtocol,
-    finishReason,
-    inputTokens: usage.inputTokens,
-    model: route.target.id,
-    outputTokens: usage.outputTokens,
-    toolCallCount: toolCalls.length,
-  });
-  return restore(
-    Response.json(
-      encodeGatewayResponse(route.clientProtocol, route.target.id, {
-        text,
-        toolCalls: toolCalls as import("ai").TypedToolCall<ToolSet>[],
-        usage,
-        finishReason,
-      }),
-    ),
-  );
-}
-
-async function prepareGatewayStream(
-  source: AsyncIterable<import("ai").TextStreamPart<ToolSet>>,
-): Promise<
-  | { readonly stream: AsyncIterable<import("ai").TextStreamPart<ToolSet>> }
-  | { readonly error: unknown }
-> {
-  const iterator = source[Symbol.asyncIterator]();
-  const buffered: import("ai").TextStreamPart<ToolSet>[] = [];
-  while (true) {
-    const next = await iterator.next();
-    if (next.done) return { stream: replayGatewayStream(buffered, iterator) };
-    buffered.push(next.value);
-    if (next.value.type === "error") {
-      await iterator.return?.();
-      return { error: next.value.error };
+    } else if (event.type === "failure") {
+      const { error } = event;
+      if (observation) observation.failure = signal.aborted ? "aborted" : "body-error";
+      if (signal.aborted) logger.debug("translation aborted", { model });
+      else logger.error("translation failed", { error, model });
     }
-    if (!isGatewayStreamPreamble(next.value.type)) {
-      return { stream: replayGatewayStream(buffered, iterator) };
-    }
+    yield event;
   }
 }
 
-async function* replayGatewayStream(
-  buffered: readonly import("ai").TextStreamPart<ToolSet>[],
-  iterator: AsyncIterator<import("ai").TextStreamPart<ToolSet>>,
-): AsyncGenerator<import("ai").TextStreamPart<ToolSet>> {
-  yield* buffered;
-  while (true) {
-    const next = await iterator.next();
-    if (next.done) return;
-    yield next.value;
+/**
+ * The response for a failed call. An upstream error keeps its status, headers
+ * and body, because failover reads `retry-after` and the values a model accepts
+ * from them.
+ */
+function failureResponse(protocol: ClientProtocol, error: unknown): Response {
+  const failure = gatewayFailure(error);
+  const { status } = failure;
+  const upstream =
+    APICallError.isInstance(error) && error.statusCode === status ? error : undefined;
+  const headers = new Headers(upstream?.responseHeaders);
+  if (upstream?.responseBody) {
+    if (!headers.has("content-type")) headers.set("content-type", "application/json");
+    return new Response(upstream.responseBody, { status, headers });
   }
-}
-
-function isGatewayStreamPreamble(type: import("ai").TextStreamPart<ToolSet>["type"]): boolean {
-  return (
-    type === "start" ||
-    type === "start-step" ||
-    type === "finish-step" ||
-    type === "text-start" ||
-    type === "text-end" ||
-    type === "reasoning-start" ||
-    type === "reasoning-end" ||
-    type === "raw"
-  );
-}
-
-function translationErrorResponse(error: unknown): Response {
-  const details = isRecord(error) ? error : {};
-  const statusCode = details.statusCode;
-  const status =
-    typeof statusCode === "number" &&
-    Number.isInteger(statusCode) &&
-    statusCode >= 400 &&
-    statusCode <= 599
-      ? statusCode
-      : 502;
-  const responseBody = typeof details.responseBody === "string" ? details.responseBody : undefined;
-  const headers = new Headers();
-  if (isRecord(details.responseHeaders)) {
-    for (const [name, value] of Object.entries(details.responseHeaders)) {
-      if (typeof value === "string") headers.set(name, value);
-    }
-  }
-  if (!headers.has("content-type")) headers.set("content-type", "application/json");
-  return new Response(
-    responseBody ??
-      JSON.stringify({ error: { type: "api_error", message: toError(error).message } }),
-    { status, headers },
-  );
+  headers.set("content-type", "application/json");
+  return Response.json(gatewayErrorResponse(protocol, failure), { status, headers });
 }
 
 async function translationModel(
-  route: GatewayRoute,
-  client: WorkspaceClient = getExecutionContext().client,
-  fetcher?: DatabricksLanguageModelOptions["fetch"],
-  promptCacheKey?: string,
-): Promise<{ readonly model: LanguageModel; readonly protocol: DatabricksLanguageModelProtocol }> {
-  const host = await client.getHost();
-  const headers = await invoke.authHeaders(client);
-  // A client that sets no output limit gets the documented one, not an endpoint default.
-  const maxOutputTokens = gatewayModelTokenLimits(route.target).output;
-  const shared = {
-    ...(fetcher ? { fetch: fetcher } : {}),
-    ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
-    ...(promptCacheKey ? { promptCacheKey } : {}),
-  };
-  const gateway = policy.unityGatewayRoute(route.target.endpoint);
-  if (gateway && gateway.protocol !== "embeddings") {
-    logger.debug("selected translation provider", {
-      model: route.target.id,
-      protocol: `unity-gateway-${gateway.protocol}`,
-    });
-    return {
-      model: createDatabricksLanguageModel({
-        modelId: gateway.service,
-        protocol: gateway.protocol,
-        unityGateway: true,
-        host,
-        headers,
-        ...shared,
-      }),
-      protocol: gateway.protocol,
-    };
-  }
-  const protocol = translationProtocol(route);
-  logger.debug("selected translation provider", { model: route.target.id, protocol });
-  return {
-    model: createDatabricksLanguageModel({
-      modelId: route.target.id,
-      protocol,
-      host,
-      headers,
-      ...shared,
-    }),
+  { target }: GatewayRoute,
+  { client = getExecutionContext().client, fetch, promptCacheKey }: TranslationOptions,
+): Promise<{
+  readonly model: DatabricksLanguageModel;
+  readonly protocol: DatabricksLanguageModelProtocol;
+}> {
+  const gateway = policy.unityGatewayRoute(target.endpoint);
+  const gatewayProtocol = gateway?.protocol === "embeddings" ? undefined : gateway?.protocol;
+  const protocol = gatewayProtocol ?? translationProtocol(target.capabilities);
+  const model = createDatabricksLanguageModel({
+    modelId: gateway && gatewayProtocol ? gateway.service : target.id,
     protocol,
-  };
+    unityGateway: gatewayProtocol !== undefined,
+    host: await client.getHost(),
+    headers: await invoke.authHeaders(client),
+    fetch,
+    // A client that sets no output limit gets the documented one, not an endpoint default.
+    maxOutputTokens: gatewayModelTokenLimits(target).output,
+    promptCacheKey,
+  });
+  return { model, protocol };
 }
 
-type StreamProviderOptions = NonNullable<Parameters<typeof streamText>[0]["providerOptions"]>;
+function translationProtocol(
+  capabilities: GatewayRoute["target"]["capabilities"],
+): DatabricksLanguageModelProtocol {
+  if (capabilities.responses) return "responses";
+  return capabilities.anthropic ? "anthropic" : "chat";
+}
+
+/** `model` asked for the client's structured output, which `streamText` has no plain option for. */
+function withResponseFormat(
+  model: DatabricksLanguageModel,
+  format: GatewayResponseFormat | undefined,
+): DatabricksLanguageModel {
+  if (!format) return model;
+  const { type, schema, name, description } = format;
+  return wrapLanguageModel({
+    model,
+    middleware: defaultSettingsMiddleware({
+      settings: { responseFormat: { type, schema, name, description } },
+    }),
+  });
+}
 
 const ANTHROPIC_EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 
 /**
- * Reasoning in the upstream provider's own options. Responses take the effort
- * as is. Anthropic Messages take adaptive thinking plus the effort when the
- * model documents adaptive control; other Claude controls need a token budget
- * the client did not send, so they get none.
+ * Settings without a shared AI SDK option, in the provider's own options.
+ *
+ * Anthropic Messages take adaptive thinking plus the effort when the model
+ * documents adaptive control. Other Claude controls need a token budget the
+ * client did not send, so they get none.
  */
-function translationReasoning(
-  route: GatewayRoute,
+function providerOptions(
+  { target }: GatewayRoute,
   protocol: DatabricksLanguageModelProtocol,
-  effort: string | undefined,
-): StreamProviderOptions | undefined {
-  if (effort === undefined) return undefined;
-  if (protocol === "responses") return { openai: { reasoningEffort: effort } };
-  if (protocol !== "anthropic" || effort === "none") return undefined;
-  if (policy.reasoningControl(route.target.endpoint) !== "adaptive") return undefined;
+  { reasoningEffort: effort, parallelToolCalls, responseFormat }: DecodedGatewayRequest,
+): NonNullable<Parameters<typeof streamText>[0]["providerOptions"]> {
+  if (protocol === "anthropic") {
+    const adaptive =
+      effort !== undefined &&
+      effort !== "none" &&
+      policy.reasoningControl(target.endpoint) === "adaptive";
+    return {
+      anthropic: {
+        ...(adaptive ? { thinking: { type: "adaptive" } } : {}),
+        ...(adaptive && ANTHROPIC_EFFORTS.has(effort) ? { effort } : {}),
+        ...(parallelToolCalls === false ? { disableParallelToolUse: true } : {}),
+      },
+    };
+  }
   return {
-    anthropic: {
-      thinking: { type: "adaptive" },
-      ...(ANTHROPIC_EFFORTS.has(effort) ? { effort } : {}),
+    openai: {
+      ...(effort !== undefined ? { reasoningEffort: effort } : {}),
+      // The provider asks for strict decoding unless told otherwise.
+      ...(protocol === "chat" && responseFormat
+        ? { strictJsonSchema: responseFormat.strict ?? false }
+        : {}),
     },
   };
-}
-
-function translationProtocol(route: GatewayRoute): DatabricksLanguageModelProtocol {
-  if (route.target.capabilities.responses) return "responses";
-  if (route.target.capabilities.anthropic) return "anthropic";
-  return "chat";
 }

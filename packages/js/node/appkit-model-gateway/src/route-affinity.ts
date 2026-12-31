@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { CacheManager, type WorkspaceClient } from "@databricks/appkit";
 import { closeCache, createCache, getOrSet } from "@dbx-tools/cache";
-import { decodeGatewayRequest } from "@dbx-tools/model-protocol";
+import { decodeGatewayMessages } from "@dbx-tools/model-protocol";
 import { isRecord, log, toError } from "@dbx-tools/shared-core";
 import type { ClientProtocol, ModelEventSessionClient } from "@dbx-tools/shared-model";
 import type { ModelMessage } from "ai";
@@ -361,10 +361,10 @@ function appKitCacheManager(): CacheManager | undefined {
 function decodedMessages(
   protocol: ClientProtocol,
   body: Readonly<Record<string, unknown>>,
-): ModelMessage[] {
+): readonly ModelMessage[] {
   if (protocol === "openai-embeddings") return [];
   try {
-    return [...decodeGatewayRequest(protocol, body).messages];
+    return decodeGatewayMessages(protocol, body);
   } catch (error) {
     logger.debug("routing session body decode failed", { error: toError(error) });
     return [];

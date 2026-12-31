@@ -11,6 +11,7 @@ import {
 import {
   CodexModelListResponseSchema,
   EmbeddingResponseSchema,
+  gatewayErrorResponse,
   GatewayErrorResponseSchema,
   OpenAIModelListResponseSchema,
 } from "../src/models.ts";
@@ -250,16 +251,28 @@ describe("shared model-gateway schemas", () => {
         usage: { prompt_tokens: 1, total_tokens: 1 },
       }),
     );
-    assert.doesNotThrow(() =>
-      GatewayErrorResponseSchema.parse({
-        error: { message: "bad request", type: "invalid_request_error", code: 400 },
+    const failure = { status: 400, message: "bad request" };
+    const openai = gatewayErrorResponse("openai-chat", failure);
+    const anthropic = gatewayErrorResponse("anthropic-messages", failure);
+    assert.deepEqual(openai, {
+      error: { message: "bad request", type: "invalid_request_error", code: 400 },
+    });
+    assert.deepEqual(anthropic, {
+      type: "error",
+      error: { type: "invalid_request_error", message: "bad request" },
+    });
+    assert.deepEqual(GatewayErrorResponseSchema.parse(openai), openai);
+    assert.deepEqual(GatewayErrorResponseSchema.parse(anthropic), anthropic);
+  });
+
+  it("names server failures and keeps a provider's own error code", () => {
+    assert.deepEqual(
+      gatewayErrorResponse("openai-responses", {
+        status: 503,
+        message: "try again",
+        code: "overloaded",
       }),
-    );
-    assert.doesNotThrow(() =>
-      GatewayErrorResponseSchema.parse({
-        type: "error",
-        error: { type: "invalid_request_error", message: "bad request" },
-      }),
+      { error: { message: "try again", type: "api_error", code: "overloaded" } },
     );
   });
 });

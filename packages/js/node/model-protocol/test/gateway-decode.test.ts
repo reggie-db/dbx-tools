@@ -943,6 +943,20 @@ describe("gateway tool_choice decoding", () => {
     });
   });
 
+  it("drops a choice when the request has no tool the model can use", () => {
+    const search = [{ type: "web_search_20250305", name: "web_search" }];
+    for (const tools of [undefined, [], search]) {
+      for (const tool_choice of [{ type: "any" }, { type: "auto" }, { type: "none" }]) {
+        const decoded = decodeGatewayRequest("anthropic-messages", {
+          messages: [{ role: "user", content: "hi" }],
+          tools,
+          tool_choice,
+        });
+        assert.equal(decoded.toolChoice, undefined);
+      }
+    }
+  });
+
   it("restricts the turn to allowed_tools in Responses and Chat shapes", () => {
     assert.deepEqual(
       decode("openai-responses", { type: "allowed_tools", mode: "required", tools: [fn("b")] }),

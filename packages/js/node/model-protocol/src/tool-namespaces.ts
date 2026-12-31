@@ -44,7 +44,7 @@ export interface NamespacedToolMember {
 
 /** Reversible per-request mapping between namespace members and flat function names. */
 export interface NamespacedToolNames {
-  /** Flat function name for each member, keyed by {@link memberKey}. */
+  /** Flat function name for each member, keyed by its namespace and name. */
   readonly flatByMember: ReadonlyMap<string, string>;
   /** Original member for each flat function name. */
   readonly memberByFlat: ReadonlyMap<string, NamespacedToolMember>;
@@ -89,12 +89,12 @@ export function namespacedToolNames(
 }
 
 /** Key for one member in {@link NamespacedToolNames.flatByMember}. */
-export function memberKey(member: NamespacedToolMember): string {
+function memberKey(member: NamespacedToolMember): string {
   return `${member.namespace}\u0000${member.name}`;
 }
 
 /** The flat name of `namespace`'s `name`, when it is a mapped member. */
-export function flatToolName(
+function flatToolName(
   names: NamespacedToolNames,
   namespace: string | undefined,
   name: string | undefined,
@@ -106,7 +106,7 @@ export function flatToolName(
  * Flatten one Responses tool list: each namespace becomes its members as
  * functions under their flat names, with their own description and schema.
  */
-export function flattenNamespaceToolList(list: unknown, names: NamespacedToolNames): unknown {
+function flattenNamespaceToolList(list: unknown, names: NamespacedToolNames): unknown {
   if (!Array.isArray(list)) return list;
   return list.flatMap((tool) => {
     if (isRecord(tool) && tool.type === "tool_search" && names.toolSearch) {
@@ -193,8 +193,11 @@ export function flattenNamespacedRequest(
 }
 
 /** Map a flat function or custom tool call item back to its namespace and member name. */
-export function restoreNamespacedItem(item: unknown, names: NamespacedToolNames): unknown {
-  if (!isRecord(item) || !RESPONSES_CALL_OUTPUT_TYPES.has(item.type)) return item;
+export function restoreNamespacedItem(
+  item: Record<string, unknown>,
+  names: NamespacedToolNames,
+): Record<string, unknown> {
+  if (!RESPONSES_CALL_OUTPUT_TYPES.has(item.type)) return item;
   if (names.toolSearch && item.type === "function_call" && item.name === names.toolSearch) {
     return {
       type: "tool_search_call",
@@ -216,7 +219,10 @@ export function restoreNamespacedResponsesEvent(
 ): Readonly<Record<string, unknown>> {
   let next: Record<string, unknown> | undefined;
   if (Array.isArray(event.output)) {
-    next = { ...event, output: event.output.map((item) => restoreNamespacedItem(item, names)) };
+    const output = event.output.map((item) =>
+      isRecord(item) ? restoreNamespacedItem(item, names) : item,
+    );
+    next = { ...event, output };
   }
   if (isRecord(event.item)) {
     next = { ...(next ?? event), item: restoreNamespacedItem(event.item, names) };
@@ -233,7 +239,7 @@ export function restoreNamespacedResponsesEvent(
 }
 
 /** Restore namespaced calls in a Responses server-sent event stream. */
-export function restoreNamespacedResponsesStream(
+function restoreNamespacedResponsesStream(
   body: ReadableStream<Uint8Array>,
   names: NamespacedToolNames,
 ): ReadableStream<Uint8Array> {

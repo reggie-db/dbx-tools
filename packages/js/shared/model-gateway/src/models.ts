@@ -12,6 +12,7 @@ import {
   ReasoningEffortSchema,
   ModelSourceSchema,
   ServingEndpointSummarySchema,
+  type ClientProtocol,
 } from "@dbx-tools/shared-model";
 import { z } from "zod";
 
@@ -231,8 +232,30 @@ export type AnthropicErrorResponse = z.infer<typeof AnthropicErrorResponseSchema
 
 /** Error response emitted by any gateway compatibility surface. */
 export const GatewayErrorResponseSchema = z.union([
-  OpenAIErrorResponseSchema,
+  // First, because an Anthropic error also satisfies the OpenAI schema, which would drop its type.
   AnthropicErrorResponseSchema,
+  OpenAIErrorResponseSchema,
 ]);
 /** Error response emitted by any gateway compatibility surface. */
 export type GatewayErrorResponse = z.infer<typeof GatewayErrorResponseSchema>;
+
+/** A failed gateway request, before it is written in a client protocol. */
+export interface GatewayFailure {
+  /** HTTP status the failure has, or would have had before output started. */
+  readonly status: number;
+  readonly message: string;
+  /** Provider error code, when there is one. Defaults to the status. */
+  readonly code?: string | number;
+}
+
+/** The error body a client of `protocol` expects for `failure`. */
+export function gatewayErrorResponse(
+  protocol: ClientProtocol,
+  failure: GatewayFailure,
+): GatewayErrorResponse {
+  const { status, message, code = status } = failure;
+  const type = status < 500 ? "invalid_request_error" : "api_error";
+  return protocol === "anthropic-messages"
+    ? { type: "error", error: { type, message } }
+    : { error: { message, type, code } };
+}

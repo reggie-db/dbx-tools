@@ -84,6 +84,7 @@ import {
   type RoutePlan,
   type RouteStrategy,
 } from "./failover.ts";
+import { estimateContextTokens } from "./model-context.ts";
 import { listModelsPayload } from "./models.ts";
 import {
   ProfileFallback,
@@ -748,7 +749,7 @@ export class ModelGateway {
           const target = byEndpoint.get(endpointName);
           return !target || this.executor.coolingUntil(target, request.profiles) === 0;
         },
-        contextTokens: estimateTokens(request.body),
+        contextTokens: estimateContextTokens(request.body),
         ...(exclude ? { exclude: excludedEndpoints, replan: true } : {}),
         fallback: async () => {
           const target = await this.fallbackTarget(request.features, tier);
@@ -1382,10 +1383,6 @@ function requestStatsHeaders(stats: GatewayRequestStats): Readonly<Record<string
     [REQUEST_DUPLICATE_ITEMS_HEADER]: String(stats.duplicateItems),
     [REQUEST_DUPLICATE_TOOLS_HEADER]: String(stats.duplicateTools),
   };
-}
-
-function estimateTokens(body: Readonly<Record<string, unknown>>): number {
-  return Math.max(1, Math.ceil(new TextEncoder().encode(JSON.stringify(body)).length / 4));
 }
 
 function safeModelLabel(target: ModelTarget): string {

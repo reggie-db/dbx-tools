@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "vitest";
 
-import { normalizeModelContext } from "../src/model-context.ts";
+import { estimateContextTokens, normalizeModelContext } from "../src/model-context.ts";
 
 describe("normalizeModelContext", () => {
   it("preserves structured approval evidence without credential fields", async () => {
@@ -108,5 +108,38 @@ describe("normalizeModelContext", () => {
       context.events.some((event) => event.text === "Useful tool result"),
       true,
     );
+  });
+});
+
+describe("estimateContextTokens", () => {
+  it("counts four bytes of JSON per token, and at least one", () => {
+    assert.equal(estimateContextTokens({ input: "x".repeat(3_988) }), 1_000);
+    assert.equal(estimateContextTokens(""), 1);
+  });
+
+  it("counts an inline file the same whatever its size", () => {
+    const estimates = (length: number) => {
+      const data = "iVBORw0KGgo".padEnd(length, "A");
+      const url = `data:image/png;base64,${data}`;
+      const user = (part: unknown) => [{ role: "user", content: [part] }];
+      return [
+        { messages: user({ type: "image_url", image_url: { url } }) },
+        { input: user({ type: "input_image", image_url: url }) },
+        { input: user({ type: "input_file", file_data: url }) },
+        { messages: user({ type: "image", source: { type: "base64", data } }) },
+        user({ type: "file", mediaType: "image/png", data: { type: "data", data } }),
+        user({ type: "file", mediaType: "image/png", data: Buffer.from(data) }),
+      ].map((request) => estimateContextTokens(request));
+    };
+    const small = estimates(2_000);
+    assert.deepEqual(estimates(2_000_000), small);
+    for (const tokens of small) assert.ok(tokens > 1_600 && tokens < 1_700, String(tokens));
+  });
+
+  it("counts text in full, including a text document and encoded tool output", () => {
+    const document = { type: "text", data: "plain words ".repeat(1_000) };
+    const output = "QUJD".repeat(3_000);
+    assert.ok(estimateContextTokens({ content: [{ type: "document", source: document }] }) > 3_000);
+    assert.ok(estimateContextTokens({ input: [{ type: "function_call_output", output }] }) > 3_000);
   });
 });

@@ -307,6 +307,40 @@ export function countModelTokens(text: string): number {
   return CONTEXT_ENCODING.encode(text, [], []).length;
 }
 
+/** Tokens counted for one attached file. Models charge for an image's size, not its base64 text. */
+const FILE_TOKENS = 1_600;
+/** Fields that hold a file in a client request or an AI SDK message. */
+const FILE_FIELDS = new Set(["data", "file_data", "image_url", "url"]);
+/** Inline files are longer than this. */
+const MIN_INLINE_FILE_LENGTH = 1_024;
+
+/**
+ * Estimate the input tokens of a request body or a list of messages: four bytes
+ * of JSON per token, with a flat count for each inline file.
+ */
+export function estimateContextTokens(input: unknown): number {
+  let files = 0;
+  const text = JSON.stringify(input, function (key, value: unknown) {
+    // `value` has been through `toJSON`, which turns a Buffer into a list of numbers.
+    if (!isInlineFile(key, this[key])) return value;
+    files += 1;
+    return "";
+  });
+  const bytes = new TextEncoder().encode(text).length;
+  return Math.max(1, Math.ceil(bytes / 4) + files * FILE_TOKENS);
+}
+
+function isInlineFile(key: string, value: unknown): boolean {
+  if (ArrayBuffer.isView(value)) return true;
+  return (
+    typeof value === "string" &&
+    value.length > MIN_INLINE_FILE_LENGTH &&
+    FILE_FIELDS.has(key) &&
+    // A plain-text document is also sent as `data`, and the model reads all of it.
+    (value.startsWith("data:") || /^[\w+/=-]+$/.test(value.slice(0, MIN_INLINE_FILE_LENGTH)))
+  );
+}
+
 /** Retain one edge of text within an o200k_base token budget. */
 export function truncateModelText(text: string, tokenLimit: number, edge: "start" | "end"): string {
   if (tokenLimit <= 0 || !text) return "";

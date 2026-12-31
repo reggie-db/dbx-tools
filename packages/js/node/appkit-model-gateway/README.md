@@ -519,9 +519,28 @@ Overrides affect routing and the OpenAI and Codex model catalogues.
 
 Requests stay on a native streaming path when the selected model supports the
 client protocol. When protocols differ, the gateway translates the request and
-response through Vercel AI SDK messages while preserving text, function tools,
-reasoning, usage, finish reasons, streaming, and cancellation. Embeddings use a
-direct Databricks embeddings route and are not translated.
+response through Vercel AI SDK messages. Embeddings use a direct Databricks
+embeddings route and are not translated.
+
+Translation keeps text, images, files, tools, tool choice, tool results and
+errors, output limits, stop sequences, structured output, reasoning effort,
+usage, finish reasons, streaming, and cancellation. Some features take another
+form on the way:
+
+- A custom tool, such as Codex `apply_patch`, reaches the model as a function
+  with one text field. Its call returns as a custom tool call with the raw text.
+- A tool that its provider defines and runs, such as Anthropic web search, is
+  left out.
+- A file URL goes to the model unchanged. The gateway never downloads it, so the
+  call fails when the model's API does not accept that URL. An attachment that
+  is neither inline data nor a web link, such as a provider file id, becomes a
+  short note in the text.
+- Reasoning returns as Responses reasoning items and Chat `reasoning_content`.
+  Anthropic clients receive none, because a thinking block needs a signature only
+  Anthropic can make.
+- An upstream error keeps its status, headers and body. A response that fails or
+  stops early ends as an error in the client's protocol, never as a completed
+  response.
 
 The gateway rejects stateful Responses options it cannot preserve, including
 `previous_response_id`, `store: true`, and `background: true`.

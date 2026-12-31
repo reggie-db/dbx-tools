@@ -5,7 +5,7 @@
  * @module
  */
 
-import { isRecord } from "@dbx-tools/shared-core";
+import { isRecord, parseRecord } from "@dbx-tools/shared-core";
 
 import type { NamespacedToolMember } from "./tool-namespaces.ts";
 
@@ -32,6 +32,13 @@ export function nonEmptyString(value: unknown): string | undefined {
 /** A finite number; numeric strings are not coerced. */
 export function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/** Tool input as the object every provider requires; text that is not one goes under `input`. */
+export function toolInputRecord(input: unknown): Record<string, unknown> {
+  if (isRecord(input)) return input;
+  if (typeof input !== "string" || !input.trim()) return {};
+  return parseRecord(input) ?? { input };
 }
 
 /** Output item type that answers each Responses call the client runs. */

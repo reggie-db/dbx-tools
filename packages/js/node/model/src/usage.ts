@@ -21,6 +21,37 @@ export interface ModelTranslationObservation {
 /** Maximum copied JSON bytes or buffered SSE event characters. */
 export const USAGE_OBSERVATION_LIMIT = 1024 * 1024;
 
+type ReportedFinishReason = Extract<
+  ModelGenerationReport,
+  { type: "generation.finished" }
+>["finishReasons"][number];
+
+/** Every protocol's and the AI SDK's finish reasons as reported ones. Any other is `other`. */
+const FINISH_REASONS: ReadonlyMap<string, ReportedFinishReason> = new Map([
+  ["stop", "stop"],
+  ["end_turn", "stop"],
+  ["length", "length"],
+  ["max_tokens", "length"],
+  ["max_output_tokens", "length"],
+  ["tool_calls", "tool-calls"],
+  ["tool-calls", "tool-calls"],
+  ["tool_use", "tool-calls"],
+  ["function_call", "tool-calls"],
+  ["content_filter", "content-filter"],
+  ["content-filter", "content-filter"],
+  ["refusal", "content-filter"],
+  ["error", "error"],
+  ["failed", "error"],
+  ["unknown", "unknown"],
+]);
+
+/** Responses output items that ask the client to run a tool. */
+const RESPONSES_TOOL_CALLS = new Set<unknown>([
+  "function_call",
+  "custom_tool_call",
+  "tool_search_call",
+]);
+
 const count = ModelTokenUsageSchema.shape.inputTokens;
 const UsageDetailsSchema = z
   .object({
@@ -116,9 +147,7 @@ export function observeModelUsage(
   let firstText = false;
   let generationFinished = false;
   let sawToolCall = false;
-  const finishReasons = new Set<
-    Extract<ModelGenerationReport, { type: "generation.finished" }>["finishReasons"][number]
-  >();
+  const finishReasons = new Set<ReportedFinishReason>();
   const streaming = response.headers.get("content-type")?.includes("text/event-stream") === true;
   const decoder = new TextDecoder();
 
@@ -182,54 +211,21 @@ export function observeModelUsage(
       publishGeneration?.({ type: "request.first-text" });
     }
   };
-  const inspectDelta = (value: unknown) => {
-    if (!isRecord(value)) return;
-    const delta = value;
-    if (
-      (typeof delta.text === "string" && delta.text.length > 0) ||
-      (typeof delta.content === "string" && delta.content.length > 0) ||
-      (typeof delta.refusal === "string" && delta.refusal.length > 0)
-    ) {
+  const inspectDelta = (delta: unknown) => {
+    if (!isRecord(delta)) return;
+    if (hasText(delta.text) || hasText(delta.content) || hasText(delta.refusal)) {
       output("text");
-    } else if (
-      (typeof delta.thinking === "string" && delta.thinking.length > 0) ||
-      (typeof delta.reasoning_content === "string" && delta.reasoning_content.length > 0)
-    ) {
+    } else if (hasText(delta.thinking) || hasText(delta.reasoning_content)) {
       output("reasoning");
     } else if (
-      (typeof delta.partial_json === "string" && delta.partial_json.length > 0) ||
-      (Array.isArray(delta.tool_calls) &&
-        delta.tool_calls.some(
-          (call) =>
-            isRecord(call) &&
-            isRecord(call.function) &&
-            ((typeof call.function.name === "string" && call.function.name.length > 0) ||
-              (typeof call.function.arguments === "string" && call.function.arguments.length > 0)),
-        ))
+      hasText(delta.partial_json) ||
+      (Array.isArray(delta.tool_calls) && delta.tool_calls.some(isChatToolCall))
     ) {
       output("tool-call");
     }
   };
   const addFinishReason = (reason: unknown) => {
-    if (typeof reason !== "string" || !reason) return;
-    finishReasons.add(
-      reason === "stop" || reason === "end_turn"
-        ? "stop"
-        : reason === "length" || reason === "max_tokens" || reason === "max_output_tokens"
-          ? "length"
-          : reason === "tool_calls" ||
-              reason === "tool-calls" ||
-              reason === "tool_use" ||
-              reason === "function_call"
-            ? "tool-calls"
-            : reason === "content_filter" || reason === "content-filter"
-              ? "content-filter"
-              : reason === "error" || reason === "failed"
-                ? "error"
-                : reason === "unknown"
-                  ? "unknown"
-                  : "other",
-    );
+    if (hasText(reason)) finishReasons.add(FINISH_REASONS.get(reason) ?? "other");
   };
   const finished = () => {
     if (!response.ok || generationFinished || finishReasons.size === 0) return;
@@ -264,48 +260,29 @@ export function observeModelUsage(
         inspectDelta(frame.delta);
       }
       if (frame.type === "content_block_start" && isRecord(frame.content_block)) {
-        if (
-          frame.content_block.type === "tool_use" &&
-          typeof frame.content_block.name === "string" &&
-          frame.content_block.name.length > 0
-        ) {
+        if (frame.content_block.type === "tool_use" && hasText(frame.content_block.name)) {
           output("tool-call");
         } else {
           inspectDelta(frame.content_block);
         }
       }
-      if (
-        (frame.type === "response.output_text.delta" || frame.type === "response.refusal.delta") &&
-        typeof frame.delta === "string" &&
-        frame.delta.length > 0
-      ) {
-        output("text");
-      }
-      if (
-        frame.type?.includes("reasoning") &&
-        frame.type.endsWith(".delta") &&
-        typeof frame.delta === "string" &&
-        frame.delta.length > 0
-      ) {
-        output("reasoning");
-      }
-      if (
-        (frame.type === "response.function_call_arguments.delta" ||
-          frame.type === "response.custom_tool_call_input.delta") &&
-        typeof frame.delta === "string" &&
-        frame.delta.length > 0
-      ) {
-        output("tool-call");
-      }
-      if (frame.type === "response.output_item.added" && isRecord(frame.item)) {
-        const item = frame.item;
+      if (hasText(frame.delta)) {
         if (
-          (item.type === "function_call" || item.type === "custom_tool_call") &&
-          typeof item.name === "string" &&
-          item.name.length > 0
+          frame.type === "response.output_text.delta" ||
+          frame.type === "response.refusal.delta"
+        ) {
+          output("text");
+        } else if (frame.type?.includes("reasoning") && frame.type.endsWith(".delta")) {
+          output("reasoning");
+        } else if (
+          frame.type === "response.function_call_arguments.delta" ||
+          frame.type === "response.custom_tool_call_input.delta"
         ) {
           output("tool-call");
         }
+      }
+      if (frame.type === "response.output_item.added" && isResponsesToolCall(frame.item)) {
+        output("tool-call");
       }
       for (const choice of frame.choices ?? []) {
         if (streaming) inspectDelta(choice.delta);
@@ -313,17 +290,9 @@ export function observeModelUsage(
       }
       if (frame.type === "response.completed" || (!streaming && frame.status === "completed")) {
         const outputItems = frame.response?.output ?? frame.output;
-        addFinishReason(
-          sawToolCall ||
-            (Array.isArray(outputItems) &&
-              outputItems.some(
-                (item) =>
-                  isRecord(item) &&
-                  (item.type === "function_call" || item.type === "custom_tool_call"),
-              ))
-            ? "tool_calls"
-            : "stop",
-        );
+        const calledTool =
+          sawToolCall || (Array.isArray(outputItems) && outputItems.some(isResponsesToolCall));
+        addFinishReason(calledTool ? "tool_calls" : "stop");
       }
       if (frame.type === "response.failed") addFinishReason("error");
       if (frame.type === "response.incomplete") {
@@ -400,7 +369,10 @@ export function observeModelUsage(
     // Responses consumers can cancel the reader after the terminal frame instead of
     // draining to EOF. That does not invalidate the provider's final usage or failure.
     const closedAfterTerminal =
-      failure === "aborted" && terminal && !translation && protocol === "openai-responses";
+      failure === "aborted" &&
+      terminal &&
+      protocol === "openai-responses" &&
+      (!translation || translation.usage !== undefined);
     if (failure && !closedAfterTerminal) reason = failure;
     if (translation) {
       reason ??= translation.failure;
@@ -514,5 +486,29 @@ export function observeModelUsage(
       statusText: response.statusText,
       headers: response.headers,
     },
+  );
+}
+
+function hasText(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+/** Whether a streamed Chat tool call names its tool or carries input, rather than only opening. */
+function isChatToolCall(call: unknown): boolean {
+  if (!isRecord(call)) return false;
+  const {
+    name,
+    arguments: args,
+    input,
+  } = isRecord(call.function) ? call.function : isRecord(call.custom) ? call.custom : {};
+  return hasText(name) || hasText(args) || hasText(input);
+}
+
+/** Whether a Responses output item calls a tool. Only a tool search carries no name. */
+function isResponsesToolCall(item: unknown): boolean {
+  return (
+    isRecord(item) &&
+    RESPONSES_TOOL_CALLS.has(item.type) &&
+    (item.type === "tool_search_call" || hasText(item.name))
   );
 }
