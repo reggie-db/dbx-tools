@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { describe, it } from "node:test";
 import { parseModelCatalog } from "@dbx-tools/dbx-model-catalog/browser";
 import type { ServingEndpointSummary } from "@dbx-tools/shared-model";
 
 import {
+  adaptInferenceTemperature,
   estimateModelTokenPrice,
   modelCatalogRecordFor,
   modelDefaultReasoningEffortFor,
@@ -14,6 +15,7 @@ import {
   modelReasoningLevelsFor,
   modelTemperatureSupportFor,
 } from "../src/metadata.ts";
+import { fixtureCatalogRecord } from "./fixtures/model-catalog/record.ts";
 
 const FIXTURE = parseModelCatalog(
   await Bun.file(new URL("./fixtures/model-catalog/catalog.json", import.meta.url)).json(),
@@ -106,4 +108,43 @@ test("preserves exact catalog efforts and only publishes concrete defaults", () 
   ]);
   assert.equal(modelDefaultReasoningEffortFor(endpoint), "none");
   assert.equal(modelDefaultReasoningEffortFor(record), "medium");
+});
+
+describe("adaptInferenceTemperature", () => {
+  it("clamps temperature for models.dev-supported Databricks models", () => {
+    const model = {
+      name: "databricks-gpt-5-4",
+      catalog: fixtureCatalogRecord("databricks-gpt-5-4", {
+        capabilities: {
+          ...fixtureCatalogRecord("base").capabilities,
+          temperature: true,
+        },
+      }),
+    };
+    assert.deepEqual(adaptInferenceTemperature(model, { temperature: -1 }), {
+      temperature: 0,
+    });
+    assert.deepEqual(adaptInferenceTemperature(model, { temperature: 3 }), {
+      temperature: 2,
+    });
+    const supported = { temperature: 1 };
+    assert.equal(adaptInferenceTemperature(model, supported), supported);
+  });
+
+  it("omits catalog-unsupported temperature and preserves unknown custom models", () => {
+    const unsupported = {
+      name: "databricks-gpt-5-5-pro",
+      catalog: fixtureCatalogRecord("databricks-gpt-5-5-pro", {
+        capabilities: {
+          ...fixtureCatalogRecord("base").capabilities,
+          temperature: false,
+        },
+      }),
+    };
+    assert.deepEqual(adaptInferenceTemperature(unsupported, { temperature: 1 }), {});
+    const custom = { temperature: 3 };
+    const omitted = { model: "custom-model" };
+    assert.equal(adaptInferenceTemperature("custom-model", custom), custom);
+    assert.equal(adaptInferenceTemperature(unsupported, omitted), omitted);
+  });
 });

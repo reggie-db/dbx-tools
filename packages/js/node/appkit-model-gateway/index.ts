@@ -21,7 +21,7 @@ export * as transport from "./src/transport.ts";
 export * as virtualModels from "./src/virtual-models.ts";
 export { AiDecideRouterService, aiDecideCandidates } from "./src/ai-decide.ts";
 export type { AiDecideSettings, AiDecideRouterOptions, AiDecideRouterDependencies, AiDecideRankedRoute, AiDecideRouteInput, AiDecideRouteResult, AiDecideCommitInput } from "./src/ai-decide.ts";
-export { FailoverExhaustedError, FailoverExecutor, finishRouteResponse, adaptInferenceTemperature } from "./src/failover.ts";
+export { FailoverExhaustedError, FailoverExecutor, finishRouteResponse } from "./src/failover.ts";
 export type { RouteStrategy, RouteCandidate, RoutePlan, FailoverSettings, FailoverObserver, FailoverRequest, FailoverResult, FailoverDependencies } from "./src/failover.ts";
 export { ModelGatewayError, ModelGateway, sanitizeInferenceBody } from "./src/gateway.ts";
 export type { ModelGatewayOptions } from "./src/gateway.ts";

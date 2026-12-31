@@ -16,7 +16,6 @@ import {
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
 import { AiDecideRouterService } from "../src/ai-decide.ts";
-import { adaptInferenceTemperature } from "../src/failover.ts";
 import {
   ModelGateway,
   ModelGatewayError,
@@ -907,43 +906,6 @@ describe("ModelGateway request sanitization", () => {
         (error) => error instanceof ModelGatewayError && error.status === 400,
       );
     }
-  });
-
-  it("clamps temperature for models.dev-supported Databricks models", () => {
-    const model = {
-      name: "databricks-gpt-5-4",
-      catalog: fixtureCatalogRecord("databricks-gpt-5-4", {
-        capabilities: {
-          ...fixtureCatalogRecord("base").capabilities,
-          temperature: true,
-        },
-      }),
-    };
-    assert.deepEqual(adaptInferenceTemperature(model, { temperature: -1 }), {
-      temperature: 0,
-    });
-    assert.deepEqual(adaptInferenceTemperature(model, { temperature: 3 }), {
-      temperature: 2,
-    });
-    const supported = { temperature: 1 };
-    assert.equal(adaptInferenceTemperature(model, supported), supported);
-  });
-
-  it("omits catalog-unsupported temperature and preserves unknown custom models", () => {
-    const unsupported = {
-      name: "databricks-gpt-5-5-pro",
-      catalog: fixtureCatalogRecord("databricks-gpt-5-5-pro", {
-        capabilities: {
-          ...fixtureCatalogRecord("base").capabilities,
-          temperature: false,
-        },
-      }),
-    };
-    assert.deepEqual(adaptInferenceTemperature(unsupported, { temperature: 1 }), {});
-    const custom = { temperature: 3 };
-    const omitted = { model: "custom-model" };
-    assert.equal(adaptInferenceTemperature("custom-model", custom), custom);
-    assert.equal(adaptInferenceTemperature(unsupported, omitted), omitted);
   });
 });
 

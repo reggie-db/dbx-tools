@@ -14,10 +14,10 @@
 
 import {
   adaptInferenceReasoning,
+  adaptInferenceTemperature,
   applyReasoningEffort,
   classifyRouteFailure,
   learnAndAdaptReasoningRetry,
-  modelTemperatureSupportFor,
   policy,
   retryAfterHeaderMs,
   type ModelTranslationObservation,
@@ -30,12 +30,7 @@ import {
   sanitizeGeminiResponsesTools,
 } from "@dbx-tools/model-protocol";
 import { log, sleep } from "@dbx-tools/shared-core";
-import type {
-  ClientProtocol,
-  ModelEvent,
-  ReasoningEffort,
-  ServingEndpointSummary,
-} from "@dbx-tools/shared-model";
+import type { ClientProtocol, ModelEvent, ReasoningEffort } from "@dbx-tools/shared-model";
 import type {
   GatewayRoute,
   ModelTarget,
@@ -56,8 +51,6 @@ import { translateGatewayRequest } from "./translation.ts";
 import { fetchDatabricks, gatewayResponseHeaders, repairDatabricksResponse } from "./transport.ts";
 
 const logger = log.logger("appkit/model-gateway/failover");
-const DATABRICKS_TEMPERATURE_MIN = 0;
-const DATABRICKS_TEMPERATURE_MAX = 2;
 /** Cooldown scope for non-429 failures; explicit requests ignore it. */
 const AVAILABILITY_SCOPE = "availability";
 
@@ -626,26 +619,6 @@ export async function finishRouteResponse(
     statusText: repaired.statusText,
     headers: forwarded,
   });
-}
-
-/** Apply published Databricks temperature support and range policy. */
-export function adaptInferenceTemperature(
-  model: string | ServingEndpointSummary,
-  body: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> {
-  if (!Object.hasOwn(body, "temperature") || typeof body.temperature !== "number") return body;
-  const supported = modelTemperatureSupportFor(model);
-  if (supported === undefined) return body;
-  if (!supported) {
-    const adapted = { ...body };
-    delete adapted.temperature;
-    return adapted;
-  }
-  const temperature = Math.min(
-    DATABRICKS_TEMPERATURE_MAX,
-    Math.max(DATABRICKS_TEMPERATURE_MIN, body.temperature),
-  );
-  return temperature === body.temperature ? body : { ...body, temperature };
 }
 
 async function failureText(response: Response): Promise<string> {

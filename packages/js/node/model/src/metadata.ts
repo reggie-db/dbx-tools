@@ -146,6 +146,28 @@ export function modelTemperatureSupportFor(model: CatalogMetadataInput): boolean
   return modelCatalogPolicyRecordFor(model)?.capabilities.temperature ?? undefined;
 }
 
+/** Lowest and highest temperature Databricks serving accepts. */
+const TEMPERATURE_RANGE = { min: 0, max: 2 } as const;
+
+/**
+ * Fit a request's `temperature` to `model`: drop it when the catalog says the
+ * model takes none, clamp it to the Databricks range when the model takes one,
+ * and keep it as sent when the catalog does not say. The same body when
+ * nothing changes.
+ */
+export function adaptInferenceTemperature(
+  model: CatalogMetadataInput,
+  body: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const { temperature, ...rest } = body;
+  if (typeof temperature !== "number") return body;
+  const supported = modelTemperatureSupportFor(model);
+  if (supported === undefined) return body;
+  if (!supported) return rest;
+  const clamped = Math.min(TEMPERATURE_RANGE.max, Math.max(TEMPERATURE_RANGE.min, temperature));
+  return clamped === temperature ? body : { ...body, temperature: clamped };
+}
+
 /** Estimate invocation price from catalog-owned Databricks token rates. */
 export function estimateModelTokenPrice(
   model: CatalogMetadataInput,

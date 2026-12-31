@@ -38,7 +38,7 @@ export { INVOCATIONS_SUFFIX, SERVING_ENDPOINTS_PATH, RESPONSES_PATH, OPEN_RESPON
 export type { AuthenticatingClientLike } from "./src/invoke.ts";
 export { createMetadataCache, mergePreferFreshList, mergePreferFreshRecord } from "./src/metadata-cache.ts";
 export type { MetadataCacheOptions, MetadataCacheMergeInput, MetadataCache } from "./src/metadata-cache.ts";
-export { loadModelCatalogRecord, modelCatalogRecordFor, modelCatalogPolicyRecordFor, modelRateLimitsFor, modelLatencyFor, modelRankingsFor, modelTemperatureSupportFor, estimateModelTokenPrice, reasoningModelCatalogue, rememberReasoningLevels, learnReasoningLevelsFromError, modelReasoningLevelsFor, modelReasoningEffortsFor, modelDefaultReasoningEffortFor } from "./src/metadata.ts";
+export { loadModelCatalogRecord, modelCatalogRecordFor, modelCatalogPolicyRecordFor, modelRateLimitsFor, modelLatencyFor, modelRankingsFor, modelTemperatureSupportFor, adaptInferenceTemperature, estimateModelTokenPrice, reasoningModelCatalogue, rememberReasoningLevels, learnReasoningLevelsFromError, modelReasoningLevelsFor, modelReasoningEffortsFor, modelDefaultReasoningEffortFor } from "./src/metadata.ts";
 export type { CatalogMetadataInput, ModelTokenUsage, EstimateModelTokenPriceOptions, ModelTokenPriceEstimate } from "./src/metadata.ts";
 export { DEFAULT_MODEL_CACHE_TTL_MS, DEFAULT_FUZZY_THRESHOLD, loadServingEndpointSummaries, servingEndpointSummaries, enrichEmbeddingDimensions, modelServingClientOption, searchServingEndpoints, resolveModelId } from "./src/model-catalog.ts";
 export type { LegacyModelServingClient, ModularModelServingClient, WorkspaceClientLike, LoadServingEndpointSummariesOptions } from "./src/model-catalog.ts";
