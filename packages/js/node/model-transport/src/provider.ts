@@ -26,6 +26,7 @@ import {
   rewriteServingResponseBody,
   rewriteServingResponseStream,
 } from "./serving-wire.ts";
+import { thinkingBindingFetch } from "./_thinking-binding.ts";
 import { modelLimitsMiddleware, type DatabricksModelLimits } from "./model-limits.ts";
 
 /** Databricks inference protocol exposed through a Vercel AI SDK provider. */
@@ -340,7 +341,7 @@ export function createDatabricksLanguageModel(
           : invoke.anthropicBaseUrl(options.host),
         authToken: bearerToken(headers),
         headers,
-        fetch: createDatabricksAnthropicFetch(fetcher),
+        fetch: createDatabricksAnthropicFetch(thinkingBindingFetch(fetcher)),
       })(options.modelId);
       break;
     case "chat":

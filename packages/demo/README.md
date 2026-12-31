@@ -9,11 +9,11 @@ are available without publishing them first.
 bun install
 uv sync --all-packages
 test -f .env || cp packages/demo/.env.example .env
-bun run demo -- -d
+bun run demo -- --watch-pause
 ```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). AppKit serves the React client and API from the
-same origin. The `-d` option keeps AppKit and its sidecars running while Vite
+same origin. The `--watch-pause` option keeps AppKit and its sidecars running while Vite
 updates client code through hot module replacement.
 
 ## Configure the demo

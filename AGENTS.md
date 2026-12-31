@@ -151,7 +151,7 @@ in `packages/js/node/appkit-mastra/AGENTS.md`.
 Local Phoenix is the preferred way to understand Mastra chat events, span timing, and latency. Read spans before adding logs or guessing from code.
 
 1. Start Phoenix once and leave it running; it outlives demo restarts: `docker start dbx-tools-phoenix || docker run -d --name dbx-tools-phoenix -p 127.0.0.1:6006:6006 -p 127.0.0.1:4317:4317 arizephoenix/phoenix:latest`.
-2. Run the demo with `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:6006 bun run demo`. Keep the default package watcher when iterating on server packages so edits reload without manual restarts; use `-d` only for UI-only work.
+2. Run the demo with `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:6006 bun run demo`. Keep the default package watcher when iterating on server packages so edits reload without manual restarts; use `--watch-pause` only for UI-only work.
 3. Run `bun scripts/chat-trace-probe.ts` (defaults: `--prompt "print hello" --turns 2 --agent support`). It sends the turns on one `x-mastra-thread-id`, prints client-side chunk timing, then prints each turn's Phoenix span waterfall. Always compare at least two turns; the first warms caches. Use `--trace <otelTraceId>` to reprint an existing trace and `--app` to target another instance.
 4. Treat untraced gaps in the waterfall as missing instrumentation. Add spans through native Mastra or AppKit tracing before drawing conclusions.
 

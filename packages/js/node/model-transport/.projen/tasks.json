@@ -159,6 +159,7 @@
             "./test/gemini-ref-loops.test.ts",
             "./test/prompt-cache.test.ts",
             "./test/provider.test.ts",
+            "./test/thinking-binding.test.ts",
             "./test/tool-namespaces.test.ts"
           ]
         }

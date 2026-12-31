@@ -113,6 +113,10 @@ limits from the catalog. With `forcedToolChoice: false`, a call whose
 `none` pass through. With `adaptiveThinkingOnly: true`, Anthropic
 `thinking: { type: "enabled" }` becomes `adaptive`.
 
+Newer Claude models reject a replayed thinking block when the tools or earlier
+messages have changed since it was created. The Anthropic provider asks the model
+to drop such a block, so an agent can load tools between steps.
+
 The Chat provider's request-scoped fetch removes unsupported fields, strips
 provider reasoning blocks that can't be replayed, repairs assistant prefill
 after tool results, and flattens array-valued response content while preserving
