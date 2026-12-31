@@ -96,11 +96,6 @@
       "type": "runtime"
     },
     {
-      "name": "@dbx-tools/appkit-model-gateway",
-      "version": "workspace:*",
-      "type": "runtime"
-    },
-    {
       "name": "@dbx-tools/appkit",
       "version": "workspace:*",
       "type": "runtime"
@@ -147,6 +142,11 @@
     },
     {
       "name": "@dbx-tools/mastra-code-mode",
+      "version": "workspace:*",
+      "type": "runtime"
+    },
+    {
+      "name": "@dbx-tools/model-gateway",
       "version": "workspace:*",
       "type": "runtime"
     },
@@ -273,6 +273,11 @@
     {
       "name": "express",
       "version": "catalog:",
+      "type": "runtime"
+    },
+    {
+      "name": "lru-cache",
+      "version": "^11.5.3",
       "type": "runtime"
     },
     {

@@ -11,7 +11,7 @@ import { ThemedBrandIcon } from "@/theme";
 // selection, history, threads, export, and direct Genie selection.
 
 const DOCKED_DEMOS = [
-  { path: "/smart-router", label: "Models", icon: RouteIcon },
+  { path: "/models", label: "Models", icon: RouteIcon },
   { path: "/lakebox", label: "Lakebox", icon: BoxIcon },
   { path: "/search", label: "AI Search", icon: SearchIcon },
   { path: "/bus", label: "Zerobus", icon: ServerIcon },

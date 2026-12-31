@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, describe, it } from "node:test";
+import { describe, it } from "node:test";
 
 import type { CliServiceDefinition, CliServiceLifecycle } from "@dbx-tools/cli-service";
 import { resolveModelGatewayCliOptions } from "@dbx-tools/shared-model-gateway";
@@ -16,16 +16,6 @@ const DEFAULT_TOKEN_FILE = join(homedir(), ".dbx-tools", "model-gateway", "token
 /** Options the foreground gateway receives when only listener, token and profiles are given. */
 const { runtimeInfo: _runtimeInfo, ...START_DEFAULTS } = resolveModelGatewayCliOptions({});
 const resolveToken = async () => "test-token";
-
-// The shared Unity Gateway client reads SMART_ROUTER_NAME, and so does this option; keep the
-// test independent of a developer shell that sets it.
-const previousRouterName = process.env.SMART_ROUTER_NAME;
-before(() => {
-  delete process.env.SMART_ROUTER_NAME;
-});
-after(() => {
-  if (previousRouterName !== undefined) process.env.SMART_ROUTER_NAME = previousRouterName;
-});
 
 describe("model gateway CLI", () => {
   it("constructs without starting the gateway", () => {
@@ -42,10 +32,10 @@ describe("model gateway CLI", () => {
     assert.match(help, /PROFILE/);
     assert.match(help, /--model <value>/);
     assert.match(help, /--model-tier <value>/);
-    assert.match(help, /--smart-router <value>/);
+    assert.match(help, /--ai-decide <value>/);
     assert.match(help, /choices: "auto", "true", "false"/);
     assert.match(help, /--prefer-system-models/);
-    assert.match(help, /--select-model-from <value>/);
+    assert.doesNotMatch(help, /--select-model-from|--prompt/);
     assert.match(help, /--body-limit <value>/);
     assert.match(help, /--fallback-chain <value>/);
     assert.match(help, /--events/);
@@ -56,6 +46,23 @@ describe("model gateway CLI", () => {
     assert.match(help, /token/);
     assert.match(help, /service/);
     assert.equal(started, false);
+  });
+
+  it("reports the runtime without resolving a token or starting the proxy", async () => {
+    let started = false;
+    let tokenResolved = false;
+    await buildProgram("dbx model-gateway", {
+      async start() {
+        started = true;
+      },
+      async resolveToken() {
+        tokenResolved = true;
+        return "unexpected-token";
+      },
+    }).parseAsync(["--runtime-info"], { from: "user" });
+
+    assert.equal(started, false);
+    assert.equal(tokenResolved, false);
   });
 
   it("defines a tray-only service with a models URL item for loopback access", () => {
@@ -130,7 +137,6 @@ describe("model gateway CLI", () => {
     for (const [flag, value] of [
       ["--listen", "tcp://0.0.0.0:4401"],
       ["--bearer-token-file", DEFAULT_TOKEN_FILE],
-      ["--smart-router-pin-ttl-ms", "7200000"],
       ["--ai-decide-affinity", "session"],
     ] as const) {
       assert.equal(serviceArgs[serviceArgs.indexOf(flag) + 1], value, flag);
@@ -305,30 +311,6 @@ describe("model gateway CLI", () => {
     }).parseAsync(["--prefer-system-models"], { from: "user" });
 
     assert.equal(calls[0]?.preferSystemModels, true);
-  });
-
-  it("selects from a JSON file without starting the server", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "dbx-tools-smart-router-"));
-    const path = join(directory, "request.json");
-    await writeFile(path, JSON.stringify({ input: "Refactor the parser" }));
-    let input: unknown;
-    let started = false;
-    try {
-      await buildProgram("dbx model-gateway", {
-        async start() {
-          started = true;
-        },
-        async select(_options, value) {
-          input = value;
-          return { model: "databricks-gpt-test" };
-        },
-      }).parseAsync(["--select-model-from", path], { from: "user" });
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-
-    assert.deepEqual(input, { input: "Refactor the parser" });
-    assert.equal(started, false);
   });
 
   it("reads the hidden bearer token only from the environment", async () => {

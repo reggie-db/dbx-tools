@@ -20,7 +20,6 @@ import {
   MODEL_OVERRIDE_BODY_FIELDS,
 } from "@dbx-tools/shared-mastra";
 import { type AiDecideObservation, type ResolvedModelSelection } from "@dbx-tools/shared-model";
-import type { SmartRouterObservation } from "@dbx-tools/shared-model-gateway";
 
 import type { MastraPluginConfig } from "./config.ts";
 
@@ -37,8 +36,8 @@ export const MASTRA_AI_DECIDE_REASONING_EFFORT_KEY = "mastra__ai_decide_reasonin
 /** RequestContext key carrying the endpoint selected for the active agent step. */
 export const MASTRA_RESOLVED_MODEL_KEY = "mastra__resolved_model";
 
-/** RequestContext key carrying the raw request body used to build Smart Router context. */
-export const MASTRA_SMART_ROUTER_INPUT_KEY = "mastra__smart_router_input";
+/** RequestContext key carrying the raw request body used to build AI Decide context. */
+export const MASTRA_MODEL_ROUTING_INPUT_KEY = "mastra__model_routing_input";
 
 /** RequestContext key carrying model selection metadata for caller-facing usage events. */
 export const MASTRA_MODEL_ROUTE_KEY = "mastra__model_route";
@@ -50,11 +49,9 @@ export interface MastraModelRoute {
   /** Concrete serving endpoint selected for the turn. */
   model: string;
   /** Policy branch that selected the concrete endpoint. */
-  selection: "smart-router" | "ai-decide" | ResolvedModelSelection["source"];
+  selection: "ai-decide" | ResolvedModelSelection["source"];
   /** Catalog record resolved during asynchronous workspace discovery. */
   catalog?: CatalogModelRecord;
-  /** Full Smart Router decision when the virtual model selected the endpoint. */
-  smartRouter?: SmartRouterObservation;
   /** Full ai_decide decision when that virtual model selected the endpoint. */
   aiDecide?: AiDecideObservation;
 }

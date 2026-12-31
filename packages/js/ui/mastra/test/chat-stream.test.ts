@@ -28,7 +28,7 @@ describe("model usage parts", () => {
       data: {
         runId: "run-1",
         model: "databricks-gpt-5-4",
-        selection: "smart-router",
+        selection: "ai-decide",
       },
     } as UIMessageChunk);
 
@@ -41,7 +41,7 @@ describe("model usage parts", () => {
       data: {
         runId: "run-1",
         model: "databricks-gpt-test",
-        selection: "smart-router",
+        selection: "ai-decide",
         usage: { inputTokens: 8, outputTokens: 2, totalTokens: 10 },
         estimatedCostDbu: 0.00002,
       },

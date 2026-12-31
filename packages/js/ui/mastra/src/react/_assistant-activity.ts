@@ -107,7 +107,7 @@ export const assistantActivityItems = (
   }
   for (const event of events) appendTool(event);
   // Older runs persisted a correlated status before the authoritative model route.
-  // Only routed selections (AI Decide, Smart Router) add information; a directly
+  // Only routed selections (AI Decide) add information; a directly
   // chosen model is already known to the user, so its route stays out of Activity.
   const routed = modelItem ? ROUTED_SELECTIONS.has(modelItem.route.selection) : false;
   return items.filter((item) =>
@@ -120,4 +120,4 @@ export const assistantActivityItems = (
 /** Model-route selections made by a router rather than by the caller or agent. */
 const ROUTED_SELECTIONS: ReadonlySet<ModelRoutePartData["selection"]> = new Set<
   ModelRoutePartData["selection"]
->(["ai-decide", "smart-router"]);
+>(["ai-decide"]);

@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { AuthClient, TokenOptions } from "@dbx-tools/auth";
 import type { WorkspaceConfigClient } from "../src/workspace.ts";
 
-import { fetchWorkspace } from "../src/workspace.ts";
+import { fetchWorkspace, workspaceHeaders, workspaceHost } from "../src/workspace.ts";
 
 function authClient(
   headers: (options?: TokenOptions) => Promise<Record<string, string>>,
@@ -19,6 +19,19 @@ function authClient(
     logout: async () => undefined,
   } as unknown as AuthClient;
 }
+
+describe("workspace client helpers", () => {
+  it("resolves host and fresh headers for auth clients", async () => {
+    const client = authClient(async (options) => ({
+      authorization: options?.refresh ? "Bearer refreshed" : "Bearer current",
+      "x-databricks-workspace-id": "42",
+    }));
+    assert.equal(await workspaceHost(client), "https://workspace.example.com/base/");
+    const headers = await workspaceHeaders(client);
+    assert.equal(headers.get("authorization"), "Bearer current");
+    assert.equal(headers.get("x-databricks-workspace-id"), "42");
+  });
+});
 
 describe("fetchWorkspace", () => {
   it("resolves relative paths and authenticates AuthClient requests", async () => {

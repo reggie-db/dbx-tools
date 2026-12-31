@@ -26,7 +26,7 @@ const Bus = lazy(() => import("@/pages/Bus"));
 const Chat = lazy(() => import("@/pages/Chat"));
 const Search = lazy(() => import("@/pages/Search"));
 const Lakebox = lazy(() => import("@/pages/Lakebox"));
-const SmartRouter = lazy(() => import("@/pages/SmartRouter"));
+const Models = lazy(() => import("@/pages/Models"));
 const Slides = lazy(() => import("@/pages/Slides"));
 
 const parseGuideOpen = (value: string): boolean => value !== "0";
@@ -131,14 +131,14 @@ const BASE_ROUTES: RouteDef[] = [
     element: <Chat />,
   },
   {
-    path: "/smart-router",
+    path: "/models",
     label: "Models",
-    description: "Compare Smart Router, Mastra, Genie, and serving endpoints",
+    description: "Compare AI Decide, Mastra, Genie, and serving endpoints",
     guide: {
       summary:
         "Send one prompt to several model and Genie chats, then compare response speed, concrete model selection, token usage, and estimated average cost.",
       unlocks: [
-        "Side-by-side Smart Router, Mastra default, direct model, and Genie output",
+        "Side-by-side AI Decide, direct model, and Genie output",
         "Caller-visible routing, usage, speed, and estimated cost comparison",
         "Model selection through removable and addable chat views",
       ],
@@ -149,16 +149,12 @@ const BASE_ROUTES: RouteDef[] = [
       ],
       docs: [
         {
-          label: "Use Smart Router",
-          href: docsUrl("packages/appkit-model-gateway/#use-smart-router"),
-        },
-        {
           label: "Render Mastra chat",
           href: docsUrl("guides/agents-and-genie/#render-mastra-chat"),
         },
       ],
     },
-    element: <SmartRouter />,
+    element: <Models />,
   },
   {
     path: "/lakebox",

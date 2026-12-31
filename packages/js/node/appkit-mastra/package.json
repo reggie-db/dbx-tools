@@ -66,7 +66,6 @@
   "dependencies": {
     "@databricks/appkit": "catalog:",
     "@dbx-tools/appkit": "workspace:*",
-    "@dbx-tools/appkit-model-gateway": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-fetch": "workspace:*",
     "@dbx-tools/cache": "workspace:*",
@@ -77,6 +76,7 @@
     "@dbx-tools/genie": "workspace:*",
     "@dbx-tools/mastra-code-mode": "workspace:*",
     "@dbx-tools/model": "workspace:*",
+    "@dbx-tools/model-gateway": "workspace:*",
     "@dbx-tools/model-protocol": "workspace:*",
     "@dbx-tools/path": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
@@ -101,6 +101,7 @@
     "@opentelemetry/sdk-trace-node": "catalog:",
     "ai": "catalog:",
     "express": "catalog:",
+    "lru-cache": "^11.5.3",
     "pg": "catalog:",
     "yaml": "catalog:",
     "zod": "catalog:"

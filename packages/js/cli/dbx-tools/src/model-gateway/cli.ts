@@ -4,13 +4,9 @@
  * @module
  */
 
-import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import {
-  selectSmartRouterModel,
-  startModelGateway,
-} from "@dbx-tools/appkit-model-gateway/standalone";
+import { startModelGateway } from "@dbx-tools/model-gateway-http";
 import { type BearerTokenSources, resolveBearerToken } from "@dbx-tools/auth-fetch";
 import { addArgs, parseArgs, pickArgs, serializeArgs } from "@dbx-tools/cli-args";
 import {
@@ -37,7 +33,6 @@ import { PACKAGE_VERSION } from "../../index.ts";
 /** Injectable foreground gateway boundary for CLI tests. */
 export interface ModelGatewayCliDependencies {
   start: typeof startModelGateway;
-  select?: typeof selectSmartRouterModel;
   /** Optional bearer-token resolver for tests and embedding. */
   resolveToken?: typeof resolveBearerToken;
   /** Optional bearer-token output boundary for tests and embedding. */
@@ -64,7 +59,6 @@ function tokenSources(options: ModelGatewayCliOptions): BearerTokenSources {
 
 const DEFAULT_DEPENDENCIES: ModelGatewayCliDependencies = {
   start: startModelGateway,
-  select: selectSmartRouterModel,
   resolveToken: resolveBearerToken,
   writeToken: (token) => process.stdout.write(`${token}\n`),
 };
@@ -115,22 +109,13 @@ export function buildProgram(
   const program = addArgs(
     new Command()
       .name(name)
-      .description("Run or manage the AppKit Databricks model gateway")
+      .description("Run or manage the Databricks model gateway HTTP proxy")
       .version(version, "-v, --version"),
     ModelGatewayCliOptionsSchema,
   ).action(async () => {
     const options = modelGatewayOptions(program);
     if (options.runtimeInfo) {
-      process.stdout.write(`${JSON.stringify({ implementation: "typescript-appkit", version })}\n`);
-      return;
-    }
-    if (options.selectModelFrom) {
-      const input = await readSelectionInput(options.selectModelFrom);
-      const selected = await (dependencies.select ?? selectSmartRouterModel)(
-        serverOptions(options),
-        input,
-      );
-      process.stdout.write(`${JSON.stringify(selected, null, 2)}\n`);
+      process.stdout.write(`${JSON.stringify({ implementation: "typescript", version })}\n`);
       return;
     }
     const bearerToken = await resolveToken(tokenSources(options));
@@ -160,22 +145,4 @@ export function buildProgram(
 
 function modelGatewayOptions(command: Command): ModelGatewayCliOptions {
   return parseArgs(command, ModelGatewayCliOptionsSchema);
-}
-
-async function readSelectionInput(path: string): Promise<unknown> {
-  const text = path === "-" ? await readStandardInput() : await readFile(path, "utf8");
-  const trimmed = text.trim();
-  if (!trimmed) throw new Error("Smart Router selection input is empty");
-  try {
-    return JSON.parse(trimmed) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-async function readStandardInput(): Promise<string> {
-  process.stdin.setEncoding("utf8");
-  let text = "";
-  for await (const chunk of process.stdin) text += chunk;
-  return text;
 }

@@ -23,7 +23,6 @@ const CatalogModelRecordWireSchema =
 
 /** Capabilities published with an OpenAI-compatible model entry. */
 export const OpenAIModelCapabilitiesSchema = z.object({
-  smart_router: z.boolean().describe("True for the virtual Databricks Smart Router model."),
   ai_decide: z.boolean().describe("True for the virtual Databricks ai_decide model router."),
   tools: z.boolean(),
   chat: ModelCapabilitiesSchema.shape.chat,

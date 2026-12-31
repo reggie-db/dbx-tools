@@ -4,7 +4,7 @@
  * @module
  */
 
-import { normalizeModelContext } from "@dbx-tools/appkit-model-gateway";
+import { normalizeModelContext } from "@dbx-tools/model-gateway";
 import { log, combineAbortSignals, toError, toDescription } from "@dbx-tools/shared-core";
 import {
   FOLLOW_UP_SUGGESTIONS_PART_TYPE,

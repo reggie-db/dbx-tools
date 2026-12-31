@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it, mock } from "node:test";
 import { ServiceContext, type WorkspaceClient } from "@databricks/appkit";
 import { MASTRA_USER_KEY } from "@dbx-tools/appkit";
-import { countModelTokens } from "@dbx-tools/appkit-model-gateway";
+import { countModelTokens } from "@dbx-tools/model-gateway";
 import { log } from "@dbx-tools/shared-core";
 import { AGENT_STATUS_PART_TYPE, type AgentStatusPartData } from "@dbx-tools/shared-mastra";
 import { MessageList, type AgentExecutionOptions } from "@mastra/core/agent";

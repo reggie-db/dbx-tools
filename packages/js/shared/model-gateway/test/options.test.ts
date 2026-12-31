@@ -9,18 +9,6 @@ import {
 } from "../src/options.ts";
 
 const RUNTIME_DEFAULTS = {
-  smartRouter: "auto",
-  smartRouterName: "stable",
-  smartRouterTimeoutMs: 10_000,
-  smartRouterRetries: 2,
-  smartRouterRetryAfterMaxMs: 60_000,
-  smartRouterMinAttemptMs: 5_000,
-  smartRouterMaxRouteOptions: 50,
-  smartRouterInstructionMaxChars: 8_192,
-  smartRouterContextTokenBudget: 4_096,
-  smartRouterAcceptEffort: false,
-  smartRouterFailOpen: true,
-  smartRouterPinTtlMs: 7_200_000,
   aiDecide: "auto",
   aiDecideAffinity: "session",
   aiDecideTimeoutMs: 10_000,
@@ -199,13 +187,22 @@ describe("model-gateway options", () => {
     );
   });
 
-  it("supports auto, required, and disabled router modes", () => {
-    for (const router of ["smartRouter", "aiDecide"] as const) {
-      assert.equal(resolveModelGatewayOptions()[router], "auto");
-      assert.equal(resolveModelGatewayOptions({ [router]: "true" })[router], "true");
-      assert.equal(resolveModelGatewayOptions({ [router]: "false" })[router], "false");
-      assert.throws(() => ModelGatewayOptionsSchema.parse({ [router]: true }));
-    }
+  it("supports auto, required, and disabled AI Decide modes", () => {
+    assert.equal(resolveModelGatewayOptions().aiDecide, "auto");
+    assert.equal(resolveModelGatewayOptions({ aiDecide: "true" }).aiDecide, "true");
+    assert.equal(resolveModelGatewayOptions({ aiDecide: "false" }).aiDecide, "false");
+    assert.throws(() => ModelGatewayOptionsSchema.parse({ aiDecide: true }));
+  });
+
+  it("rejects removed Smart Router configuration as a breaking change", () => {
+    assert.throws(() => resolveModelGatewayOptions({ smartRouter: "true" } as never));
+    assert.equal(
+      Object.hasOwn(
+        resolveModelGatewayCliOptions({ selectModelFrom: "prompt.txt" }),
+        "selectModelFrom",
+      ),
+      false,
+    );
   });
 
   it("allows public listener hosts and keeps loopback bypass opt-in", () => {

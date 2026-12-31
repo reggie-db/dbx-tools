@@ -538,7 +538,7 @@ describe("Responses model history compatibility", () => {
     ]);
   });
 
-  it("retains compatible state when Smart Router selects the same model", () => {
+  it("retains compatible state when AI Decide selects the same model", () => {
     const messageList = new MessageList().add(
       {
         id: "assistant-a",

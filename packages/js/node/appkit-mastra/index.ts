@@ -80,7 +80,7 @@ export { AgentTraceSpanProcessor, ucTracePrefixFromExperimentTags, resetUcTraceP
 export type { AppMlflowTraceInfo, LogFeedbackParams } from "./src/mlflow.ts";
 export { buildModelUsageMessageProcessor, modelRoutePartData, modelUsagePartData, emitModelRoutePart, emitModelUsagePart } from "./src/model-usage.ts";
 export type { MastraTurnUsage, MastraFinishWriter } from "./src/model-usage.ts";
-export { RESPONSES_PROVIDER_OPTIONS, modelCaller, withModelCaller, listModelEndpoints, evictModelEndpoints, closeModelCatalogs, resolveModelWorkspaceClient, serviceModelWorkspaceClient, aiDecideAvailable, resolveDefaultModelId, buildModel, continueModel, buildModelList, buildImageModels, withModelRouterEndpoints, requestAiDecideUpgrade } from "./src/model.ts";
+export { RESPONSES_PROVIDER_OPTIONS, modelCaller, withModelCaller, listModelEndpoints, evictModelEndpoints, closeModelCatalogs, resolveModelWorkspaceClient, serviceModelWorkspaceClient, aiDecideAvailable, resolveDefaultModelId, buildModel, continueModel, buildModelList, buildImageModels, withModelEndpoints, requestAiDecideUpgrade } from "./src/model.ts";
 export type { BuildModelOverrides, BuildImageModelOverrides, SelectedModel } from "./src/model.ts";
 export { montyMaxProcesses, MontySandbox } from "./src/monty-sandbox.ts";
 export type { MontySandboxOptions } from "./src/monty-sandbox.ts";
@@ -93,7 +93,7 @@ export { databricksFetch, readResponseText, readResponseJson } from "./src/rest.
 export type { DatabricksFetchInit } from "./src/rest.ts";
 export { clearTrustedRequestContext, requestOrigin, stampRequestContextUser, createRequestContext, isMastraRequestAllowed, attachRoutePatchMiddleware, attachStaleResumeRecovery } from "./src/server.ts";
 export type { AttributedIdentity, MastraApiGateOptions } from "./src/server.ts";
-export { MASTRA_MODEL_OVERRIDE_KEY, MASTRA_AI_DECIDE_REASONING_EFFORT_KEY, MASTRA_RESOLVED_MODEL_KEY, MASTRA_SMART_ROUTER_INPUT_KEY, MASTRA_MODEL_ROUTE_KEY, extractModelOverride, resolveServingConfig } from "./src/serving.ts";
+export { MASTRA_MODEL_OVERRIDE_KEY, MASTRA_AI_DECIDE_REASONING_EFFORT_KEY, MASTRA_RESOLVED_MODEL_KEY, MASTRA_MODEL_ROUTING_INPUT_KEY, MASTRA_MODEL_ROUTE_KEY, extractModelOverride, resolveServingConfig } from "./src/serving.ts";
 export type { MastraModelRoute, ModelOverrideRequest } from "./src/serving.ts";
 export { ORGANIZATION_ASSISTANT_PATH, ORGANIZATION_SKILLS_PATH, personalWorkspacePath, personalSkillsPath } from "./src/skill-paths.ts";
 export { STATEMENT_ROW_CAP, fetchStatementData, fetchStatementEmbedData } from "./src/statement.ts";

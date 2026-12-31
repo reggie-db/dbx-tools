@@ -42,7 +42,6 @@ import {
   ResolvedModelSelectionSchema,
   ServingEndpointSummarySchema,
 } from "@dbx-tools/shared-model";
-import { SmartRouterObservationSchema } from "@dbx-tools/shared-model-gateway";
 import { z } from "zod";
 import { FeedbackDestinationsSchema } from "./feedback.ts";
 import { GenieVisualizationModeSchema } from "./genie-visualization.ts";
@@ -770,11 +769,8 @@ export const ModelRoutePartDataSchema = z
       .describe("Caller or agent model selection requested before routing, when specified."),
     model: z.string().trim().min(1).describe("Concrete serving endpoint selected for the turn."),
     selection: ResolvedModelSelectionSchema.shape.source
-      .or(z.enum(["smart-router", "ai-decide"]))
+      .or(z.literal("ai-decide"))
       .describe("Policy branch that selected the concrete model."),
-    smartRouter: SmartRouterObservationSchema.optional().describe(
-      "Smart Router decision details when the virtual model selected the endpoint.",
-    ),
     aiDecide: AiDecideObservationSchema.optional().describe(
       "Databricks ai_decide details when the virtual model selected the endpoint.",
     ),

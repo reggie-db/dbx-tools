@@ -6,7 +6,6 @@ import { configUtils, type BinContext } from "@dbx-tools/core";
 import { AuthType, TargetKind } from "@dbx-tools/shared-auth";
 import {
   AI_DECIDE_MODEL_IDS,
-  SMART_ROUTER_MODEL_ID,
   virtualModelAliases,
 } from "@dbx-tools/shared-model-gateway";
 
@@ -43,6 +42,7 @@ const INSTALLATION: BinContext = {
 describe("managed Genie Code runtime", () => {
   it("uses AuthClient.profile when no profile argument is supplied", async () => {
     const authOptions: DatabricksAuthOptions[] = [];
+    const client = fakeAuth("AUTO-PROFILE");
     const configs: unknown[] = [];
     const selections: unknown[] = [];
     const prepared = await prepareGenieCodeRuntime({
@@ -50,7 +50,7 @@ describe("managed Genie Code runtime", () => {
       dependencies: {
         async createAuthClient(options = {}) {
           authOptions.push(options);
-          return fakeAuth("AUTO-PROFILE");
+          return client;
         },
         install: async () => INSTALLATION,
         port: async () => 4312,
@@ -73,7 +73,7 @@ describe("managed Genie Code runtime", () => {
     });
 
     assert.deepEqual(authOptions, [{}]);
-    assert.deepEqual(selections, [[undefined, "AUTO-PROFILE", undefined]]);
+    assert.deepEqual(selections, [[undefined, client, undefined]]);
     assert.equal(prepared.profile, "AUTO-PROFILE");
     assert.equal(prepared.model, "databricks/system.ai.gpt-5-6-sol");
     assert.equal(prepared.gatewayBaseUrl, "http://127.0.0.1:4312/v1");
@@ -101,13 +101,14 @@ describe("managed Genie Code runtime", () => {
 
   it("passes the catalog model tier without inventing a fuzzy model", async () => {
     const selections: unknown[] = [];
+    const client = fakeAuth("PROFILE");
     await prepareGenieCodeRuntime({
       options: {
         profile: "PROFILE",
         modelTier: "fast",
       },
       dependencies: {
-        createAuthClient: async () => fakeAuth("PROFILE"),
+        createAuthClient: async () => client,
         install: async () => INSTALLATION,
         port: async () => 4312,
         resolveCodexModel: async (...selection) => {
@@ -125,10 +126,10 @@ describe("managed Genie Code runtime", () => {
       },
     });
 
-    assert.deepEqual(selections, [[undefined, "PROFILE", "fast"]]);
+    assert.deepEqual(selections, [[undefined, client, "fast"]]);
   });
 
-  for (const id of [...AI_DECIDE_MODEL_IDS, SMART_ROUTER_MODEL_ID]) {
+  for (const id of AI_DECIDE_MODEL_IDS) {
     for (const model of virtualModelAliases(id)) {
       it(`passes ${model} through the native resolver to Genie configuration`, async () => {
         const configs: Parameters<GenieCodeRuntimeDependencies["writeConfig"]>[0][] = [];

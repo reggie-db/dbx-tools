@@ -36,5 +36,5 @@ export { ProfileMatchError, classifyUpstream, profileSource, matchProfile } from
 export type { Upstream, ProfileSource, ProfileMatchInput } from "./src/upstream.ts";
 export { UpstreamVerificationError, verifyUpstreams } from "./src/verify.ts";
 export type { VerificationResult } from "./src/verify.ts";
-export { WORKSPACE_HEADER_POLICIES, fetchWorkspace } from "./src/workspace.ts";
+export { WORKSPACE_HEADER_POLICIES, fetchWorkspace, workspaceHost, workspaceHeaders } from "./src/workspace.ts";
 export type { WorkspaceConfigClient, WorkspaceHttpClient, WorkspaceFetchClient, WorkspaceHeaderPolicy, WorkspaceFetchOptions } from "./src/workspace.ts";

@@ -51,7 +51,7 @@ import { clearTrustedRequestContext, requestOrigin, stampRequestContextUser } fr
 import {
   extractModelOverride,
   MASTRA_MODEL_OVERRIDE_KEY,
-  MASTRA_SMART_ROUTER_INPUT_KEY,
+  MASTRA_MODEL_ROUTING_INPUT_KEY,
   resolveServingConfig,
 } from "./serving.ts";
 import { MASTRA_MLFLOW_TRACE_ID_KEY, stripUntrustedTraceParts } from "./trace-message.ts";
@@ -98,7 +98,7 @@ export class MastraServer extends ExpressMastraServer {
       await this.configureRequestContextUser(req, requestContext);
       this.configureRequestContextThreadId(req, res, requestContext);
       this.configureRequestContextModelOverride(req, requestContext);
-      this.configureRequestContextSmartRouterInput(req, requestContext);
+      this.configureModelRoutingInput(req, requestContext);
       this.configureRequestContextRequestId(req, res, requestContext);
       this.configureRequestContextOrigin(req, requestContext);
       this.configureRequestContextScopes(req, requestContext);
@@ -300,11 +300,11 @@ export class MastraServer extends ExpressMastraServer {
     }
   }
 
-  /** Preserve the parsed request body for task-aware Smart Router selection. */
-  configureRequestContextSmartRouterInput(
+  /** Preserve the parsed request body for task-aware AI Decide selection. */
+  configureModelRoutingInput(
     req: express.Request,
     requestContext: RequestContext,
   ): void {
-    if (req.body !== undefined) requestContext.set(MASTRA_SMART_ROUTER_INPUT_KEY, req.body);
+    if (req.body !== undefined) requestContext.set(MASTRA_MODEL_ROUTING_INPUT_KEY, req.body);
   }
 }

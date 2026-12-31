@@ -808,7 +808,7 @@ it("updates the actual selected route in place without inventing a requested-mod
   assert.equal(items[1]?.type === "thought" && items[1].text, "Native **Markdown**\n\n- Preserved");
 });
 
-it("shows the selected-model event only for AI Decide and Smart Router routes", () => {
+it("shows the selected-model event only for AI Decide routes", () => {
   const route = (selection: string) =>
     assistantActivityItems(
       [
@@ -817,9 +817,7 @@ it("shows the selected-model event only for AI Decide and Smart Router routes", 
       ] as UIMessage["parts"],
       [],
     ).map((item) => item.type);
-  for (const selection of ["ai-decide", "smart-router"]) {
-    assert.deepEqual(route(selection), ["model", "thought"], selection);
-  }
+  assert.deepEqual(route("ai-decide"), ["model", "thought"]);
   for (const selection of ["explicit", "fuzzy-match", "unmatched", "class", "fallback"]) {
     assert.deepEqual(route(selection), ["thought"], selection);
   }
@@ -842,14 +840,13 @@ it("renders routed-model labels but omits them for directly selected models", ()
     );
 
   assert.match(render("ai-decide"), /Selected GPT 5\.4/);
-  assert.match(render("smart-router"), /Selected GPT 5\.4/);
   assert.doesNotMatch(render("explicit"), /Selected GPT 5\.4/);
 });
 
 it("reconciles persisted model-selection status and native route into one event without hiding unrelated setup", () => {
   const route = {
     type: "data-model-route",
-    data: { model: "selected-model", selection: "smart-router", runId: "run" },
+    data: { model: "selected-model", selection: "ai-decide", runId: "run" },
   };
   const selected = {
     type: AGENT_STATUS_PART_TYPE,

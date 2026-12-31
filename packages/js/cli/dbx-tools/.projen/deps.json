@@ -21,11 +21,6 @@
       "type": "build"
     },
     {
-      "name": "@dbx-tools/appkit-model-gateway",
-      "version": "workspace:*",
-      "type": "build"
-    },
-    {
       "name": "@dbx-tools/appkit-slides",
       "version": "workspace:*",
       "type": "build"
@@ -72,6 +67,11 @@
     },
     {
       "name": "@dbx-tools/lakebase",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
+      "name": "@dbx-tools/model-gateway-http",
       "version": "workspace:*",
       "type": "build"
     },
@@ -146,11 +146,6 @@
       "type": "peer"
     },
     {
-      "name": "@dbx-tools/appkit-model-gateway",
-      "version": "workspace:*",
-      "type": "peer"
-    },
-    {
       "name": "@dbx-tools/appkit-slides",
       "version": "workspace:*",
       "type": "peer"
@@ -197,6 +192,11 @@
     },
     {
       "name": "@dbx-tools/lakebase",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/model-gateway-http",
       "version": "workspace:*",
       "type": "peer"
     },

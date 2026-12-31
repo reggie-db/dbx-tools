@@ -6,7 +6,7 @@ import { after, afterEach, before, describe, it, mock } from "node:test";
 import type { WorkspaceClient } from "@databricks/appkit";
 import { MASTRA_USER_KEY } from "@dbx-tools/appkit";
 import type { ExecutionContextLike } from "@dbx-tools/appkit";
-import { SMART_ROUTER_ENDPOINT } from "@dbx-tools/appkit-model-gateway";
+import { aiDecideVirtualEndpoint } from "@dbx-tools/model-gateway";
 import { AI_DECIDE_PATH } from "@dbx-tools/model";
 import { isRecord } from "@dbx-tools/shared-core";
 import { AiDecideRequestSchema, type ServingEndpointSummary } from "@dbx-tools/shared-model";
@@ -29,7 +29,7 @@ import {
   MASTRA_AI_DECIDE_REASONING_EFFORT_KEY,
   MASTRA_MODEL_OVERRIDE_KEY,
   MASTRA_MODEL_ROUTE_KEY,
-  MASTRA_SMART_ROUTER_INPUT_KEY,
+  MASTRA_MODEL_ROUTING_INPUT_KEY,
   type MastraModelRoute,
 } from "../src/serving.ts";
 
@@ -228,94 +228,18 @@ describe("Mastra serving API selection", () => {
     }
   });
 
-  it("uses Smart Router as the default when its live probe published the virtual endpoint", () => {
+  it("uses AI Decide as the default when its live probe published the virtual endpoint", () => {
     assert.equal(
       resolveDefaultModelId({}, [
-        SMART_ROUTER_ENDPOINT,
+        aiDecideVirtualEndpoint("auto"),
         {
           name: "databricks-gpt-6-1-sol",
           task: "llm/v1/chat",
           modelSource: "foundation",
         },
       ]),
-      "smart-router",
+      "ai-decide-auto",
     );
-  });
-
-  it("selects an explicit Smart Router model once per request context", async () => {
-    const previousFetch = globalThis.fetch;
-    let routeCalls = 0;
-    let catalogueCalls = 0;
-    const client = {
-      getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
-      authenticate: (headers: Headers) => {
-        headers.set("authorization", "Bearer test");
-        return Promise.resolve();
-      },
-      servingEndpoints: {
-        async *list() {
-          catalogueCalls += 1;
-          yield {
-            name: "databricks-gpt-6-1-sol",
-            task: "llm/v1/chat",
-            capabilities: { function_calling: true },
-            config: {
-              served_entities: [
-                {
-                  entity_name: "system.ai.databricks-gpt-6-1-sol",
-                  foundation_model: {
-                    name: "system.ai.databricks-gpt-6-1-sol",
-                    ai_gateway_model_profile: { cost: 3.5 },
-                  },
-                },
-              ],
-            },
-          };
-        },
-      },
-    } as unknown as WorkspaceClient;
-    mock.method(
-      globalThis,
-      "fetch",
-      async (...[input, init]: Parameters<typeof globalThis.fetch>) => {
-        const request =
-          input instanceof Request ? new Request(input, init) : new Request(String(input), init);
-        assert.equal(
-          request.url,
-          "https://example.cloud.databricks.com/ai-gateway/routing/v1/routes:select",
-        );
-        routeCalls += 1;
-        // Unity Gateway names the service without the endpoint's `databricks-` prefix.
-        const body = (await request.json()) as { route_options: Array<{ model: string }> };
-        assert.deepEqual(
-          body.route_options.map(({ model }) => model),
-          ["system.ai.gpt-6-1-sol"],
-        );
-        return Response.json({
-          route_selection: [{ route_option: { model: "system.ai.gpt-6-1-sol", harness: "codex" } }],
-        });
-      },
-    );
-
-    try {
-      const requestContext = new RequestContext();
-      const overrides = {
-        modelId: "smart-router",
-        smartRouterInput: { messages: [{ role: "user", content: "Explain the space" }] },
-        workspaceClient: client,
-      } as const;
-      await buildModel({}, requestContext, overrides);
-      await buildModel({}, requestContext, overrides);
-
-      assert.equal(routeCalls, 1);
-      assert.equal(catalogueCalls, 1);
-      const route = requestContext.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute;
-      assert.equal(route.model, "databricks-gpt-6-1-sol");
-      assert.equal(route.selection, "smart-router");
-      assert.equal(route.smartRouter?.routeModel, "system.ai.gpt-6-1-sol");
-    } finally {
-      globalThis.fetch = previousFetch;
-    }
   });
 
   it("invokes a Unity Gateway-only model through Unified Responses", async () => {
@@ -423,7 +347,7 @@ describe("Mastra serving API selection", () => {
       await buildModel({}, requestContext, {
         modelId: "ai-decide-economy",
         // The chat page sends AI SDK UI messages, whose text is in `parts`.
-        smartRouterInput: {
+        routingInput: {
           id: "chat",
           messages: [
             {
@@ -452,7 +376,7 @@ describe("Mastra serving API selection", () => {
 
   it("keeps internal model tiers independent from the request model override", async () => {
     const previousEndpoint = process.env.DATABRICKS_SERVING_ENDPOINT_NAME;
-    process.env.DATABRICKS_SERVING_ENDPOINT_NAME = "smart-router";
+    process.env.DATABRICKS_SERVING_ENDPOINT_NAME = "ai-decide-auto";
     const client = {
       getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
       authenticate: (headers: Headers) => {
@@ -489,8 +413,8 @@ describe("Mastra serving API selection", () => {
       },
     } as unknown as WorkspaceClient;
     const requestContext = new RequestContext();
-    requestContext.set(MASTRA_MODEL_OVERRIDE_KEY, "smart-router");
-    requestContext.set(MASTRA_SMART_ROUTER_INPUT_KEY, {
+    requestContext.set(MASTRA_MODEL_OVERRIDE_KEY, "ai-decide-auto");
+    requestContext.set(MASTRA_MODEL_ROUTING_INPUT_KEY, {
       messages: [{ role: "user", content: "Use the primary router only for this answer" }],
     });
 
@@ -507,7 +431,7 @@ describe("Mastra serving API selection", () => {
     }
   });
 
-  it("never sends the virtual Smart Router id to Model Serving", async () => {
+  it("never sends the virtual AI Decide id to Model Serving", async () => {
     const client = {
       getHost: () => Promise.resolve(new URL("https://example.cloud.databricks.com")),
       authenticate: (headers: Headers) => {
@@ -518,10 +442,10 @@ describe("Mastra serving API selection", () => {
 
     await assert.rejects(
       buildModel({}, undefined, {
-        modelId: "smart-router",
+        modelId: "ai-decide-auto",
         workspaceClient: client,
       }),
-      /Smart Router requires task input/,
+      /AI Decide requires task input/,
     );
   });
 

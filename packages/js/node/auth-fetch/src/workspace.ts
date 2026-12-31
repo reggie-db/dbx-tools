@@ -144,10 +144,18 @@ async function workspaceUrl(client: WorkspaceFetchClient, input: string | URL): 
   }
 }
 
-async function workspaceHost(client: WorkspaceFetchClient): Promise<string> {
+/** Resolve a workspace host from any supported authentication client. */
+export async function workspaceHost(client: WorkspaceFetchClient): Promise<string> {
   if (isWorkspaceClient(client)) return String(await client.config.getHost());
   if (isWorkspaceHttpClient(client)) return String(await client.getHost());
   return client.host;
+}
+
+/** Obtain authentication headers for a workspace client without sending a request. */
+export async function workspaceHeaders(client: WorkspaceFetchClient): Promise<Headers> {
+  const headers = new Headers();
+  await authenticate(client, headers, false, undefined, undefined);
+  return headers;
 }
 
 async function authenticate(

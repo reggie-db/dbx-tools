@@ -79,6 +79,14 @@ The root [AGENTS.md](../../../../AGENTS.md) also applies. Update this file first
   Keep schema and grant policy in `@dbx-tools/appkit`, not in individual MCP
   plugins. Never fall back to `public` after a permission failure.
 
+## Model execution
+
+Resolve Databricks model identity before Mastra prepares the prompt. Pass an
+explicit caller or configured workspace client to the in-process model gateway;
+never call a local gateway HTTP listener. AI Decide is the only virtual router.
+Keep Mastra's native prompt preparation for explicit fallback models and preserve
+credential pause and resume. Do not retry a stream after it has been handed off.
+
 ## Step budgets
 
 A step budget is the first AI Decide progress check, and a hard limit only where

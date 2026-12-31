@@ -176,8 +176,7 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     tag: "node",
     description: "Managed Genie Code installation, profile configuration and gateway supervision",
     workspaceDeps: [
-      "appkit",
-      "appkit-model-gateway",
+      "model-gateway",
       "auth",
       "core",
       "shared-core",
@@ -378,7 +377,7 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
       "databricks",
       "fs",
       "genie",
-      "appkit-model-gateway",
+      "model-gateway",
       "model",
       "model-protocol",
       "appkit",
@@ -418,6 +417,7 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
       "@pydantic/monty",
     ],
     optionalPeers: ["skills@^1"],
+    deps: ["lru-cache@^11.5.3"],
     vitestFiles: [
       "test/approval-summary-route.smoke.test.ts",
       "test/feedback-route.smoke.test.ts",
@@ -430,12 +430,11 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     ],
   },
   {
-    identifier: "appkit-model-gateway",
+    identifier: "model-gateway",
     tag: "node",
     description:
-      "AppKit model gateway for Databricks OpenAI, Anthropic, Codex, and AI Gateway APIs",
+      "In-process Databricks model gateway for native AI SDK and optional HTTP adapters",
     workspaceDeps: [
-      "appkit",
       "auth-fetch",
       "cache",
       "model",
@@ -444,18 +443,24 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
       "shared-model-gateway",
       "shared-model",
     ],
-    catalogDeps: ["@databricks/appkit", "@dbx-tools/dbx-model-catalog", "ai", "zod"],
+    catalogDeps: ["@dbx-tools/dbx-model-catalog", "ai", "zod"],
     deps: ["@ai-sdk/provider-utils@^5.0.0", "js-tiktoken@^1.0.21"],
-    devCatalogDeps: ["@types/express", "vitest"],
+    devWorkspaceDeps: ["auth"],
+    devCatalogDeps: ["vitest"],
     includes: ["scripts/**/*.ts"],
-    packageFiles: ["dist/plugins"],
-    vitestFiles: [
-      "test/plugin.test.ts",
-      "test/model-context.test.ts",
-      "test/standalone-server.smoke.test.ts",
+    vitestFiles: ["test/model-context.test.ts"],
+  },
+  {
+    identifier: "model-gateway-http",
+    tag: "node",
+    description: "Optional HTTP proxy adapter for the Databricks model gateway",
+    workspaceDeps: [
+      "appkit", "auth", "auth-fetch", "model", "model-gateway",
+      "shared-core", "shared-model", "shared-model-gateway",
     ],
-    configure: (project) =>
-      project.tasks.tryFind("post-compile")?.exec("bun scripts/copy-manifest.ts"),
+    catalogDeps: ["@databricks/appkit", "express"],
+    devCatalogDeps: ["@types/express", "vitest"],
+    vitestFiles: ["test/standalone-server.smoke.test.ts"],
   },
   {
     identifier: "path",

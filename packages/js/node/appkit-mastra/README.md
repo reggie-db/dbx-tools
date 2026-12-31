@@ -69,7 +69,7 @@ Set an agent or request model to an AI Decide virtual model: `ai-decide-auto`
 chooses across every eligible catalog tier, and `ai-decide-frontier`,
 `ai-decide-advanced`, `ai-decide-fast`, or `ai-decide-economy` restrict the
 choice to that tier. The routing is owned by the gateway's AI Decide router in
-[@dbx-tools/appkit-model-gateway](../appkit-model-gateway). The server uses the
+[@dbx-tools/model-gateway](../model-gateway). The server uses the
 current turn as routing context, decodes it once into AI SDK messages for the
 disposable routing projection, and retains the original provider request for
 inference.

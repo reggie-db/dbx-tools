@@ -56,8 +56,8 @@ Primary ownership:
 - `packages/js/shared/*` owns browser contracts; `packages/js/node/*` owns host runtimes; `packages/js/ui/*` owns React; `packages/js/cli/dbx-tools/src/*` owns command wiring only.
 - `@dbx-tools/shared-core` owns dependency-free utilities; `@dbx-tools/core` owns host filesystems, processes, executables, and configuration.
 - `@dbx-tools/auth` owns credential resolution and lifecycle without peer dependencies. `@dbx-tools/auth-fetch` owns outbound workspace credential application (`fetchWorkspace`, upstream classification, profile matching, `createDatabricksFetch`, and its request handler); `/server` owns the local proxy. Capability packages own workspace clients built on `@dbx-tools/auth-fetch`.
-- `@dbx-tools/model`, `@dbx-tools/model-protocol`, and `@dbx-tools/appkit-model-gateway` own model discovery and policy, AI SDK protocol translation, and gateway transports respectively.
-- `@dbx-tools/appkit-model-gateway` owns AI Decide and Smart Router routing, session affinity, retries, fallbacks and rate limits for every virtual and concrete model.
+- `@dbx-tools/model`, `@dbx-tools/model-protocol`, and `@dbx-tools/model-gateway` own model discovery and policy, AI SDK protocol translation, and gateway transports respectively.
+- `@dbx-tools/model-gateway` owns in-process native inference, AI Decide routing, session affinity, retries, fallbacks and rate limits for every virtual and concrete model.
 - `@dbx-tools/cli-args` owns Commander binding from schemas. `@dbx-tools/cli-service` owns current-user service installation and lifecycle.
 - `@dbx-tools/lakebase`, `@dbx-tools/postgres`, `@dbx-tools/tunnel`, `@dbx-tools/auth-gate`, and `@dbx-tools/genie-code` own their reusable runtimes.
 - `@dbx-tools/appkit-*` packages own AppKit plugins. Shared route and client contracts remain in their matching `packages/js/shared/*` package, and reusable React controls remain in `packages/js/ui/*`.

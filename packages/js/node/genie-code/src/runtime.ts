@@ -7,16 +7,14 @@
 import { randomBytes } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { delimiter, dirname } from "node:path";
-import { createWorkspaceClient } from "@dbx-tools/appkit";
-import { DatabricksModelRegistry, codexModelSlug } from "@dbx-tools/appkit-model-gateway";
-import * as auth from "@dbx-tools/auth";
+import { createAuthClient, type AuthClient } from "@dbx-tools/auth";
+import { DatabricksModelRegistry, codexModelSlug } from "@dbx-tools/model-gateway";
 import { configUtils, type BinContext } from "@dbx-tools/core";
 import { formatListenAddress, listenClientUrl, log } from "@dbx-tools/shared-core";
 import type { ResolveModelInput } from "@dbx-tools/shared-model";
 import {
   MODEL_GATEWAY_STANDALONE_HEALTH_PATH,
   aiDecideTierFromModelId,
-  isSmartRouterModelId,
   virtualModelName,
 } from "@dbx-tools/shared-model-gateway";
 import concurrently from "concurrently";
@@ -35,21 +33,17 @@ const logger = log.logger("genie-code");
 
 /** Injectable owners used to prepare and supervise managed Genie Code. */
 export interface GenieCodeRuntimeDependencies {
-  createAuthClient: typeof auth.client.createAuthClient;
+  createAuthClient: typeof createAuthClient;
   install: typeof installGenieCode;
   port(options: { host: string; port?: number }): Promise<number>;
-  resolveCodexModel(
-    model: string | undefined,
-    profile: string,
-    modelTier?: ResolveModelInput["modelTier"],
-  ): Promise<string>;
+  resolveCodexModel: typeof resolveCodexModel;
   supervise: typeof concurrently;
   token(): string;
   writeConfig: typeof writeGenieCodeConfig;
 }
 
 const DEFAULT_DEPENDENCIES: GenieCodeRuntimeDependencies = {
-  createAuthClient: auth.client.createAuthClient,
+  createAuthClient,
   install: installGenieCode,
   port: ({ host, port }) => getPort({ host, ...(port ? { port } : {}) }),
   resolveCodexModel,
@@ -61,25 +55,29 @@ const DEFAULT_DEPENDENCIES: GenieCodeRuntimeDependencies = {
 /** Resolve a Genie `--model` value to the Codex catalogue slug the gateway publishes. */
 async function resolveCodexModel(
   model: string | undefined,
-  profile: string,
+  client: AuthClient,
   modelTier?: ResolveModelInput["modelTier"],
 ): Promise<string> {
-  // Virtual routers are published as `databricks/<id>` and are never resolved in the registry.
-  if (isSmartRouterModelId(model) || aiDecideTierFromModelId(model) !== undefined) {
+  // AI Decide virtual models are published as `databricks/<id>` and are never resolved in the registry.
+  if (aiDecideTierFromModelId(model) !== undefined) {
     return `databricks/${virtualModelName(model)}`;
   }
-  const client = await createWorkspaceClient({ profile });
-  const target = await new DatabricksModelRegistry({ client }).resolve(model, {
-    requiresTools: true,
-    ...(modelTier ? { modelTier } : {}),
-  });
-  if (!target) {
-    throw new Error(
-      model ? `Genie Code model not found: ${model}` : "No tool-capable chat model is available",
-    );
+  const registry = new DatabricksModelRegistry({ client });
+  try {
+    const target = await registry.resolve(model, {
+      requiresTools: true,
+      ...(modelTier ? { modelTier } : {}),
+    });
+    if (!target) {
+      throw new Error(
+        model ? `Genie Code model not found: ${model}` : "No tool-capable chat model is available",
+      );
+    }
+    // Genie Code pins the exact system.ai service slug regardless of gateway preference.
+    return codexModelSlug(target, true);
+  } finally {
+    await registry.close();
   }
-  // Genie Code pins the exact system.ai service slug, which wins regardless of gateway preference.
-  return codexModelSlug(target, true);
 }
 
 /** Inputs accepted by managed Genie Code preparation and execution. */
@@ -134,7 +132,7 @@ export async function prepareGenieCodeRuntime(
   if (requestedPort > 0 && gatewayPort !== requestedPort) {
     throw new Error(`Genie Code gateway port ${requestedPort} is already in use`);
   }
-  const model = await dependencies.resolveCodexModel(options.model, profile, options.modelTier);
+  const model = await dependencies.resolveCodexModel(options.model, authClient, options.modelTier);
   logger.info("resolved Genie Code model", {
     requested: options.model,
     modelTier: options.modelTier,

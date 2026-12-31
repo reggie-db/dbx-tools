@@ -36,7 +36,6 @@
     "@dbx-tools/appkit": "workspace:*",
     "@dbx-tools/appkit-generator": "workspace:*",
     "@dbx-tools/appkit-memory": "workspace:*",
-    "@dbx-tools/appkit-model-gateway": "workspace:*",
     "@dbx-tools/appkit-slides": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-fetch": "workspace:*",
@@ -46,6 +45,7 @@
     "@dbx-tools/email": "workspace:*",
     "@dbx-tools/genie-code": "workspace:*",
     "@dbx-tools/lakebase": "workspace:*",
+    "@dbx-tools/model-gateway-http": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/shared-auth": "workspace:*",
     "@dbx-tools/shared-graphiti": "workspace:*",
@@ -63,7 +63,6 @@
     "@dbx-tools/appkit": "workspace:*",
     "@dbx-tools/appkit-generator": "workspace:*",
     "@dbx-tools/appkit-memory": "workspace:*",
-    "@dbx-tools/appkit-model-gateway": "workspace:*",
     "@dbx-tools/appkit-slides": "workspace:*",
     "@dbx-tools/auth": "workspace:*",
     "@dbx-tools/auth-fetch": "workspace:*",
@@ -73,6 +72,7 @@
     "@dbx-tools/email": "workspace:*",
     "@dbx-tools/genie-code": "workspace:*",
     "@dbx-tools/lakebase": "workspace:*",
+    "@dbx-tools/model-gateway-http": "workspace:*",
     "@dbx-tools/postgres": "workspace:*",
     "@dbx-tools/shared-graphiti": "workspace:*",
     "@dbx-tools/shared-model-gateway": "workspace:*",
@@ -93,9 +93,6 @@
       "optional": true
     },
     "@dbx-tools/appkit-memory": {
-      "optional": true
-    },
-    "@dbx-tools/appkit-model-gateway": {
       "optional": true
     },
     "@dbx-tools/appkit-slides": {
@@ -123,6 +120,9 @@
       "optional": true
     },
     "@dbx-tools/lakebase": {
+      "optional": true
+    },
+    "@dbx-tools/model-gateway-http": {
       "optional": true
     },
     "@dbx-tools/postgres": {

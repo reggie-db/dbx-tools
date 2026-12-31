@@ -1,5 +1,5 @@
 /** Model-backed explanations for approval-gated tool calls. */
-import { normalizeModelContext } from "@dbx-tools/appkit-model-gateway";
+import { normalizeModelContext } from "@dbx-tools/model-gateway";
 import { toDescription } from "@dbx-tools/shared-core";
 import { Agent } from "@mastra/core/agent";
 import type { RequestContext } from "@mastra/core/request-context";

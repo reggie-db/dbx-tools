@@ -328,7 +328,7 @@ describe("Mastra model usage events", () => {
     context.set(MASTRA_MODEL_ROUTE_KEY, {
       requestedModel: "auto",
       model: "databricks-gpt-5-4",
-      selection: "smart-router",
+      selection: "ai-decide",
     });
     assert.equal(modelRoutePartData(context)?.requestedModel, "auto");
     assert.equal(modelUsagePartData(context, { totalTokens: 1 })?.requestedModel, "auto");
@@ -338,13 +338,12 @@ describe("Mastra model usage events", () => {
     const requestContext = new RequestContext();
     requestContext.set(MASTRA_MODEL_ROUTE_KEY, {
       model: "databricks-gpt-5-4",
-      selection: "smart-router",
+      selection: "ai-decide",
       catalog: GPT_5_4_CATALOG,
-      smartRouter: {
+      aiDecide: {
         selectedModel: "databricks-gpt-5-4",
-        routeModel: "system.ai.gpt-5-4",
-        harness: "codex",
-        routerName: "task_v3",
+        route: "mastra-language-model",
+        tier: "auto",
         source: "router",
       },
     });
@@ -352,12 +351,11 @@ describe("Mastra model usage events", () => {
     assert.deepEqual(modelRoutePartData(requestContext, "run-1"), {
       runId: "run-1",
       model: "databricks-gpt-5-4",
-      selection: "smart-router",
-      smartRouter: {
+      selection: "ai-decide",
+      aiDecide: {
         selectedModel: "databricks-gpt-5-4",
-        routeModel: "system.ai.gpt-5-4",
-        harness: "codex",
-        routerName: "task_v3",
+        route: "mastra-language-model",
+        tier: "auto",
         source: "router",
       },
       pricing: GPT_5_4_PRICE,
@@ -375,12 +373,11 @@ describe("Mastra model usage events", () => {
     assert.deepEqual(usage, {
       runId: "run-1",
       model: "databricks-gpt-5-4",
-      selection: "smart-router",
-      smartRouter: {
+      selection: "ai-decide",
+      aiDecide: {
         selectedModel: "databricks-gpt-5-4",
-        routeModel: "system.ai.gpt-5-4",
-        harness: "codex",
-        routerName: "task_v3",
+        route: "mastra-language-model",
+        tier: "auto",
         source: "router",
       },
       pricing: GPT_5_4_PRICE,

@@ -15,13 +15,6 @@ import {
   GatewayErrorResponseSchema,
   OpenAIModelListResponseSchema,
 } from "../src/models.ts";
-import {
-  SmartRouterObservationSchema,
-  SmartRouterRouteOptionSchema,
-  SmartRouterRouteSelectionSchema,
-  SmartRouterRequestSchema,
-  SmartRouterResponseSchema,
-} from "../src/smart-router.ts";
 
 const CAPABILITIES = {
   responses: true,
@@ -52,29 +45,6 @@ const CATALOG_RECORD = {
 };
 
 describe("shared model-gateway schemas", () => {
-  it("reuses route-option validation while preserving additive selection fields", () => {
-    const routeOption = SmartRouterRouteSelectionSchema.shape.route_option;
-    assert.equal(routeOption.shape.model, SmartRouterRouteOptionSchema.shape.model);
-    assert.deepEqual(
-      SmartRouterRouteSelectionSchema.parse({
-        route_option: { model: " system.ai.chat ", provider: "databricks" },
-        extra: true,
-      }),
-      {
-        route_option: { model: "system.ai.chat", provider: "databricks" },
-        extra: true,
-      },
-    );
-    assert.throws(() => SmartRouterRouteOptionSchema.parse({ model: "system.ai.chat" }));
-    for (const route_option of [
-      {},
-      { model: " " },
-      { model: "system.ai.chat", harness: "unknown" },
-    ]) {
-      assert.throws(() => SmartRouterRouteSelectionSchema.parse({ route_option }));
-    }
-  });
-
   it("validates every protocol literal", () => {
     for (const protocol of [
       "openai-responses",
@@ -155,7 +125,6 @@ describe("shared model-gateway schemas", () => {
             reasoning_efforts: ["high"],
             catalog: CATALOG_RECORD,
             capabilities: {
-              smart_router: false,
               ai_decide: false,
               tools: true,
               chat: true,
@@ -206,38 +175,6 @@ describe("shared model-gateway schemas", () => {
             supports_image_detail_original: false,
           },
         ],
-      }),
-    );
-  });
-
-  it("validates Smart Router requests, responses, and observations", () => {
-    assert.doesNotThrow(() =>
-      SmartRouterRequestSchema.parse({
-        route_options: [{ model: "system.ai.gpt-test", harness: "codex" }],
-        task: { prompt: "Refactor the parser" },
-        route_selector: { router_name: "task_v3" },
-      }),
-    );
-    assert.doesNotThrow(() =>
-      SmartRouterResponseSchema.parse({
-        route_selection: [
-          {
-            route_option: { model: "system.ai.gpt-test", harness: "codex" },
-            params: { task_tier: "High" },
-          },
-        ],
-        rationale: "Cross-cutting task.",
-      }),
-    );
-    assert.doesNotThrow(() =>
-      SmartRouterObservationSchema.parse({
-        selectedModel: "databricks-gpt-test",
-        routeModel: "system.ai.gpt-test",
-        harness: "codex",
-        routerName: "task_v3",
-        source: "router",
-        params: { profiler_status: "ok" },
-        latencyMs: 20,
       }),
     );
   });

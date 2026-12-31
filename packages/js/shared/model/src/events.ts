@@ -243,12 +243,12 @@ const RequestSelectionSchema = z
   .strict();
 
 /** Router that chose a model for a virtual model request. */
-const RouterSchema = z.enum(["ai-decide", "smart-router"]).describe("Router that was called.");
+const RouterSchema = z.enum(["ai-decide"]).describe("Router that was called.");
 
 /** How a request's candidate list was produced. */
 const RouteStrategySchema = z
-  .enum(["explicit", "chain", "ai-decide", "smart-router"])
-  .describe("Concrete model, fallback chain, AI Decide, or Smart Router.");
+  .enum(["explicit", "chain", "ai-decide"])
+  .describe("Concrete model, fallback chain, or AI Decide.");
 
 const AttemptIdentitySchema = RequestEventBaseSchema.extend({
   requestedModel: RequestSelectionSchema.shape.requestedModel,

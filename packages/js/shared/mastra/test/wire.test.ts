@@ -8,6 +8,7 @@ import {
   AskGenieDoneEventSchema,
   GenieWriterEventSchema,
   MastraClientConfigSchema,
+  ModelRoutePartDataSchema,
   WorkspaceIndicatorResponseSchema,
 } from "../src/wire.ts";
 
@@ -83,5 +84,40 @@ describe("Genie completion event status", () => {
       })),
       description: AskGenieDoneEventSchema.shape.status.description,
     });
+  });
+});
+
+describe("model route selections", () => {
+  it("preserves AI Decide and concrete selection metadata at the wire boundary", () => {
+    for (const selection of [
+      "ai-decide",
+      "explicit",
+      "fuzzy-match",
+      "unmatched",
+      "tier",
+      "fallback",
+    ]) {
+      assert.equal(
+        ModelRoutePartDataSchema.parse({ model: "concrete-model", selection }).selection,
+        selection,
+      );
+    }
+    assert.equal(
+      ModelRoutePartDataSchema.safeParse({ model: "concrete-model", selection: "smart-router" })
+        .success,
+      false,
+    );
+    assert.equal(
+      ModelRoutePartDataSchema.safeParse({ model: "concrete-model", selection: "unknown" }).success,
+      false,
+    );
+    assert.equal(
+      ModelRoutePartDataSchema.safeParse({
+        model: "concrete-model",
+        selection: "ai-decide",
+        extra: true,
+      }).success,
+      false,
+    );
   });
 });

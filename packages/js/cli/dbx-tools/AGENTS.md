@@ -21,8 +21,8 @@ package knows, such as paths to its sibling bins, as arguments.
 The README's "Use a command's runtime from Node" table lists each command's owning
 entrypoint. Two owners need care when editing:
 
-- The standalone model gateway and the AppKit plugin register the same
-  `modelGatewayHttpRoutes()` table. Add a route there, not in either caller.
+- The optional standalone model gateway registers `modelGatewayHttpRoutes()`.
+  In-process inference uses the gateway directly and never starts a listener.
 - `@dbx-tools/genie-code` runs managed Genie Code. `@dbx-tools/genie` is the
   separate Genie Spaces driver.
 

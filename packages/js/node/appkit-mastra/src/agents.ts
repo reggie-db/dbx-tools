@@ -1479,15 +1479,12 @@ function fallbackDefinitions(): Record<string, AnyMastraAgentDefinition> {
   };
 }
 
-/** Attempts the last model of a list gets, because no other model follows it. */
-const LAST_MODEL_RETRIES = 3;
-
-/** Mastra's native fallback list: it moves on when a model still fails after its retries. */
+/** Explicit fallbacks move on only after the gateway exhausts the current model's retry budget. */
 function fallbackEntries(models: readonly SelectedModel[]): ModelWithRetries[] {
-  return models.map(({ model }, index) => ({
+  return models.map(({ model }) => ({
     id: model.modelId,
     model,
-    maxRetries: index === models.length - 1 ? LAST_MODEL_RETRIES : 0,
+    maxRetries: 0,
   }));
 }
 
@@ -1530,7 +1527,7 @@ function resolveRunModel(
         pausing(entry, requestContext),
       );
       selected.set(requestContext, models);
-      return models.length === 1 ? models[0]!.model : fallbackEntries(models);
+      return fallbackEntries(models);
     },
     processor: {
       id: "databricks-run-model",

@@ -170,7 +170,7 @@ import {
   evictModelEndpoints,
   listModelEndpoints,
   resolveDefaultModelId,
-  withModelRouterEndpoints,
+  withModelEndpoints,
 } from "./model.ts";
 import { buildObservability, configureOtelPropagation } from "./observability.ts";
 import {
@@ -1521,7 +1521,7 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     return this.execute(async () => {
       const context = getExecutionContext();
       const endpoints = await listModelEndpoints(this.config, context);
-      return withModelRouterEndpoints(
+      return withModelEndpoints(
         endpoints,
         this.config.modelWorkspaceClient ?? context.client,
       );

@@ -56,7 +56,7 @@ describe("background chat routes", () => {
     const requestContext = new RequestContext();
     requestContext.set(MASTRA_MODEL_ROUTE_KEY, {
       model: "databricks-gpt-5-4",
-      selection: "smart-router",
+      selection: "ai-decide",
       catalog: GPT_5_4_CATALOG,
     });
     const finalStep = {
@@ -91,7 +91,7 @@ describe("background chat routes", () => {
       data: {
         runId: "run-1",
         model: "databricks-gpt-5-4",
-        selection: "smart-router",
+        selection: "ai-decide",
         pricing: GPT_5_4_PRICE,
       },
     });
@@ -101,7 +101,7 @@ describe("background chat routes", () => {
       data: {
         runId: "run-1",
         model: "databricks-gpt-5-4",
-        selection: "smart-router",
+        selection: "ai-decide",
         pricing: GPT_5_4_PRICE,
         usage: { inputTokens: 400, outputTokens: 100, totalTokens: 500 },
         estimatedCostDbu: expectedCost,

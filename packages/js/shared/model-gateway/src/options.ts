@@ -22,7 +22,6 @@ import {
 } from "@dbx-tools/shared-model";
 import { z } from "zod";
 
-import { SMART_ROUTER_NAME } from "./smart-router.ts";
 import { virtualModelAliases } from "./virtual-models.ts";
 
 const SECOND_MS = 1_000;
@@ -215,61 +214,6 @@ const { timeoutMs: aiDecideTimeoutMs, maxCandidates: aiDecideMaxCandidates } =
 const { probabilityMargin, confidenceThreshold } = AiDecideUncertaintyPolicySchema.shape;
 
 const ModelGatewayRuntimeOptionsShape = {
-  smartRouter: RouterModeSchema.default("auto").describe(
-    "Smart Router mode: auto advertises smart-router only when available, true requires it, and false disables it.",
-  ),
-  smartRouterName: z
-    .string()
-    .trim()
-    .min(1)
-    .default(SMART_ROUTER_NAME)
-    .describe("Databricks router name sent as route_selector.router_name."),
-  smartRouterPolicyVersion: z
-    .string()
-    .trim()
-    .min(1)
-    .optional()
-    .describe("Routing policy version sent in route_selector.config.smart_router when set."),
-  smartRouterTimeoutMs: durationSchema({ min: SECOND_MS, max: 2 * MINUTE_MS })
-    .default(10 * SECOND_MS)
-    .describe("Total milliseconds for one Smart Router selection, retries included."),
-  smartRouterRetries: nonNegativeIntSchema
-    .max(5)
-    .default(2)
-    .describe("Retries after an HTTP 429 or 503 from Smart Router."),
-  smartRouterRetryAfterMaxMs: durationSchema({ min: 0, max: 5 * MINUTE_MS })
-    .default(MINUTE_MS)
-    .describe("Longest Smart Router Retry-After honored before a retry."),
-  smartRouterMinAttemptMs: durationSchema({ min: 0, max: MINUTE_MS })
-    .default(5 * SECOND_MS)
-    .describe("Time a Smart Router retry must leave before the deadline, or it is skipped."),
-  smartRouterMaxRouteOptions: positiveIntSchema
-    .max(50)
-    .default(50)
-    .describe(
-      "Most route options offered to Smart Router, which accepts at most 50 model services; Claude families keep their newest model first.",
-    ),
-  smartRouterInstructionMaxChars: positiveIntSchema
-    .min(256)
-    .max(65_536)
-    .default(8_192)
-    .describe("Characters and UTF-8 bytes kept from the end of the latest user instruction."),
-  smartRouterContextTokenBudget: positiveIntSchema
-    .min(256)
-    .max(32_768)
-    .default(4_096)
-    .describe("o200k_base token budget for the Smart Router task prompt."),
-  smartRouterAcceptEffort: z
-    .boolean()
-    .default(false)
-    .describe("Apply the router's high or max reasoning effort when the request sets none."),
-  smartRouterFailOpen: z
-    .boolean()
-    .default(true)
-    .describe("Use the default model when Smart Router fails instead of failing the request."),
-  smartRouterPinTtlMs: durationSchema({ min: MINUTE_MS, max: 7 * DAY_MS })
-    .default(2 * HOUR_MS)
-    .describe("Idle milliseconds a subagent task keeps its Smart Router model."),
   aiDecide: RouterModeSchema.default("auto").describe(
     "AI Decide mode: auto advertises ai-decide-* only when available, true requires it, and false disables it.",
   ),
@@ -419,12 +363,6 @@ export const ModelGatewayOptionsSchema = ModelSelectionOptionsSchema.safeExtend(
 export const ModelGatewayCliOptionsSchema = ModelSelectionOptionsSchema.safeExtend({
   ...ModelGatewayRuntimeOptionsShape,
   runtimeInfo: z.boolean().default(false).describe("Print runtime implementation metadata."),
-  selectModelFrom: z
-    .string()
-    .trim()
-    .min(1)
-    .optional()
-    .describe("Select a Smart Router model from a JSON or text file; use - for standard input."),
   bearerTokenFile: z
     .string()
     .trim()
