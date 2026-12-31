@@ -45,6 +45,9 @@ export function resolveRoute(input: ResolveRouteInput): GatewayRoute {
       `${target.id} rejects or ignores a forced tool choice; send tool_choice: "auto" to use it`,
     );
   }
+  if (features.encryptedAgentMessages && clientProtocol !== "openai-responses") {
+    throw encryptedAgentMessagesError(target);
+  }
   if (target.endpoint?.unityGatewayOnly) return resolveGatewayOnlyRoute(input);
   if (clientProtocol === "openai-embeddings") {
     if (!target.capabilities.embeddings) {
@@ -54,27 +57,7 @@ export function resolveRoute(input: ResolveRouteInput): GatewayRoute {
   }
   if (clientProtocol === "openai-responses") {
     rejectStatefulResponses(features);
-    if (
-      canUseAiGatewayCodex(target, features) &&
-      policy.prefersSystemModelService(
-        input.requestedModel,
-        target.id,
-        target.modelServiceName!,
-        input.preferSystemModels === true,
-      )
-    ) {
-      return directRoute(input, "databricks-ai-gateway-codex", target.modelServiceName!);
-    }
-    if (target.capabilities.responses && supportsDirectResponses(target, features)) {
-      return directRoute(input, "databricks-responses", target.id);
-    }
-    if (canUseAiGatewayCodex(target, features)) {
-      return directRoute(input, "databricks-ai-gateway-codex", target.modelServiceName!);
-    }
-    if (target.capabilities.openResponses && supportsOpenResponses(target, features)) {
-      return directRoute(input, "databricks-open-responses", target.id);
-    }
-    return translatedRoute(input);
+    return preferredResponsesRoute(input, responsesRoutes(input));
   }
 
   if (clientProtocol === "openai-chat") {
@@ -107,9 +90,7 @@ function resolveGatewayOnlyRoute(input: ResolveRouteInput): GatewayRoute {
   }
   if (clientProtocol === "openai-responses") {
     rejectStatefulResponses(features);
-    if (gateway?.protocol === "responses" && supportsDirectResponses(target, features)) {
-      return directRoute(input, "databricks-unified-responses", gateway.service);
-    }
+    return preferredResponsesRoute(input, responsesRoutes(input));
   }
   if (
     clientProtocol === "anthropic-messages" &&
@@ -119,6 +100,95 @@ function resolveGatewayOnlyRoute(input: ResolveRouteInput): GatewayRoute {
     return directRoute(input, "databricks-unity-gateway-anthropic", gateway.service);
   }
   return translatedRoute(input);
+}
+
+/** Feature name reported when no route can read a request's encrypted agent messages. */
+const ENCRYPTED_AGENT_MESSAGE_FEATURE = "encrypted_agent_message";
+
+/**
+ * Every route that can serve a Responses request for `input.target`, in
+ * preference order; translation is always last. The first one is the normal
+ * choice. A probe sends each direct route separately to learn which can read
+ * encrypted agent messages.
+ */
+export function responsesRoutes(input: ResolveRouteInput): GatewayRoute[] {
+  const { features, target } = input;
+  const routes: GatewayRoute[] = [];
+  if (target.endpoint?.unityGatewayOnly) {
+    const gateway = policy.unityGatewayRoute(target.endpoint);
+    if (gateway?.protocol === "responses" && supportsDirectResponses(target, features)) {
+      routes.push(directRoute(input, "databricks-unified-responses", gateway.service));
+    }
+    routes.push(translatedRoute(input));
+    return routes;
+  }
+  const codex = canUseAiGatewayCodex(target, features);
+  if (
+    codex &&
+    policy.prefersSystemModelService(
+      input.requestedModel,
+      target.id,
+      target.modelServiceName!,
+      input.preferSystemModels === true,
+    )
+  ) {
+    routes.push(directRoute(input, "databricks-ai-gateway-codex", target.modelServiceName!));
+  }
+  if (target.capabilities.responses && supportsDirectResponses(target, features)) {
+    routes.push(directRoute(input, "databricks-responses", target.id));
+  }
+  if (codex && !routes.some((route) => route.upstreamProtocol === "databricks-ai-gateway-codex")) {
+    routes.push(directRoute(input, "databricks-ai-gateway-codex", target.modelServiceName!));
+  }
+  if (target.capabilities.openResponses && supportsOpenResponses(target, features)) {
+    routes.push(directRoute(input, "databricks-open-responses", target.id));
+  }
+  routes.push(translatedRoute(input));
+  return routes;
+}
+
+/**
+ * The first of `routes`, or for a request with encrypted agent messages the
+ * first route the target was probed to read them on. The ciphertext only
+ * survives a direct route to a backend that holds its key; translation drops
+ * it, and other backends reject it or ignore it.
+ */
+function preferredResponsesRoute(
+  input: ResolveRouteInput,
+  routes: readonly GatewayRoute[],
+): GatewayRoute {
+  if (!input.features.encryptedAgentMessages) return routes[0]!;
+  const supported = input.target.capabilities.encryptedAgentMessages ?? [];
+  const route = routes.find(
+    ({ upstreamProtocol }) => upstreamProtocol !== "ai-sdk" && supported.includes(upstreamProtocol),
+  );
+  if (!route) throw encryptedAgentMessagesError(input.target);
+  return route;
+}
+
+function encryptedAgentMessagesError(target: ModelTarget): UnsupportedGatewayFeatureError {
+  return new UnsupportedGatewayFeatureError(
+    [ENCRYPTED_AGENT_MESSAGE_FEATURE],
+    `${target.id} has no route known to read Codex encrypted agent messages, such as a subagent task; choose a model that can`,
+  );
+}
+
+/** True when a Responses input carries an agent message with encrypted content. */
+function containsEncryptedAgentMessage(input: unknown): boolean {
+  if (!Array.isArray(input)) return false;
+  return input.some(
+    (item) =>
+      isRecord(item) &&
+      item.type === "agent_message" &&
+      Array.isArray(item.content) &&
+      item.content.some(
+        (part) =>
+          isRecord(part) &&
+          part.type === "encrypted_content" &&
+          typeof part.encrypted_content === "string" &&
+          part.encrypted_content.length > 0,
+      ),
+  );
 }
 
 /** Detect route-affecting features from an OpenAI or Anthropic request body. */
@@ -159,6 +229,7 @@ export function requestedFeatures(body: Readonly<Record<string, unknown>>): Requ
     imageInput: containsImageInput(body.input) || containsImageInput(body.messages),
     applyPatch: toolNames.some((name) => /^apply[_-]?patch$/i.test(name)),
     ...(tools.length > 0 && forcedToolChoice(body.tool_choice) ? { forcedToolChoice: true } : {}),
+    ...(containsEncryptedAgentMessage(body.input) ? { encryptedAgentMessages: true } : {}),
   };
 }
 

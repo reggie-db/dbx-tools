@@ -615,6 +615,38 @@ command = "/bin/cat"
 args = ["/Users/me/.dbx-tools/model-gateway/token"]
 ```
 
+### Subagent tasks
+
+Codex sends a subagent's task as an `agent_message` input item. When the
+parent runs on a GPT model, the task text is encrypted by that model's
+backend, and only a backend that holds the same key can read it. The gateway
+cannot read it either, and never tries to. A request carrying one goes only
+to a model and route that a probe showed can read it, in every workspace that
+serves the model:
+
+- A named model that cannot read it answers 400 with `encrypted_agent_message`
+  in the message.
+- AI Decide, Smart Router, a tier, the default model and fallback chains
+  choose among models that can, including after a session was pinned to one
+  that cannot. With none, the request answers 400.
+- Plain `agent_message` text is passed on as user text, so translated routes
+  and the routers see it.
+
+Support differs by workspace, so it is probed locally. Capture a Codex rollout
+whose subagent task has a known answer, then run:
+
+```sh
+bun packages/js/node/appkit-model-gateway/scripts/probe-encrypted-agent-messages.ts \
+  --rollout ~/.codex/sessions/<date>/rollout-<id>.jsonl --expect 187863 \
+  --producer gpt-6.3-astra --profile <profile> [--profile <profile> ...]
+```
+
+The probe writes `~/.dbx-tools/model-gateway/encrypted-agent-messages.json`,
+which the gateway rereads on its next catalogue load. Until a model passes,
+it is treated as unable to read encrypted tasks. Set the
+`encryptedAgentMessageProbeFile` gateway option to use another file, or to
+`false` to turn this off.
+
 ## Discover models
 
 ```ts

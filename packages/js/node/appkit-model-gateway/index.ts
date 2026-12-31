@@ -41,7 +41,7 @@ export { DatabricksModelRegistry } from "./src/registry.ts";
 export type { ModelRegistryResolveOptions, ModelRegistry, ModelRegistryOptions } from "./src/registry.ts";
 export { RouteRecordCache, AppKitRouteStore, RoutingSessionSchema, clientSessionIdentity, promptCacheKey, routingSession, sha256, principalIdentity } from "./src/route-affinity.ts";
 export type { RouteStore, RouteRecordCacheOptions, RouteLoadOptions, RoutingSession, ClientSessionIdentity } from "./src/route-affinity.ts";
-export { UnsupportedGatewayFeatureError, resolveRoute, requestedFeatures, isCodexRequest } from "./src/router.ts";
+export { UnsupportedGatewayFeatureError, resolveRoute, responsesRoutes, requestedFeatures, isCodexRequest } from "./src/router.ts";
 export { modelGatewayHttpRoutes, sendHealth, sendEvents, sendAiDecideDecision, sendAiDecideSession, sendAiDecideUpgrade, sendModels, sendInference } from "./src/routes.ts";
 export type { ModelGatewayHttpRoute } from "./src/routes.ts";
 export { SYSTEM_SMART_ROUTER_RUNTIME, SmartRouterError, AppKitSmartRouterStore, SmartRouterService, smartRouterCandidates, SmartRouterContextBuilder, SmartModelRouter, smartRouterTurnKey, smartRouterPinKey, parseRoutingExplanation, formatRationale, clampReasoningEffort, capInstruction } from "./src/smart-router.ts";

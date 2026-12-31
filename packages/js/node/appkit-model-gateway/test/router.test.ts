@@ -366,6 +366,95 @@ describe("model gateway routing", () => {
     );
   });
 
+  /** Synthetic Fernet-shaped ciphertext; never a real token. */
+  const CIPHERTEXT = "gAAAAAsynthetic-test-ciphertext-not-real==";
+  const encryptedAgentMessage = {
+    type: "agent_message",
+    author: "/root",
+    recipient: "/root/worker",
+    content: [
+      { type: "input_text", text: "Message Type: NEW_TASK\nPayload:\n" },
+      { type: "encrypted_content", encrypted_content: CIPHERTEXT },
+    ],
+  };
+
+  it("detects encrypted agent messages but not encrypted reasoning or plaintext agent messages", () => {
+    assert.equal(
+      requestedFeatures({
+        input: [{ type: "message", role: "user", content: "hi" }, encryptedAgentMessage],
+      }).encryptedAgentMessages,
+      true,
+    );
+    assert.equal(
+      requestedFeatures({
+        input: [{ type: "reasoning", summary: [], encrypted_content: CIPHERTEXT }],
+      }).encryptedAgentMessages,
+      undefined,
+    );
+    assert.equal(
+      requestedFeatures({
+        input: [
+          { ...encryptedAgentMessage, content: [{ type: "input_text", text: "Compute 2+2" }] },
+        ],
+      }).encryptedAgentMessages,
+      undefined,
+    );
+    assert.equal(requestedFeatures({ input: "hi" }).encryptedAgentMessages, undefined);
+  });
+
+  it("routes encrypted agent messages only over a route probed to read them", () => {
+    const features: RequestedFeatures = { ...NO_FEATURES, encryptedAgentMessages: true };
+    const both = { responses: true, aiGatewayCodex: true } as const;
+    const route = (
+      capabilities: Partial<ModelCapabilities>,
+      routeFeatures: RequestedFeatures = features,
+    ) =>
+      resolveRoute({
+        clientProtocol: "openai-responses",
+        features: routeFeatures,
+        target: fixtureTarget(capabilities),
+      }).upstreamProtocol;
+    // Without the feature, the normal preference (direct Responses) is unchanged.
+    assert.equal(route(both, NO_FEATURES), "databricks-responses");
+    assert.equal(
+      route({ ...both, encryptedAgentMessages: ["databricks-ai-gateway-codex"] }),
+      "databricks-ai-gateway-codex",
+    );
+    assert.equal(
+      route({ ...both, encryptedAgentMessages: ["databricks-responses"] }),
+      "databricks-responses",
+    );
+  });
+
+  it("rejects encrypted agent messages with a 400 when no route can read them", () => {
+    const features = { ...NO_FEATURES, encryptedAgentMessages: true };
+    const rejects = (
+      clientProtocol: "openai-responses" | "anthropic-messages",
+      capabilities: Partial<ModelCapabilities>,
+    ) =>
+      assert.throws(
+        () => resolveRoute({ clientProtocol, features, target: fixtureTarget(capabilities) }),
+        (error: unknown) =>
+          error instanceof UnsupportedGatewayFeatureError &&
+          error.status === 400 &&
+          error.features.includes("encrypted_agent_message") &&
+          error.message.includes("databricks-gpt-test"),
+      );
+    // Unknown support is unsupported.
+    rejects("openai-responses", { responses: true, aiGatewayCodex: true });
+    // A probed route that this request cannot use does not count.
+    rejects("openai-responses", {
+      openResponses: true,
+      encryptedAgentMessages: ["databricks-responses"],
+    });
+    // Translation never preserves the ciphertext.
+    rejects("openai-responses", { encryptedAgentMessages: ["ai-sdk"] });
+    rejects("anthropic-messages", {
+      anthropic: true,
+      encryptedAgentMessages: ["databricks-anthropic"],
+    });
+  });
+
   it("detects forced tool choices in every client protocol", () => {
     const tools = [{ name: "lookup", input_schema: { type: "object" } }];
     for (const tool_choice of [

@@ -25,9 +25,14 @@ import type {
   ModelCapabilities,
   ModelCapabilityOverride,
   ModelTarget,
+  UpstreamProtocol,
 } from "@dbx-tools/shared-model-gateway";
 
 import { PACKAGE_IDENTIFIER, PACKAGE_VERSION } from "../index.ts";
+import {
+  encryptedAgentMessageRoutes,
+  readEncryptedAgentMessageProbe,
+} from "./_encrypted-agent-messages.ts";
 
 const DEFAULT_CACHE_TTL_MS = 5 * 60_000;
 /** Refresh interval while an inventory is missing or only retained from an earlier load. */
@@ -73,6 +78,12 @@ export interface ModelRegistryOptions {
   /** Override the cache directory used with `persistKey`, primarily for tests. */
   readonly cacheDir?: string;
   readonly overrides?: readonly ModelCapabilityOverride[];
+  /**
+   * Local probe record of routes that read Codex encrypted agent messages.
+   * Without one, every model is unsupported. `ModelGateway` passes the file
+   * beside the gateway token.
+   */
+  readonly encryptedAgentMessageProbeFile?: string | false;
   readonly preferSystemModels?: boolean;
   /** Discover models with this client instead of the AppKit execution context. */
   readonly client?: WorkspaceClient;
@@ -111,6 +122,7 @@ type CatalogueSnapshot = readonly (ProfileCatalogue | null)[];
 export class DatabricksModelRegistry implements ModelRegistry {
   private readonly ttlMs: number;
   private readonly overrides: readonly ModelCapabilityOverride[];
+  private readonly encryptedAgentMessageProbeFile: string | false;
   private readonly preferSystemModels: boolean;
   private readonly client: WorkspaceClient | undefined;
   private readonly fallbackClients: readonly WorkspaceClient[];
@@ -122,6 +134,7 @@ export class DatabricksModelRegistry implements ModelRegistry {
   constructor(options: ModelRegistryOptions = {}) {
     this.ttlMs = positiveTtl(options.ttlMs);
     this.overrides = options.overrides ?? [];
+    this.encryptedAgentMessageProbeFile = options.encryptedAgentMessageProbeFile ?? false;
     this.preferSystemModels = options.preferSystemModels ?? false;
     this.client = options.client;
     this.fallbackClients = options.client ? (options.fallbackClients ?? []) : [];
@@ -151,7 +164,20 @@ export class DatabricksModelRegistry implements ModelRegistry {
       }
     }
     this.profileMembership = membership;
-    const targets = [...merged.values()].map((endpoint) => this.target(endpoint));
+    const probe = this.encryptedAgentMessageProbeFile
+      ? readEncryptedAgentMessageProbe(this.encryptedAgentMessageProbeFile)
+      : undefined;
+    const hostByIndex = probe
+      ? new Map((await this.profileContexts()).map(({ index, context }) => [index, context.host]))
+      : new Map<number, string>();
+    const targets = [...merged.values()].map((endpoint) => {
+      // Support counts only when every workspace that serves the model passed the probe.
+      const hosts = (membership.get(endpoint.name) ?? []).map((index) => hostByIndex.get(index));
+      const routes = hosts.every((host): host is string => host !== undefined)
+        ? encryptedAgentMessageRoutes(probe, hosts, endpoint.name)
+        : [];
+      return this.target(endpoint, routes);
+    });
     logger.debug("loaded catalogue", {
       endpointCount: merged.size,
       profileCount: snapshot.filter(Boolean).length,
@@ -418,7 +444,10 @@ export class DatabricksModelRegistry implements ModelRegistry {
     return catalog;
   }
 
-  private target(endpoint: ServingEndpointSummary): ModelTarget {
+  private target(
+    endpoint: ServingEndpointSummary,
+    encryptedAgentMessages: readonly UpstreamProtocol[] = [],
+  ): ModelTarget {
     const published = modelCatalogPolicyRecordFor(endpoint);
     const catalogCapabilities = published?.capabilities;
     const family = endpoint.family?.toLowerCase();
@@ -473,7 +502,13 @@ export class DatabricksModelRegistry implements ModelRegistry {
       ...(endpoint.family ? { family: endpoint.family } : {}),
       ...(modelServiceName ? { modelServiceName } : {}),
       endpoint,
-      capabilities: { ...capabilities, ...override?.capabilities },
+      capabilities: {
+        ...capabilities,
+        ...(encryptedAgentMessages.length > 0
+          ? { encryptedAgentMessages: [...encryptedAgentMessages] }
+          : {}),
+        ...override?.capabilities,
+      },
       reasoningEfforts: endpoint.reasoningEfforts ?? [],
       ...(endpoint.defaultReasoningEffort
         ? { defaultReasoningEffort: endpoint.defaultReasoningEffort }

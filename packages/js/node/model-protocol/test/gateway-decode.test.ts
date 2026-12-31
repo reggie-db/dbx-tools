@@ -111,6 +111,39 @@ describe("gateway protocol decoding", () => {
   });
 });
 
+describe("gateway agent message decoding", () => {
+  const CIPHERTEXT = "gAAAAAsynthetic-test-ciphertext-not-real==";
+
+  it("decodes agent message text as user text and leaves encrypted content out", () => {
+    const decoded = decodeGatewayRequest("openai-responses", {
+      input: [
+        { type: "message", role: "user", content: "setup" },
+        {
+          type: "agent_message",
+          author: "/root",
+          recipient: "/root/worker",
+          content: [
+            { type: "input_text", text: "Message Type: NEW_TASK\nPayload:\n" },
+            { type: "encrypted_content", encrypted_content: CIPHERTEXT },
+          ],
+        },
+        {
+          type: "agent_message",
+          author: "/root",
+          recipient: "/root/worker",
+          content: [{ type: "input_text", text: "Compute 4817 * 39." }],
+        },
+      ],
+    });
+    assert.deepEqual(decoded.messages, [
+      { role: "user", content: "setup" },
+      { role: "user", content: "Message Type: NEW_TASK\nPayload:\n" },
+      { role: "user", content: "Compute 4817 * 39." },
+    ]);
+    assert.doesNotMatch(JSON.stringify(decoded), /synthetic-test-ciphertext/);
+  });
+});
+
 describe("gateway tool result pairing", () => {
   const call = (id: string, name = "exec_command") => ({
     type: "function_call",

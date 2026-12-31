@@ -95,6 +95,7 @@ import {
   type ModelRegistry,
   type ModelRegistryOptions,
 } from "./registry.ts";
+import { ENCRYPTED_AGENT_MESSAGE_PROBE_FILE } from "./_encrypted-agent-messages.ts";
 import {
   clientSessionIdentity,
   promptCacheKey,
@@ -196,6 +197,12 @@ export interface ModelGatewayOptions extends Readonly<
   readonly smartRouterStore?: SmartRouterStore;
   readonly aiDecideService?: AiDecideRouterService;
   readonly overrides?: readonly ModelCapabilityOverride[];
+  /**
+   * Local probe record of routes that read Codex encrypted agent messages; see
+   * `scripts/probe-encrypted-agent-messages.ts`. Defaults to
+   * `~/.dbx-tools/model-gateway/encrypted-agent-messages.json`; false disables it.
+   */
+  readonly encryptedAgentMessageProbeFile?: string | false;
   readonly profiles?: readonly ModelGatewayProfile[];
 }
 
@@ -265,6 +272,8 @@ export class ModelGateway {
     const registryOptions: ModelRegistryOptions = {
       ...(options.cacheTtlMs !== undefined ? { ttlMs: options.cacheTtlMs } : {}),
       ...(options.overrides ? { overrides: options.overrides } : {}),
+      encryptedAgentMessageProbeFile:
+        options.encryptedAgentMessageProbeFile ?? ENCRYPTED_AGENT_MESSAGE_PROBE_FILE,
       preferSystemModels: settings.preferSystemModels,
       ...(primary
         ? {
@@ -582,7 +591,38 @@ export class ModelGateway {
         model ? `Model not found: ${model}` : "No model matches the requested tier",
       );
     }
-    return { strategy: "explicit", candidates: [{ target }] };
+    if (model !== undefined) return { strategy: "explicit", candidates: [{ target }] };
+    // A tier or default keeps its pick unless that model cannot read the request's
+    // encrypted agent messages; route resolution rejects a named model with a 400.
+    const readable = await this.encryptedAgentMessageTarget(
+      target,
+      features,
+      selection.kind === "tier" ? { modelTier: selection.modelTier } : {},
+    );
+    if (!readable) {
+      throw noEncryptedAgentMessageModel(selection.kind === "tier" ? "tier" : "default");
+    }
+    return { strategy: "explicit", candidates: [{ target: readable }] };
+  }
+
+  /**
+   * `target`, or for a request with encrypted agent messages a model probed to
+   * read them when `target` was not. Undefined when no listed model can.
+   */
+  private async encryptedAgentMessageTarget(
+    target: ModelTarget,
+    features: RequestedFeatures,
+    scope: { readonly modelTier?: Tier } = {},
+  ): Promise<ModelTarget | undefined> {
+    if (!features.encryptedAgentMessages || readsEncryptedAgentMessages(target)) return target;
+    return (await this.registry.list()).find(
+      (candidate) =>
+        readsEncryptedAgentMessages(candidate) &&
+        (!features.tools || candidate.capabilities.tools) &&
+        (candidate.capabilities.forcedToolChoice !== false || !features.forcedToolChoice) &&
+        (scope.modelTier === undefined ||
+          candidate.endpoint?.catalog?.tiers?.some(({ tier }) => tier === scope.modelTier)),
+    );
   }
 
   private async chainPlan(chain: FallbackChain): Promise<RoutePlan> {
@@ -600,7 +640,7 @@ export class ModelGateway {
     tier?: AiDecideTier,
   ): Promise<ModelTarget | undefined> {
     const modelTier = tier && tier !== AI_DECIDE_AUTO_TIER ? tier : this.settings.modelTier;
-    return this.registry
+    const target = await this.registry
       .resolve(undefined, {
         ...(modelTier ? { modelTier } : {}),
         ...(features.tools ? { requiresTools: true } : {}),
@@ -611,10 +651,19 @@ export class ModelGateway {
         if (features.forcedToolChoice) return undefined;
         throw error;
       });
+    return target
+      ? this.encryptedAgentMessageTarget(target, features, modelTier ? { modelTier } : {})
+      : undefined;
   }
 
   private async smartRouterPlan(request: PlanRequest): Promise<RoutePlan> {
     if (!this.smartRouter) throw new ModelGatewayError(404, "Databricks Smart Router is disabled");
+    if (
+      request.features.encryptedAgentMessages &&
+      !(await this.registry.list()).some(readsEncryptedAgentMessages)
+    ) {
+      throw noEncryptedAgentMessageModel("router");
+    }
     const resolved = await this.smartRouter.resolve({
       protocol: request.protocol,
       body: request.body,
@@ -654,6 +703,9 @@ export class ModelGateway {
       request.features,
       this.settings.preferSystemModels,
     );
+    if (request.features.encryptedAgentMessages && candidates.length === 0) {
+      throw noEncryptedAgentMessageModel("tier");
+    }
     const session = await routingSession(request.protocol, request.body, request.headers);
     const byEndpoint = new Map(
       targets.flatMap((target) =>
@@ -1195,6 +1247,27 @@ function gatewayError(error: unknown): unknown {
     return new ModelGatewayError(error.status, error.message);
   }
   return error;
+}
+
+/** True when a probe showed `target` reads Codex encrypted agent messages on some route. */
+function readsEncryptedAgentMessages(target: ModelTarget): boolean {
+  return (target.capabilities.encryptedAgentMessages?.length ?? 0) > 0;
+}
+
+/** 400 for a request with encrypted agent messages when no candidate model can read them. */
+function noEncryptedAgentMessageModel(
+  scope: "tier" | "default" | "router",
+): UnsupportedGatewayFeatureError {
+  const where =
+    scope === "tier"
+      ? "model in the requested tier"
+      : scope === "default"
+        ? "default model"
+        : "model available to the router";
+  return new UnsupportedGatewayFeatureError(
+    ["encrypted_agent_message"],
+    `No ${where} is known to read Codex encrypted agent messages, such as a subagent task; probe the workspace's models with scripts/probe-encrypted-agent-messages.ts or choose a model that can`,
+  );
 }
 
 /** AI Decide candidates: each endpoint with the gateway route that can serve this request. */

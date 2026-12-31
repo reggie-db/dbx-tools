@@ -218,6 +218,42 @@ describe("FailoverExecutor", () => {
     assert.deepEqual(sent, ["model-1"]);
   });
 
+  it("skips chain members that cannot read encrypted agent messages", async () => {
+    const { executor, request } = setup();
+    const body = encryptedAgentBody();
+    const readable: ModelTarget = {
+      ...target("model-2"),
+      capabilities: {
+        ...target("model-2").capabilities,
+        encryptedAgentMessages: ["databricks-responses"],
+      },
+    };
+    const result = await executor.execute(
+      chainOf(target("model-1"), readable),
+      request({ body, features: requestedFeatures(body) }),
+    );
+    assert.equal(result.candidate.target.id, "model-2");
+    assert.equal(result.route.upstreamProtocol, "databricks-responses");
+    assert.deepEqual(sent, ["model-2"]);
+  });
+
+  it("fails with no_compatible_model when no chain member can read encrypted agent messages", async () => {
+    const { executor, request } = setup();
+    const body = encryptedAgentBody();
+    await assert.rejects(
+      executor.execute(
+        chainOf(target("model-1"), target("model-2")),
+        request({ body, features: requestedFeatures(body) }),
+      ),
+      (error: unknown) =>
+        error instanceof FailoverExhaustedError &&
+        error.status === 400 &&
+        error.code === "no_compatible_model" &&
+        /encrypted_agent_message/.test(error.message),
+    );
+    assert.deepEqual(sent, []);
+  });
+
   it("sends a forced request to an AI Decide model whose forced_tool_choice is true unchanged", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
@@ -244,6 +280,20 @@ function forcedBody(toolChoice: unknown): Record<string, unknown> {
     input: "Hello",
     tools: [{ type: "function", name: "lookup", parameters: { type: "object", properties: {} } }],
     tool_choice: toolChoice,
+  };
+}
+
+/** Responses body whose only input is an agent message with synthetic ciphertext. */
+function encryptedAgentBody(): Record<string, unknown> {
+  return {
+    input: [
+      {
+        type: "agent_message",
+        author: "/root",
+        recipient: "/root/worker",
+        content: [{ type: "encrypted_content", encrypted_content: "gAAAAAsynthetic-not-real==" }],
+      },
+    ],
   };
 }
 

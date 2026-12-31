@@ -30,6 +30,37 @@ export const UpstreamProtocolSchema = z
 
 export type UpstreamProtocol = z.infer<typeof UpstreamProtocolSchema>;
 
+export const EncryptedAgentMessageProbeSchema = z
+  .object({
+    version: z.literal(1).describe("Schema version of this probe record."),
+    workspaces: z
+      .record(
+        z
+          .string()
+          .min(1)
+          .describe("Workspace origin, such as https://example.cloud.databricks.com."),
+        z
+          .record(
+            z.string().min(1).describe("Model id as the gateway lists it."),
+            z
+              .array(UpstreamProtocolSchema)
+              .describe("Routes that returned the probe's expected answer."),
+          )
+          .describe("Probed models in one workspace. A model that is not listed is unsupported."),
+      )
+      .describe("Probe results by workspace, since only some backends hold a message's key."),
+    probedAt: z.string().describe("ISO time of the latest probe run."),
+    producer: z
+      .string()
+      .optional()
+      .describe("Model whose backend encrypted the probe's message, when known."),
+  })
+  .describe(
+    "Locally probed support for Codex encrypted agent messages, by workspace, model and upstream route.",
+  );
+
+export type EncryptedAgentMessageProbe = z.infer<typeof EncryptedAgentMessageProbeSchema>;
+
 export const ModelCapabilitiesSchema = z
   .object({
     responses: z.boolean().describe("True when the model can serve the Databricks Responses API."),
@@ -54,6 +85,12 @@ export const ModelCapabilitiesSchema = z
       .optional()
       .describe(
         "False when the model documents that it rejects a forced tool choice; absent when unknown.",
+      ),
+    encryptedAgentMessages: z
+      .array(UpstreamProtocolSchema)
+      .optional()
+      .describe(
+        "Upstream routes on which a probe showed the model reads Codex encrypted agent messages; absent or empty means unsupported.",
       ),
   })
   .describe("Capabilities used to determine whether a request can remain on a direct path.");
@@ -111,6 +148,12 @@ export const RequestedFeaturesSchema = z
       .boolean()
       .optional()
       .describe("True when the request requires a tool call or names the tool to call."),
+    encryptedAgentMessages: z
+      .boolean()
+      .optional()
+      .describe(
+        "True when the Responses input carries a Codex agent message with encrypted content, such as a subagent task.",
+      ),
   })
   .describe("Request features that constrain direct protocol routes.");
 

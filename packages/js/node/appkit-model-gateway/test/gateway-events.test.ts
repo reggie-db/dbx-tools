@@ -1712,3 +1712,170 @@ function embeddingTarget(): ModelTarget {
     reasoningEfforts: [],
   };
 }
+
+describe("ModelGateway encrypted agent messages", () => {
+  /** Synthetic Fernet-shaped ciphertext; never a real token. */
+  const CIPHERTEXT = "gAAAAAsynthetic-test-ciphertext-not-real==";
+  const encryptedBody = (model: string) => ({
+    model,
+    input: [
+      {
+        type: "agent_message",
+        author: "/root",
+        recipient: "/root/worker",
+        content: [
+          { type: "input_text", text: "Message Type: NEW_TASK\nPayload:\n" },
+          { type: "encrypted_content", encrypted_content: CIPHERTEXT },
+        ],
+      },
+    ],
+  });
+  /** A target that a probe showed reads encrypted agent messages on direct Responses. */
+  const readable = (id: string): ModelTarget => ({
+    ...chatTarget(id),
+    capabilities: {
+      ...chatTarget(id).capabilities,
+      encryptedAgentMessages: ["databricks-responses"],
+    },
+  });
+  const okResponse = () =>
+    Response.json({ id: "resp_1", object: "response", status: "completed", output: [] });
+  /** Record each attempted route; answer every attempt with a completed response. */
+  function recordRoutes(gateway: ModelGateway): Array<{ model: string; protocol: string }> {
+    const routes: Array<{ model: string; protocol: string }> = [];
+    executorOf(gateway).forward = async (...args: readonly unknown[]) => {
+      const route = args[0] as { target: ModelTarget; upstreamProtocol: string };
+      routes.push({ model: route.target.id, protocol: route.upstreamProtocol });
+      return okResponse();
+    };
+    return routes;
+  }
+  /** AI Decide service that picks the first offered choice and records each menu. */
+  function recordingAiDecide(menus: string[][]): AiDecideRouterService {
+    return new AiDecideRouterService(
+      { aiDecideAffinity: "session" },
+      {
+        invoke: (_client, request) => {
+          const state = request.state[0]?.type === "json" ? request.state[0].data : undefined;
+          const candidates = (state as { candidates?: Array<{ id: string }> } | undefined)
+            ?.candidates;
+          menus.push((candidates ?? []).map(({ id }) => id));
+          return Promise.resolve(routerResponse("choice_1"));
+        },
+      },
+    );
+  }
+  const rejected = async (promise: Promise<Response>) => {
+    try {
+      const response = await promise;
+      return { status: response.status, text: await response.text() };
+    } catch (error) {
+      const status: unknown = error instanceof Error ? Reflect.get(error, "status") : undefined;
+      return { status: typeof status === "number" ? status : 0, text: String(error) };
+    }
+  };
+
+  it("rejects an explicit model that cannot read them with a 400 and sends nothing", async () => {
+    const gateway = gatewayFor({ smartRouter: "false" }, registry(chatTarget("model-plain")));
+    const routes = recordRoutes(gateway);
+    const result = await rejected(
+      gateway.inference("openai-responses", encryptedBody("model-plain"), new Headers(), SIGNAL),
+    );
+    assert.equal(result.status, 400);
+    assert.match(result.text, /encrypted_agent_message/);
+    assert.match(result.text, /model-plain/);
+    assert.deepEqual(routes, []);
+    await gateway.close();
+  });
+
+  it("offers AI Decide only models that read them and routes over the probed route", async () => {
+    const menus: string[][] = [];
+    const aiDecide = recordingAiDecide(menus);
+    const gateway = gatewayFor(
+      { aiDecideService: aiDecide, smartRouter: "false" },
+      registry(chatTarget("model-plain"), readable("model-readable")),
+    );
+    const routes = recordRoutes(gateway);
+    const response = await gateway.inference(
+      "openai-responses",
+      encryptedBody("ai-decide-auto"),
+      new Headers({ "x-dbx-tools-session-id": "encrypted-menu" }),
+      SIGNAL,
+    );
+    await response.text();
+    assert.deepEqual(menus, [["model-readable"]]);
+    assert.deepEqual(routes, [{ model: "model-readable", protocol: "databricks-responses" }]);
+    aiDecide.dispose();
+    await gateway.close();
+  });
+
+  it("reroutes a session pinned to a model that cannot read them", async () => {
+    const menus: string[][] = [];
+    const aiDecide = recordingAiDecide(menus);
+    const gateway = gatewayFor(
+      { aiDecideService: aiDecide, smartRouter: "false" },
+      registry(chatTarget("model-plain"), readable("model-readable")),
+    );
+    const routes = recordRoutes(gateway);
+    const headers = new Headers({ "x-dbx-tools-session-id": "encrypted-affinity" });
+    const plain = await gateway.inference(
+      "openai-responses",
+      { model: "ai-decide-auto", input: "Compute 2 + 2." },
+      headers,
+      SIGNAL,
+    );
+    await plain.text();
+    const encrypted = await gateway.inference(
+      "openai-responses",
+      encryptedBody("ai-decide-auto"),
+      headers,
+      SIGNAL,
+    );
+    await encrypted.text();
+    assert.equal(routes[0]?.model, "model-plain");
+    assert.equal(routes[1]?.model, "model-readable");
+    assert.deepEqual(menus.at(-1), ["model-readable"]);
+    aiDecide.dispose();
+    await gateway.close();
+  });
+
+  it("answers 400 naming the feature when no AI Decide candidate can read them", async () => {
+    const aiDecide = recordingAiDecide([]);
+    const gateway = gatewayFor(
+      { aiDecideService: aiDecide, smartRouter: "false" },
+      registry(chatTarget("model-plain")),
+    );
+    const routes = recordRoutes(gateway);
+    const result = await rejected(
+      gateway.inference("openai-responses", encryptedBody("ai-decide-auto"), new Headers(), SIGNAL),
+    );
+    assert.equal(result.status, 400);
+    assert.match(result.text, /encrypted_agent_message/);
+    assert.deepEqual(routes, []);
+    aiDecide.dispose();
+    await gateway.close();
+  });
+
+  it("moves the default model to one that reads them and leaves plain requests alone", async () => {
+    const gateway = gatewayFor(
+      { smartRouter: "false" },
+      registry(chatTarget("model-plain"), readable("model-readable")),
+    );
+    const routes = recordRoutes(gateway);
+    const { model: _model, ...defaultBody } = encryptedBody("unused");
+    await (await gateway.inference("openai-responses", defaultBody, new Headers(), SIGNAL)).text();
+    await (
+      await gateway.inference(
+        "openai-responses",
+        { input: "Compute 2 + 2." },
+        new Headers(),
+        SIGNAL,
+      )
+    ).text();
+    assert.deepEqual(
+      routes.map(({ model }) => model),
+      ["model-readable", "model-plain"],
+    );
+    await gateway.close();
+  });
+});

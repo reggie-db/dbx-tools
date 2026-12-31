@@ -245,6 +245,13 @@ function decodeResponsesMessages(body: Readonly<Record<string, unknown>>): Model
       messages.push(toolResultMessage(callId, toolNames.get(callId) ?? "tool", item.output));
       continue;
     }
+    if (type === "agent_message") {
+      // A Codex message from another agent, such as a subagent's task. Its text
+      // parts become user text; encrypted content has no text and stays out.
+      const text = contentText(item.content);
+      if (text) messages.push({ role: "user", content: text });
+      continue;
+    }
     const role = messageRole(item.role);
     if (role) messages.push({ role, content: contentText(item.content) } as ModelMessage);
   }
