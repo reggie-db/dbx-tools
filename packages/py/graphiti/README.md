@@ -557,6 +557,9 @@ retrieval. A supplied `uuid` selects an existing episode to update.
 
 ## Understand operational limits
 
+- `get_episodes` returns the newest episodes first. When you page from Python
+  with `uuid_cursor`, pass the UUID of the last episode you received. An
+  unknown cursor raises `NodeNotFoundError`.
 - Embedded PostgreSQL requires the `dev` extra. Without an external database
   or that extra, startup fails.
 - External PostgreSQL must support the `vector` extension. The runtime installs
