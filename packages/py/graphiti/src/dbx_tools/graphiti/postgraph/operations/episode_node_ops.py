@@ -6,8 +6,6 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from post_graph import Vertex
-
 from graphiti_core.driver.operations.episode_node_ops import (
     EpisodeNodeOperations,
 )
@@ -266,25 +264,35 @@ class PGEpisodeNodeOperations(EpisodeNodeOperations):
         if not group_ids:
             return []
         client = executor.client
-        results: list[EpisodicNode] = []
-        for realm in group_ids:
-            vertices = await client.get_vertices(
-                TABLE,
-                realm,
-            )
-            for v in vertices:
-                results.append(_vertex_to_episodic_node(v))
-
-        results.sort(
-            key=lambda n: n.uuid,
-            reverse=True,
-        )
-
+        created_at = "(payload->>'created_at')::timestamptz"
+        params: list[Any] = [group_ids]
+        after = ''
         if uuid_cursor:
-            results = [n for n in results if n.uuid < uuid_cursor]
+            cursor = await client._fetch(
+                f'SELECT {created_at} AS created_at FROM "{TABLE}" '
+                'WHERE realm = ANY($1) AND p_uuid = $2 LIMIT 1',
+                group_ids,
+                uuid_cursor,
+            )
+            if not cursor:
+                raise NodeNotFoundError(uuid_cursor)
+            params.extend([cursor[0]['created_at'], uuid_cursor])
+            after = f"AND ({created_at}, payload->>'uuid') < ($2::timestamptz, $3) "
+        page = ''
         if limit is not None:
-            results = results[:limit]
-        return results
+            params.append(limit)
+            page = f'LIMIT ${len(params)}'
+        # Newest first. The UUID breaks ties so pages neither repeat nor skip.
+        rows = await client._fetch(
+            'SELECT realm, id, space, fqid, payload, '
+            'created_at, updated_at, '
+            'uuid::text AS uuid_text '
+            f'FROM "{TABLE}" t '
+            f'WHERE realm = ANY($1) {after}'
+            f"ORDER BY {created_at} DESC NULLS LAST, payload->>'uuid' DESC {page}",
+            *params,
+        )
+        return [_row_to_episodic_node(dict(r)) for r in rows]
 
     async def get_by_entity_node_uuid(
         self,
@@ -390,30 +398,6 @@ class PGEpisodeNodeOperations(EpisodeNodeOperations):
 
         rows = await client._fetch(query, *params)
         return [_row_to_episodic_node(dict(r)) for r in rows]
-
-
-def _vertex_to_episodic_node(v: Vertex) -> EpisodicNode:
-    """Convert a post-graph Vertex to an EpisodicNode."""
-    p = v.payload or {}
-    created_at = parse_db_date(p.get('created_at'))
-    valid_at = parse_db_date(p.get('valid_at'))
-
-    if created_at is None:
-        raise ValueError(f'created_at cannot be None for episode {p.get("uuid", "unknown")}')
-    if valid_at is None:
-        raise ValueError(f'valid_at cannot be None for episode {p.get("uuid", "unknown")}')
-
-    return EpisodicNode(
-        content=p.get('content', ''),
-        created_at=created_at,
-        valid_at=valid_at,
-        uuid=p.get('uuid', ''),
-        group_id=v.realm or '',
-        source=EpisodeType.from_str(p.get('source', 'text')),
-        name=p.get('name', ''),
-        source_description=p.get('source_description', ''),
-        entity_edges=list(p.get('entity_edges', []) or []),
-    )
 
 
 def _row_to_episodic_node(row: dict) -> EpisodicNode:

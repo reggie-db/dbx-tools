@@ -11,8 +11,13 @@ driver is one — the adapter is a signature translation, not new search logic.
 """
 from typing import Any
 
-from dbx_tools.graphiti.postgraph.operations.search_ops import PGSearchOperations
+from dbx_tools.graphiti.postgraph.operations.search_ops import (
+    PGSearchOperations,
+    rank_by_episode_mentions,
+    rank_by_node_distance,
+)
 from graphiti_core.driver.search_interface.search_interface import SearchInterface
+from graphiti_core.search.search_filters import SearchFilters
 from pydantic import ConfigDict
 
 
@@ -36,7 +41,7 @@ class PostGraphSearchInterface(SearchInterface):
                                      min_score: float = 0.7) -> list[Any]:
         return await PGSearchOperations().edge_similarity_search(
             driver, search_vector, source_node_uuid, target_node_uuid,
-            search_filter, group_ids, limit, min_score)
+            search_filter or SearchFilters(), group_ids, limit, min_score)
 
     async def node_fulltext_search(self, driver: Any, query: str, search_filter: Any,
                                    group_ids: list[str] | None = None,
@@ -50,7 +55,7 @@ class PostGraphSearchInterface(SearchInterface):
                                      limit: int = 100,
                                      min_score: float = 0.7) -> list[Any]:
         return await PGSearchOperations().node_similarity_search(
-            driver, search_vector, search_filter, group_ids, limit, min_score)
+            driver, search_vector, search_filter or SearchFilters(), group_ids, limit, min_score)
 
     async def episode_fulltext_search(self, driver: Any, query: str, search_filter: Any,
                                       group_ids: list[str] | None = None,
@@ -60,17 +65,19 @@ class PostGraphSearchInterface(SearchInterface):
 
     async def edge_bfs_search(self, driver: Any, bfs_origin_node_uuids: list[str] | None,
                               bfs_max_depth: int, search_filter: Any,
+                              group_ids: list[str] | None = None,
                               limit: int = 100) -> list[Any]:
         return await PGSearchOperations().edge_bfs_search(
             driver, bfs_origin_node_uuids or [], bfs_max_depth, search_filter,
-            None, limit)
+            group_ids, limit)
 
     async def node_bfs_search(self, driver: Any, bfs_origin_node_uuids: list[str] | None,
                               search_filter: Any, bfs_max_depth: int,
+                              group_ids: list[str] | None = None,
                               limit: int = 100) -> list[Any]:
         return await PGSearchOperations().node_bfs_search(
             driver, bfs_origin_node_uuids or [], search_filter, bfs_max_depth,
-            None, limit)
+            group_ids, limit)
 
     async def community_fulltext_search(self, driver: Any, query: str,
                                         group_ids: list[str] | None = None,
@@ -83,3 +90,12 @@ class PostGraphSearchInterface(SearchInterface):
                                           min_score: float = 0.7) -> list[Any]:
         return await PGSearchOperations().community_similarity_search(
             driver, search_vector, group_ids, limit, min_score)
+
+    async def node_distance_reranker(self, driver: Any, node_uuids: list[str],
+                                     center_node_uuid: str,
+                                     min_score: float = 0) -> tuple[list[str], list[float]]:
+        return await rank_by_node_distance(driver.client, node_uuids, center_node_uuid, min_score)
+
+    async def episode_mentions_reranker(self, driver: Any, node_uuids: list[list[str]],
+                                        min_score: float = 0) -> tuple[list[str], list[float]]:
+        return await rank_by_episode_mentions(driver.client, node_uuids, min_score)

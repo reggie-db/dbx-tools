@@ -643,6 +643,10 @@ async def _probe_driver(driver: Any) -> None:
             _ = [record async for record in result]
 
 
+# The upstream tool probes with Cypher, which PostgreSQL rejects.
+graphiti_mcp.mcp.remove_tool("get_status")
+graphiti_mcp.mcp.add_tool(runtime_status, name="get_status")
+
 for _tool_name in _TOOL_NAMES:
     _register_tool_route(_tool_name)
 

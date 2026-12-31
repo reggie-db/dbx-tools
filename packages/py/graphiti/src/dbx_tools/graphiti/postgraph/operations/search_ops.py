@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import operator
 from typing import Any
 
 from graphiti_core.driver.operations.search_ops import SearchOperations
@@ -9,9 +10,21 @@ from graphiti_core.driver.query_executor import QueryExecutor
 from graphiti_core.edges import EntityEdge
 from graphiti_core.helpers import parse_db_date
 from graphiti_core.nodes import CommunityNode, EntityNode, EpisodeType, EpisodicNode
-from graphiti_core.search.search_filters import SearchFilters
+from graphiti_core.search.search_filters import ComparisonOperator, DateFilter, SearchFilters
+from graphiti_core.search.search_utils import rrf
+from graphiti_core.utils.datetime_utils import ensure_utc
 
 logger = logging.getLogger(__name__)
+
+_DATE_FIELDS = ("valid_at", "invalid_at", "created_at", "expired_at")
+_DATE_COMPARISONS = {
+    ComparisonOperator.equals: operator.eq,
+    ComparisonOperator.not_equals: operator.ne,
+    ComparisonOperator.greater_than: operator.gt,
+    ComparisonOperator.less_than: operator.lt,
+    ComparisonOperator.greater_than_equal: operator.ge,
+    ComparisonOperator.less_than_equal: operator.le,
+}
 
 
 class PGSearchOperations(SearchOperations):
@@ -60,6 +73,13 @@ class PGSearchOperations(SearchOperations):
         min_score: float = 0.6,
     ) -> list[EntityNode]:
         client = executor.client
+        conditions, params = _node_filter_conditions(search_filter, None)
+        if conditions:
+            rows = await _filtered_vector_rows(
+                client, "entity_nodes", conditions, params, search_vector, group_ids, limit
+            )
+            return [_parse_entity(r) for r in rows if 1.0 - r["distance"] > min_score]
+
         results: list[tuple[float, EntityNode]] = []
         for realm in await _resolve_realms(client, "entity_nodes", group_ids):
             hits = await client.vector_search(
@@ -69,7 +89,11 @@ class PGSearchOperations(SearchOperations):
                 top_k=limit,
                 distance_metric="cosine",
             )
-            results.extend(_matching_node_hits(hits, search_filter, min_score))
+            results.extend(
+                (1.0 - distance, _vertex_to_entity(vertex))
+                for vertex, distance in hits
+                if 1.0 - distance > min_score
+            )
 
         results.sort(key=lambda result: result[0], reverse=True)
         return [node for _, node in results[:limit]]
@@ -158,6 +182,20 @@ class PGSearchOperations(SearchOperations):
         min_score: float = 0.6,
     ) -> list[EntityEdge]:
         client = executor.client
+        conditions, params = _edge_filter_conditions(search_filter, None)
+        for field_name, node_uuid in (
+            ("source_node_uuid", source_node_uuid),
+            ("target_node_uuid", target_node_uuid),
+        ):
+            if node_uuid:
+                params.append(node_uuid)
+                conditions.append(f"payload->>'{field_name}' = ${len(params)}")
+        if conditions:
+            rows = await _filtered_vector_rows(
+                client, "entity_edges", conditions, params, search_vector, group_ids, limit
+            )
+            return [_parse_edge(r) for r in rows if 1.0 - r["distance"] > min_score]
+
         results: list[tuple[float, EntityEdge]] = []
         for realm in await _resolve_realms(client, "entity_edges", group_ids):
             hits = await client.vector_search_edges(
@@ -168,13 +206,9 @@ class PGSearchOperations(SearchOperations):
                 distance_metric="cosine",
             )
             results.extend(
-                _matching_edge_hits(
-                    hits,
-                    source_node_uuid,
-                    target_node_uuid,
-                    search_filter,
-                    min_score,
-                )
+                (1.0 - distance, _edge_from_pg_edge(edge))
+                for edge, distance in hits
+                if 1.0 - distance > min_score
             )
 
         results.sort(key=lambda result: result[0], reverse=True)
@@ -339,31 +373,8 @@ class PGSearchOperations(SearchOperations):
         min_score: float = 0,
     ) -> list[EntityNode]:
         client = executor.client
-        filtered_uuids = [u for u in node_uuids if u != center_node_uuid]
-        center = await _resolve_origin(client, center_node_uuid, None)
-        if center is None:
-            return []
-        realm, center_vertex_id = center
-        scores = await _node_distance_scores(
-            client,
-            filtered_uuids,
-            realm,
-            center_vertex_id,
-        )
-
-        filtered_uuids.sort(key=lambda u: scores.get(u, float("inf")))
-
-        if center_node_uuid in node_uuids:
-            scores[center_node_uuid] = 0.1
-            filtered_uuids = [center_node_uuid] + filtered_uuids
-
-        reranked_uuids = [
-            u for u in filtered_uuids if (1 / scores.get(u, float("inf"))) >= min_score
-        ]
-
-        if not reranked_uuids:
-            return []
-        return await _load_entities_by_uuid(client, reranked_uuids)
+        uuids, _ = await rank_by_node_distance(client, node_uuids, center_node_uuid, min_score)
+        return await _load_entities_by_uuid(client, uuids)
 
     async def episode_mentions_reranker(
         self,
@@ -371,38 +382,9 @@ class PGSearchOperations(SearchOperations):
         node_uuids: list[str],
         min_score: float = 0,
     ) -> list[EntityNode]:
-        if not node_uuids:
-            return []
-
         client = executor.client
-        scores: dict[str, float] = {}
-
-        for uuid in node_uuids:
-            vid_rows = await client._fetch(
-                'SELECT realm, id FROM "entity_nodes" WHERE payload @> $1::jsonb',
-                json.dumps({"uuid": uuid}),
-            )
-            if not vid_rows:
-                scores[uuid] = float("inf")
-                continue
-
-            realm = vid_rows[0]["realm"]
-            vid = vid_rows[0]["id"]
-            count_rows = await client._fetch(
-                'SELECT count(*) AS cnt FROM "episodic_edges" WHERE realm = $1 AND to_id = $2',
-                realm,
-                vid,
-            )
-            scores[uuid] = float(count_rows[0]["cnt"]) if count_rows else float("inf")
-
-        sorted_uuids = list(node_uuids)
-        sorted_uuids.sort(key=lambda u: scores.get(u, float("inf")))
-
-        reranked_uuids = [u for u in sorted_uuids if scores.get(u, 0) >= min_score]
-
-        if not reranked_uuids:
-            return []
-        return await _load_entities_by_uuid(client, reranked_uuids)
+        uuids, _ = await rank_by_episode_mentions(client, [node_uuids], min_score)
+        return await _load_entities_by_uuid(client, uuids)
 
     # --- Filter builders ---
 
@@ -447,43 +429,103 @@ async def _resolve_realms(client: Any, table: str, group_ids: list[str] | None) 
     return [row["realm"] for row in rows]
 
 
-def _matching_node_hits(
-    hits: list[tuple[Any, float]],
-    search_filter: SearchFilters,
-    min_score: float,
-) -> list[tuple[float, EntityNode]]:
-    results: list[tuple[float, EntityNode]] = []
-    for vertex, distance in hits:
-        score = 1.0 - distance
-        if score <= min_score:
-            continue
-        node = _vertex_to_entity(vertex)
-        if _matches_node_filter(node, search_filter):
-            results.append((score, node))
-    return results
+async def _filtered_vector_rows(
+    client: Any,
+    table: str,
+    conditions: list[str],
+    params: list[Any],
+    search_vector: list[float],
+    group_ids: list[str] | None,
+    limit: int,
+) -> list[Any]:
+    """Return the nearest rows among those that match the filter.
+
+    The materialized match keeps the planner off the HNSW index, which would
+    filter only its nearest candidates and could miss every matching row.
+    """
+    conditions = [*conditions, "embedding IS NOT NULL"]
+    params = [*params]
+    if group_ids:
+        params.append(group_ids)
+        conditions.append(f"realm = ANY(${len(params)})")
+    params.extend([f"[{','.join(str(x) for x in search_vector)}]", limit])
+    return await client._fetch(
+        f"""
+        WITH matches AS MATERIALIZED (
+            SELECT realm, id, embedding <=> ${len(params) - 1}::vector AS distance
+            FROM "{table}"
+            {_where(conditions)}
+        ), nearest AS (
+            SELECT * FROM matches ORDER BY distance LIMIT ${len(params)}
+        )
+        SELECT t.*, t.embedding::text AS embedding_text, nearest.distance
+        FROM nearest JOIN "{table}" t USING (realm, id)
+        ORDER BY nearest.distance
+        """,
+        *params,
+    )
 
 
-def _matching_edge_hits(
-    hits: list[tuple[Any, float]],
-    source_node_uuid: str | None,
-    target_node_uuid: str | None,
-    search_filter: SearchFilters,
-    min_score: float,
-) -> list[tuple[float, EntityEdge]]:
-    results: list[tuple[float, EntityEdge]] = []
-    for edge_object, distance in hits:
-        score = 1.0 - distance
-        payload = edge_object.payload
-        if score <= min_score:
-            continue
-        if source_node_uuid and payload.get("source_node_uuid") != source_node_uuid:
-            continue
-        if target_node_uuid and payload.get("target_node_uuid") != target_node_uuid:
-            continue
-        edge = _edge_from_pg_edge(edge_object)
-        if _matches_edge_filter(edge, search_filter):
-            results.append((score, edge))
-    return results
+async def rank_by_node_distance(
+    client: Any,
+    node_uuids: list[str],
+    center_node_uuid: str,
+    min_score: float = 0,
+) -> tuple[list[str], list[float]]:
+    """Put the center first, then its direct neighbours, then every other node."""
+    rows = await client._fetch(
+        """
+        SELECT DISTINCT n.payload->>'uuid' AS uuid
+        FROM "entity_nodes" c
+        JOIN "entity_edges" e
+          ON e.realm = c.realm AND (e.from_id = c.id OR e.to_id = c.id)
+        JOIN "entity_nodes" n
+          ON n.realm = c.realm
+         AND n.id = CASE WHEN e.from_id = c.id THEN e.to_id ELSE e.from_id END
+        WHERE c.payload @> $1::jsonb AND n.payload->>'uuid' = ANY($2)
+        """,
+        json.dumps({"uuid": center_node_uuid}),
+        node_uuids,
+    )
+    neighbours = {row["uuid"] for row in rows}
+    others = [uuid for uuid in node_uuids if uuid != center_node_uuid]
+    # Core scores are inverted distances: 1/0.1 for the center, 1 and 1/inf for the rest.
+    ranked = [(center_node_uuid, 10.0)] if center_node_uuid in node_uuids else []
+    ranked += [(uuid, 1.0) for uuid in others if uuid in neighbours]
+    ranked += [(uuid, 0.0) for uuid in others if uuid not in neighbours]
+    return _above_min_score(ranked, min_score)
+
+
+async def rank_by_episode_mentions(
+    client: Any,
+    node_uuids: list[list[str]],
+    min_score: float = 0,
+) -> tuple[list[str], list[float]]:
+    """Rank nodes by how many episodes mention them, keeping fused order for ties."""
+    uuids, _ = rrf(node_uuids)
+    if not uuids:
+        return [], []
+    rows = await client._fetch(
+        """
+        SELECT n.payload->>'uuid' AS uuid, count(*) AS mentions
+        FROM "entity_nodes" n
+        JOIN "episodic_edges" e ON e.realm = n.realm AND e.to_id = n.id
+        WHERE n.payload @> ANY($1::text[]::jsonb[])
+        GROUP BY 1
+        """,
+        [json.dumps({"uuid": uuid}) for uuid in uuids],
+    )
+    mentions = {row["uuid"]: float(row["mentions"]) for row in rows}
+    ranked = [(uuid, mentions.get(uuid, 0.0)) for uuid in uuids]
+    ranked.sort(key=lambda item: item[1], reverse=True)
+    return _above_min_score(ranked, min_score)
+
+
+def _above_min_score(
+    ranked: list[tuple[str, float]], min_score: float
+) -> tuple[list[str], list[float]]:
+    kept = [(uuid, score) for uuid, score in ranked if score >= min_score]
+    return [uuid for uuid, _ in kept], [score for _, score in kept]
 
 
 async def _resolve_origin(
@@ -582,38 +624,6 @@ async def _edges_from_traversal(
     return results
 
 
-async def _node_distance_scores(
-    client: Any,
-    node_uuids: list[str],
-    realm: str,
-    center_vertex_id: str,
-) -> dict[str, float]:
-    scores: dict[str, float] = {}
-    for node_uuid in node_uuids:
-        rows = await client._fetch(
-            'SELECT id FROM "entity_nodes" WHERE realm = $1 AND payload @> $2::jsonb',
-            realm,
-            json.dumps({"uuid": node_uuid}),
-        )
-        if not rows:
-            scores[node_uuid] = float("inf")
-            continue
-        edge_rows = await client._fetch(
-            """
-            SELECT 1 FROM "entity_edges"
-            WHERE realm = $1
-              AND ((from_id = $2 AND to_id = $3)
-                OR (from_id = $3 AND to_id = $2))
-            LIMIT 1
-            """,
-            realm,
-            center_vertex_id,
-            rows[0]["id"],
-        )
-        scores[node_uuid] = 1.0 if edge_rows else float("inf")
-    return scores
-
-
 async def _load_entities_by_uuid(client: Any, node_uuids: list[str]) -> list[EntityNode]:
     nodes: list[EntityNode] = []
     for node_uuid in node_uuids:
@@ -661,6 +671,14 @@ def _edge_filter_conditions(
         params.append(search_filter.edge_uuids)
         conditions.append(f"payload->>'uuid' = ANY(${len(params)})")
 
+    if search_filter.edge_source_node_uuids is not None:
+        params.append(search_filter.edge_source_node_uuids)
+        conditions.append(f"payload->>'source_node_uuid' = ANY(${len(params)})")
+
+    if search_filter.edge_target_node_uuids is not None:
+        params.append(search_filter.edge_target_node_uuids)
+        conditions.append(f"payload->>'target_node_uuid' = ANY(${len(params)})")
+
     if group_ids is not None:
         params.append(group_ids)
         conditions.append(f"realm = ANY(${len(params)})")
@@ -675,9 +693,9 @@ def _add_date_filters(
     params: list[Any],
     filters: SearchFilters,
 ) -> None:
-    for field_name in ("valid_at", "invalid_at", "created_at", "expired_at"):
-        date_lists = getattr(filters, field_name, None)
-        if date_lists is None:
+    for field_name in _DATE_FIELDS:
+        date_lists = getattr(filters, field_name)
+        if not date_lists:
             continue
         or_parts = [_date_filter_group(field_name, group, params) for group in date_lists]
         conditions.append("(" + " OR ".join(or_parts) + ")")
@@ -687,20 +705,15 @@ def _date_filter_group(field_name: str, date_filters: list[Any], params: list[An
     conditions = [
         _date_filter_condition(field_name, date_filter, params) for date_filter in date_filters
     ]
-    return "(" + " AND ".join(conditions) + ")"
+    return "(" + (" AND ".join(conditions) or "TRUE") + ")"
 
 
 def _date_filter_condition(field_name: str, date_filter: Any, params: list[Any]) -> str:
-    operator = date_filter.comparison_operator.value
-    if operator in ("IS NULL", "IS NOT NULL"):
-        return f"((payload->>'{field_name}') {operator})"
-    value = (
-        date_filter.date.isoformat()
-        if hasattr(date_filter.date, "isoformat")
-        else str(date_filter.date)
-    )
-    params.append(value)
-    return f"((payload->>'{field_name}')::timestamptz {operator} ${len(params)}::timestamptz)"
+    comparison = date_filter.comparison_operator.value
+    if comparison in ("IS NULL", "IS NOT NULL"):
+        return f"((payload->>'{field_name}') {comparison})"
+    params.append(ensure_utc(date_filter.date))
+    return f"((payload->>'{field_name}')::timestamptz {comparison} ${len(params)}::timestamptz)"
 
 
 def _vertex_to_entity(v) -> EntityNode:
@@ -849,4 +862,34 @@ def _matches_node_filter(node: EntityNode, sf: SearchFilters) -> bool:
 def _matches_edge_filter(edge: EntityEdge, sf: SearchFilters) -> bool:
     if sf.edge_types is not None and edge.name not in sf.edge_types:
         return False
-    return not (sf.edge_uuids is not None and edge.uuid not in sf.edge_uuids)
+    if sf.edge_uuids is not None and edge.uuid not in sf.edge_uuids:
+        return False
+    if (
+        sf.edge_source_node_uuids is not None
+        and edge.source_node_uuid not in sf.edge_source_node_uuids
+    ):
+        return False
+    if (
+        sf.edge_target_node_uuids is not None
+        and edge.target_node_uuid not in sf.edge_target_node_uuids
+    ):
+        return False
+    return all(
+        any(
+            all(_matches_date(getattr(edge, field_name), date_filter) for date_filter in group)
+            for group in groups
+        )
+        for field_name in _DATE_FIELDS
+        if (groups := getattr(sf, field_name))
+    )
+
+
+def _matches_date(value: Any, date_filter: DateFilter) -> bool:
+    comparison = date_filter.comparison_operator
+    if comparison is ComparisonOperator.is_null:
+        return value is None
+    if comparison is ComparisonOperator.is_not_null:
+        return value is not None
+    if value is None or date_filter.date is None:
+        return False
+    return _DATE_COMPARISONS[comparison](ensure_utc(value), ensure_utc(date_filter.date))
