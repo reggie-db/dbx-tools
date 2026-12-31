@@ -10,6 +10,8 @@ import {
   decodeGatewayRequest,
   encodeGatewayResponse,
   encodeGatewayStream,
+  namespacedToolNames,
+  restoreNamespacedResponse,
   createDatabricksLanguageModel,
   type DatabricksLanguageModelOptions,
   type DatabricksLanguageModelProtocol,
@@ -36,6 +38,10 @@ export async function translateGatewayRequest(
   } = {},
 ): Promise<Response> {
   const decoded = decodeGatewayRequest(route.clientProtocol, body);
+  // Namespace members reach the model as flat functions; their calls go back namespaced.
+  const names = route.clientProtocol === "openai-responses" ? namespacedToolNames(body) : undefined;
+  const restore = (response: Response) =>
+    names ? restoreNamespacedResponse(response, names) : Promise.resolve(response);
   const messages = decoded.messages;
   logger.debug("decoded request", {
     clientProtocol: route.clientProtocol,
@@ -103,15 +109,14 @@ export async function translateGatewayRequest(
       clientProtocol: route.clientProtocol,
       model: route.target.id,
     });
-    return new Response(
-      encodeGatewayStream(route.clientProtocol, route.target.id, prepared.stream),
-      {
+    return restore(
+      new Response(encodeGatewayStream(route.clientProtocol, route.target.id, prepared.stream), {
         headers: {
           "cache-control": "no-cache",
           "content-type": "text/event-stream",
           "x-accel-buffering": "no",
         },
-      },
+      }),
     );
   }
 
@@ -129,13 +134,15 @@ export async function translateGatewayRequest(
     outputTokens: usage.outputTokens,
     toolCallCount: toolCalls.length,
   });
-  return Response.json(
-    encodeGatewayResponse(route.clientProtocol, route.target.id, {
-      text,
-      toolCalls: toolCalls as import("ai").TypedToolCall<ToolSet>[],
-      usage,
-      finishReason,
-    }),
+  return restore(
+    Response.json(
+      encodeGatewayResponse(route.clientProtocol, route.target.id, {
+        text,
+        toolCalls: toolCalls as import("ai").TypedToolCall<ToolSet>[],
+        usage,
+        finishReason,
+      }),
+    ),
   );
 }
 

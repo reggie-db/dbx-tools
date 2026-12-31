@@ -10,6 +10,7 @@ export * as modelLimits from "./src/model-limits.ts";
 export * as promptCache from "./src/prompt-cache.ts";
 export * as provider from "./src/provider.ts";
 export * as servingWire from "./src/serving-wire.ts";
+export * as toolNamespaces from "./src/tool-namespaces.ts";
 export { deduplicateGatewayRequest, restoreFunctionCallNamespaces, decodeGatewayMessages, decodeGatewayRequest } from "./src/gateway-decode.ts";
 export type { DecodedGatewayRequest, GatewayToolChoice, DeduplicatedGatewayRequest, RestoredFunctionCallNamespaces } from "./src/gateway-decode.ts";
 export { encodeGatewayStream, encodeGatewayResponse } from "./src/gateway-encode.ts";
@@ -20,5 +21,7 @@ export { promptCacheEndpoint, withPromptCache, promptCacheFetch } from "./src/pr
 export type { PromptCacheEndpoint, PromptCacheFetch } from "./src/prompt-cache.ts";
 export { createDatabricksImageModel, createDatabricksLanguageModel, createDatabricksAnthropicFetch, createDatabricksResponsesFetch, createDatabricksServingFetch, repairServingResponse } from "./src/provider.ts";
 export type { DatabricksLanguageModelProtocol, DatabricksLanguageModel, DatabricksImageModel, DatabricksLanguageModelOptions, DatabricksImageModelOptions } from "./src/provider.ts";
-export { rewriteServingBody, rewriteServingRequest, stripReasoningFromServingMessages, repairAssistantPrefill, rewriteServingResponseBody, rewriteServingResponseStream, repairAnthropicResponseStream, repairResponsesResponseStream, flattenChoiceMessageContent, flattenChoiceDeltaContent } from "./src/serving-wire.ts";
+export { rewriteServingBody, rewriteServingRequest, sanitizeGeminiResponsesTools, relaxGeminiRefLoops, stripReasoningFromServingMessages, repairAssistantPrefill, rewriteServingResponseBody, rewriteServingResponseStream, repairAnthropicResponseStream, repairResponsesResponseStream, flattenChoiceMessageContent, flattenChoiceDeltaContent } from "./src/serving-wire.ts";
 export type { ServingChatMessage, RewrittenServingRequest, ResponsesAwaitingTerminalEvent, RepairResponsesStreamOptions } from "./src/serving-wire.ts";
+export { namespacedToolNames, memberKey, flatToolName, flattenNamespaceToolList, flattenNamespacedRequest, restoreNamespacedItem, restoreNamespacedResponsesEvent, restoreNamespacedResponsesStream, restoreNamespacedResponse } from "./src/tool-namespaces.ts";
+export type { NamespacedToolMember, NamespacedToolNames } from "./src/tool-namespaces.ts";

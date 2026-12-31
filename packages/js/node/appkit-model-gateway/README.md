@@ -615,6 +615,29 @@ command = "/bin/cat"
 args = ["/Users/me/.dbx-tools/model-gateway/token"]
 ```
 
+### Namespaced tools
+
+Codex sends MCP tools as `namespace` tools and runs a returned call only when
+it names both the namespace and the tool. GPT models on OpenAI-backed services
+handle that themselves, and their requests pass through unchanged. For every
+other model, on translated and direct routes, the gateway presents each
+namespace member as its own function, with its description and schema, under
+a name such as `mcp__model_upgrade__request_model_upgrade`. It maps returned
+calls back to their namespace and name in streaming and non-streaming
+responses. The same mapping applies to replayed calls, `tool_choice`,
+`allowed_tools` and tools loaded through `tool_search_output`. Clashing,
+duplicate and overlong names get a short stable suffix.
+
+Two schema changes keep those tools usable. Translated routes merge a root
+`oneOf`, `anyOf` or `allOf` into one object schema, which Anthropic requires.
+Gemini routes relax only the required fields and array minimums that close a
+recursive reference loop, which Gemini rejects. Each tool still validates the
+arguments it receives.
+
+To make Codex subagents run on Claude or another non-GPT model, turn off
+`features.multi_agent_v2`. In that mode Codex encrypts every subagent task,
+which only OpenAI-backed models can read; see the next section.
+
 ### Subagent tasks
 
 Codex sends a subagent's task as an `agent_message` input item. When the

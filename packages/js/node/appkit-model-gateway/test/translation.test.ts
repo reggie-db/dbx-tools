@@ -151,6 +151,127 @@ describe("model gateway translation", () => {
     assert.equal(await response.text(), responseBody);
   });
 
+  it("sends namespace members as flat functions and returns their calls namespaced", async () => {
+    const flat = "mcp__model_upgrade__request_model_upgrade";
+    const schema = {
+      type: "object",
+      properties: { reason: { type: "string" } },
+      required: ["reason"],
+      additionalProperties: false,
+    };
+    const call = {
+      type: "function_call",
+      id: "fc_1",
+      call_id: "call_1",
+      name: flat,
+      arguments: '{"reason":"hard"}',
+      status: "completed",
+    };
+    const events = [
+      {
+        type: "response.created",
+        response: {
+          id: "resp_1",
+          object: "response",
+          created_at: 1,
+          status: "in_progress",
+          model: "databricks-gpt-test",
+          output: [],
+        },
+      },
+      {
+        type: "response.output_item.added",
+        output_index: 0,
+        item: { ...call, arguments: "", status: "in_progress" },
+      },
+      {
+        type: "response.function_call_arguments.delta",
+        item_id: "fc_1",
+        output_index: 0,
+        delta: call.arguments,
+      },
+      { type: "response.output_item.done", output_index: 0, item: call },
+      {
+        type: "response.completed",
+        response: {
+          id: "resp_1",
+          object: "response",
+          created_at: 1,
+          status: "completed",
+          model: "databricks-gpt-test",
+          output: [call],
+          usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+        },
+      },
+    ];
+    for (const stream of [true, false]) {
+      let upstreamBody: Record<string, unknown> = {};
+      const response = await translateGatewayRequest(
+        { ...route(), clientProtocol: "openai-responses" },
+        {
+          model: "databricks-gpt-test",
+          stream,
+          input: [{ type: "message", role: "user", content: "upgrade" }],
+          tools: [
+            {
+              type: "namespace",
+              name: "mcp__model_upgrade",
+              tools: [
+                {
+                  type: "function",
+                  name: "request_model_upgrade",
+                  description: "Ask for a stronger model.",
+                  parameters: schema,
+                },
+              ],
+            },
+          ],
+        },
+        new AbortController().signal,
+        {
+          client: workspaceClient(),
+          fetch: async (_input, init) => {
+            upstreamBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+            return new Response(
+              events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+              { headers: { "content-type": "text/event-stream" } },
+            );
+          },
+        },
+      );
+      const text = await response.text();
+      const tools = upstreamBody.tools as Array<Record<string, unknown>>;
+      assert.equal(tools[0]?.name, flat, `stream=${stream}`);
+      assert.equal(tools[0]?.description, "Ask for a stronger model.");
+      assert.deepEqual(
+        (tools[0]?.parameters as { properties: unknown }).properties,
+        schema.properties,
+      );
+      assert.doesNotMatch(text, new RegExp(flat), `stream=${stream}`);
+      const items = stream
+        ? text
+            .split("\n")
+            .filter((line) => line.startsWith("data: "))
+            .map((line) => JSON.parse(line.slice(6)) as Record<string, unknown>)
+            .flatMap((event) => [
+              event.item,
+              ...((event.response as { output?: unknown[] })?.output ?? []),
+            ])
+        : (JSON.parse(text) as { output: unknown[] }).output;
+      const calls = items.filter(
+        (item): item is Record<string, unknown> =>
+          typeof item === "object" &&
+          item !== null &&
+          (item as { type?: unknown }).type === "function_call",
+      );
+      assert.ok(calls.length > 0, `stream=${stream} returned a call`);
+      for (const returned of calls) {
+        assert.equal(returned.namespace, "mcp__model_upgrade");
+        assert.equal(returned.name, "request_model_upgrade");
+      }
+    }
+  });
+
   it("translates the conversation of the body it is given, after an earlier decode", async () => {
     let upstreamBody = "";
     // A router decodes the original conversation first; that decode is cached.

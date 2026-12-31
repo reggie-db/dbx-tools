@@ -100,10 +100,117 @@ function sanitizeGeminiToolSchemas(request: Record<string, unknown>): boolean {
     const definition = (tool as Record<string, unknown>).function;
     if (!definition || typeof definition !== "object" || Array.isArray(definition)) continue;
     const parameters = (definition as Record<string, unknown>).parameters;
-    if (!parameters || typeof parameters !== "object") continue;
+    if (!parameters || typeof parameters !== "object" || Array.isArray(parameters)) continue;
     changed = stripSchemaFields(parameters) || changed;
+    changed = relaxGeminiRefLoops(parameters as Record<string, unknown>) || changed;
   }
   return changed;
+}
+
+/**
+ * Copy of a Responses request whose function tool schemas Gemini accepts:
+ * top-level functions and namespace members get the same field stripping as
+ * Chat tools, and their recursive references are relaxed; see
+ * {@link relaxGeminiRefLoops}. Returns `body` when nothing changes.
+ */
+export function sanitizeGeminiResponsesTools(
+  body: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  if (!Array.isArray(body.tools) || !JSON.stringify(body.tools).includes('"parameters"')) {
+    return body;
+  }
+  const tools = structuredClone(body.tools) as unknown[];
+  let changed = false;
+  const sanitize = (tool: unknown) => {
+    if (!tool || typeof tool !== "object" || Array.isArray(tool)) return;
+    const parameters = (tool as Record<string, unknown>).parameters;
+    if (!parameters || typeof parameters !== "object" || Array.isArray(parameters)) return;
+    changed = stripSchemaFields(parameters) || changed;
+    changed = relaxGeminiRefLoops(parameters as Record<string, unknown>) || changed;
+  };
+  for (const tool of tools) {
+    sanitize(tool);
+    const members = (tool as { tools?: unknown } | null)?.tools;
+    if (Array.isArray(members)) members.forEach(sanitize);
+  }
+  return changed ? { ...body, tools } : body;
+}
+
+/**
+ * Gemini accepts a recursive schema only when the loop passes through an
+ * optional field, a nullable value or an array that may be empty. Make each
+ * required field that leads back into a recursive definition optional, and
+ * drop `minItems` from arrays whose items do, so a loop of required fields
+ * (such as a message filter's `and`, `or` and `not`) is accepted. Other
+ * fields keep their constraints. Returns true when the schema changed.
+ */
+export function relaxGeminiRefLoops(schema: Record<string, unknown>): boolean {
+  const definitions = new Map<string, unknown>();
+  for (const key of ["$defs", "definitions"] as const) {
+    const defs = schema[key];
+    if (!defs || typeof defs !== "object" || Array.isArray(defs)) continue;
+    for (const [name, definition] of Object.entries(defs)) {
+      definitions.set(`#/${key}/${name}`, definition);
+    }
+  }
+  if (definitions.size === 0) return false;
+  const recursive = new Set(
+    [...definitions.keys()].filter((ref) => {
+      const seen = new Set<string>();
+      const pending = [...schemaRefs(definitions.get(ref))];
+      while (pending.length > 0) {
+        const next = pending.pop()!;
+        if (next === ref) return true;
+        if (seen.has(next)) continue;
+        seen.add(next);
+        pending.push(...schemaRefs(definitions.get(next)));
+      }
+      return false;
+    }),
+  );
+  if (recursive.size === 0) return false;
+  const loops = (node: unknown) => [...schemaRefs(node)].some((ref) => recursive.has(ref));
+  let changed = false;
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    if (!node || typeof node !== "object") return;
+    const record = node as Record<string, unknown>;
+    const properties = record.properties;
+    if (Array.isArray(record.required) && properties && typeof properties === "object") {
+      const required = record.required.filter(
+        (name) =>
+          !(typeof name === "string" && loops((properties as Record<string, unknown>)[name])),
+      );
+      if (required.length !== record.required.length) {
+        if (required.length > 0) record.required = required;
+        else delete record.required;
+        changed = true;
+      }
+    }
+    if (typeof record.minItems === "number" && record.minItems > 0 && loops(record.items)) {
+      delete record.minItems;
+      changed = true;
+    }
+    Object.values(record).forEach(visit);
+  };
+  visit(schema);
+  return changed;
+}
+
+/** Every local `$ref` target in a schema subtree. */
+function schemaRefs(node: unknown, refs = new Set<string>()): Set<string> {
+  if (Array.isArray(node)) {
+    for (const item of node) schemaRefs(item, refs);
+  } else if (node && typeof node === "object") {
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "$ref" && typeof value === "string") refs.add(value);
+      else schemaRefs(value, refs);
+    }
+  }
+  return refs;
 }
 
 function stripSchemaFields(value: object, preserveKeys = false): boolean {

@@ -218,6 +218,110 @@ describe("FailoverExecutor", () => {
     assert.deepEqual(sent, ["model-1"]);
   });
 
+  it("flattens namespaces for a direct non-GPT model and restores its calls", async () => {
+    const flat = "mcp__model_upgrade__request_model_upgrade";
+    const call = { type: "function_call", call_id: "call_1", name: flat, arguments: "{}" };
+    for (const stream of [true, false]) {
+      const bodies: Array<Record<string, unknown>> = [];
+      globalThis.fetch = Object.assign(
+        async (_input: string | URL | Request, init?: RequestInit) => {
+          bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return stream
+            ? new Response(
+                `data: ${JSON.stringify({ type: "response.output_item.done", item: call })}\n\n`,
+                {
+                  headers: { "content-type": "text/event-stream" },
+                },
+              )
+            : Response.json({ id: "resp_1", object: "response", output: [call] });
+        },
+        originalFetch,
+      );
+      const { executor, request } = setup();
+      const body = namespacedBody();
+      const result = await executor.execute(
+        { strategy: "explicit", candidates: [{ target: target("databricks-gemini-test") }] },
+        request({ body, features: requestedFeatures(body) }),
+      );
+      const text = await result.response.text();
+      assert.equal(result.route.upstreamProtocol, "databricks-responses");
+      assert.deepEqual(
+        (bodies[0]!.tools as Array<Record<string, unknown>>).map((tool) => tool.name),
+        ["exec_command", flat],
+      );
+      const replayed = (bodies[0]!.input as Array<Record<string, unknown>>)[1]!;
+      assert.equal(replayed.name, flat);
+      assert.equal(replayed.namespace, undefined);
+      assert.deepEqual(bodies[0]!.tool_choice, { type: "function", name: flat });
+      assert.doesNotMatch(text, new RegExp(flat), `stream=${stream}`);
+      assert.match(text, /"namespace":"mcp__model_upgrade"/);
+    }
+  });
+
+  it("relaxes recursive tool schemas on a direct Gemini route only", async () => {
+    const recursive = {
+      type: "object",
+      properties: { filter: { $ref: "#/$defs/f" } },
+      $defs: {
+        f: { type: "object", properties: { not: { $ref: "#/$defs/f" } }, required: ["not"] },
+      },
+    };
+    const body = {
+      input: "hi",
+      tools: [{ type: "function", name: "search", parameters: recursive }],
+    };
+    for (const [model, relaxed] of [
+      ["databricks-gemini-test", true],
+      ["databricks-gpt-6-1-sol", false],
+    ] as const) {
+      const bodies: Array<Record<string, unknown>> = [];
+      globalThis.fetch = Object.assign(
+        async (_input: string | URL | Request, init?: RequestInit) => {
+          bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return Response.json({ id: "resp_1", object: "response", output: [] });
+        },
+        originalFetch,
+      );
+      const { executor, request } = setup();
+      await executor.execute(
+        { strategy: "explicit", candidates: [{ target: target(model) }] },
+        request({ body, features: requestedFeatures(body) }),
+      );
+      const sent = JSON.stringify(bodies[0]!.tools);
+      assert.equal(!sent.includes('"required":["not"]'), relaxed, model);
+    }
+    assert.match(
+      JSON.stringify(body.tools),
+      /"required":\["not"\]/,
+      "the client body is not mutated",
+    );
+  });
+
+  it("leaves namespaces on a direct GPT model unchanged", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const call = {
+      type: "function_call",
+      call_id: "call_1",
+      namespace: "mcp__model_upgrade",
+      name: "request_model_upgrade",
+      arguments: "{}",
+    };
+    globalThis.fetch = Object.assign(async (_input: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Response.json({ id: "resp_1", object: "response", output: [call] });
+    }, originalFetch);
+    const { executor, request } = setup();
+    const body = namespacedBody();
+    const result = await executor.execute(
+      { strategy: "explicit", candidates: [{ target: target("databricks-gpt-6-1-sol") }] },
+      request({ body, features: requestedFeatures(body) }),
+    );
+    assert.deepEqual(bodies[0]!.tools, body.tools);
+    assert.deepEqual(bodies[0]!.input, body.input);
+    assert.deepEqual(bodies[0]!.tool_choice, body.tool_choice);
+    assert.deepEqual(((await result.response.json()) as { output: unknown[] }).output, [call]);
+  });
+
   it("skips chain members that cannot read encrypted agent messages", async () => {
     const { executor, request } = setup();
     const body = encryptedAgentBody();
@@ -280,6 +384,42 @@ function forcedBody(toolChoice: unknown): Record<string, unknown> {
     input: "Hello",
     tools: [{ type: "function", name: "lookup", parameters: { type: "object", properties: {} } }],
     tool_choice: toolChoice,
+  };
+}
+
+/** Responses body with a top-level function, a namespace, a replayed namespaced call and a namespaced tool_choice. */
+function namespacedBody(): Record<string, unknown> {
+  return {
+    input: [
+      { type: "message", role: "user", content: "upgrade" },
+      {
+        type: "function_call",
+        call_id: "call_0",
+        namespace: "mcp__model_upgrade",
+        name: "request_model_upgrade",
+        arguments: "{}",
+      },
+      { type: "function_call_output", call_id: "call_0", output: "409" },
+    ],
+    tools: [
+      { type: "function", name: "exec_command", parameters: { type: "object", properties: {} } },
+      {
+        type: "namespace",
+        name: "mcp__model_upgrade",
+        tools: [
+          {
+            type: "function",
+            name: "request_model_upgrade",
+            parameters: { type: "object", properties: { reason: { type: "string" } } },
+          },
+        ],
+      },
+    ],
+    tool_choice: {
+      type: "function",
+      namespace: "mcp__model_upgrade",
+      name: "request_model_upgrade",
+    },
   };
 }
 

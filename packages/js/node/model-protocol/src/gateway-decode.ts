@@ -12,6 +12,8 @@ import {
 } from "@dbx-tools/shared-model";
 import { dynamicTool, jsonSchema, modelMessageSchema, type ModelMessage, type ToolSet } from "ai";
 
+import { flattenNamespacedRequest, namespacedToolNames } from "./tool-namespaces.ts";
+
 /** AI SDK call settings decoded from a gateway request. */
 export interface DecodedGatewayRequest {
   /** Decoded conversation, shared by every decode of the same conversation; do not mutate. */
@@ -142,6 +144,8 @@ const decodedConversations = new WeakMap<
   {
     readonly protocol: ClientProtocol;
     readonly preamble: unknown;
+    /** The request's tools; flat names of replayed namespaced calls derive from them. */
+    readonly tools: unknown;
     readonly messages: readonly ModelMessage[];
   }
 >();
@@ -167,18 +171,42 @@ export function decodeGatewayMessages(
         ? body.system
         : undefined;
   const cached = key ? decodedConversations.get(key) : undefined;
-  if (cached?.protocol === protocol && cached.preamble === preamble) return cached.messages;
+  if (
+    cached?.protocol === protocol &&
+    cached.preamble === preamble &&
+    cached.tools === body.tools
+  ) {
+    return cached.messages;
+  }
   const raw =
     protocol === "openai-responses"
-      ? decodeResponsesMessages(body)
+      ? decodeResponsesMessages(flattenedResponsesBody(body))
       : protocol === "anthropic-messages"
         ? decodeAnthropicMessages(body)
         : decodeChatMessages(body);
   const messages: readonly ModelMessage[] = modelMessageSchema
     .array()
     .parse(pairToolResults(consolidateSystemMessages(raw)));
-  if (key) decodedConversations.set(key, { protocol, preamble, messages });
+  if (key) decodedConversations.set(key, { protocol, preamble, tools: body.tools, messages });
   return messages;
+}
+
+/**
+ * A Responses body with its namespace tools presented as flat functions, as a
+ * translated model sees them; see `tool-namespaces.ts`. Unchanged without any.
+ */
+function flattenedResponsesBody(
+  body: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const names = namespacedToolNames(body);
+  return names ? flattenNamespacedRequest(body, names) : body;
+}
+
+/** Tools a Responses input loaded through `tool_search_output` items. */
+function loadedTools(input: unknown): Record<string, unknown>[] {
+  return arrayRecords(input)
+    .filter((item) => item.type === "tool_search_output")
+    .flatMap((item) => arrayRecords(item.tools));
 }
 
 /** Decode one supported external protocol into AI SDK model messages and tools. */
@@ -186,11 +214,16 @@ export function decodeGatewayRequest(
   protocol: ClientProtocol,
   body: Readonly<Record<string, unknown>>,
 ): DecodedGatewayRequest {
-  const tools = decodeTools(body.tools);
+  const source = protocol === "openai-responses" ? flattenedResponsesBody(body) : body;
+  const tools = decodeTools(
+    protocol === "openai-responses"
+      ? [...arrayRecords(source.tools), ...loadedTools(source.input)]
+      : body.tools,
+  );
   return {
     messages: decodeGatewayMessages(protocol, body),
     tools,
-    ...toolChoiceSetting(body.tool_choice, tools),
+    ...toolChoiceSetting(source.tool_choice, tools),
     ...numberSetting(body, "max_output_tokens", "max_tokens", "max_tokens_to_sample"),
     ...(finiteNumber(body.temperature) !== undefined
       ? { temperature: finiteNumber(body.temperature) }
@@ -348,7 +381,8 @@ function decodeTools(value: unknown): ToolSet {
     const fn = record(entry.function);
     const name = stringValue(fn.name) ?? stringValue(entry.name);
     if (!name) continue;
-    const declaredSchema = record(fn.parameters ?? entry.input_schema);
+    // Chat nests the schema under `function`, Responses keeps it on the tool, Anthropic names it.
+    const declaredSchema = record(fn.parameters ?? entry.parameters ?? entry.input_schema);
     const schema =
       Object.keys(declaredSchema).length > 0
         ? declaredSchema
@@ -362,7 +396,7 @@ function decodeTools(value: unknown): ToolSet {
           : { type: "object", properties: {}, additionalProperties: false };
     tools[name] = dynamicTool({
       description: stringValue(fn.description) ?? stringValue(entry.description),
-      inputSchema: jsonSchema(schema),
+      inputSchema: jsonSchema(objectRootSchema(schema)),
     });
   }
   return tools;
@@ -373,6 +407,54 @@ function decodeTools(value: unknown): ToolSet {
  * named function or custom tool, `allowed_tools`, and Anthropic `auto`, `any`,
  * `tool` and `none`. A named tool the request does not declare is ignored.
  */
+/**
+ * A tool schema whose root is a plain object. Anthropic rejects `oneOf`,
+ * `anyOf` or `allOf` at the root of a tool's input schema, so their object
+ * branches are merged: properties are combined (string `enum` values joined),
+ * and a field stays required only when every branch, or any `allOf` branch,
+ * requires it. The tool still validates the arguments it receives.
+ */
+function objectRootSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  const combinator = (["oneOf", "anyOf", "allOf"] as const).find((key) =>
+    Array.isArray(schema[key]),
+  );
+  if (!combinator) return schema;
+  const defs = { ...record(schema.$defs), ...record(schema.definitions) };
+  const branches = arrayRecords(schema[combinator]).map((branch) => {
+    const ref = stringValue(branch.$ref)?.replace(/^#\/(?:\$defs|definitions)\//, "");
+    return ref ? record(defs[ref]) : branch;
+  });
+  const properties: Record<string, unknown> = { ...record(schema.properties) };
+  for (const branch of branches) {
+    for (const [key, value] of Object.entries(record(branch.properties))) {
+      const existing = record(properties[key]);
+      const incoming = record(value);
+      properties[key] =
+        Array.isArray(existing.enum) && Array.isArray(incoming.enum)
+          ? { ...existing, enum: [...new Set([...existing.enum, ...incoming.enum])] }
+          : (properties[key] ?? value);
+    }
+  }
+  const requiredSets = branches.map(
+    (branch) => new Set(Array.isArray(branch.required) ? branch.required : []),
+  );
+  const required = [
+    ...new Set([
+      ...(Array.isArray(schema.required) ? schema.required : []),
+      ...(combinator === "allOf"
+        ? requiredSets.flatMap((set) => [...set])
+        : [...(requiredSets[0] ?? [])].filter((key) => requiredSets.every((set) => set.has(key)))),
+    ]),
+  ];
+  const { oneOf: _oneOf, anyOf: _anyOf, allOf: _allOf, ...rest } = schema;
+  return {
+    ...rest,
+    type: "object",
+    properties,
+    ...(required.length > 0 ? { required } : {}),
+  };
+}
+
 function toolChoiceSetting(
   value: unknown,
   tools: ToolSet,

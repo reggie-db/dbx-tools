@@ -20,6 +20,12 @@ import {
   type ModelTranslationObservation,
   type RouteFailure,
 } from "@dbx-tools/model";
+import {
+  flattenNamespacedRequest,
+  namespacedToolNames,
+  restoreNamespacedResponse,
+  sanitizeGeminiResponsesTools,
+} from "@dbx-tools/model-protocol";
 import { isRecord, log, sleep } from "@dbx-tools/shared-core";
 import type {
   ClientProtocol,
@@ -459,6 +465,19 @@ export class FailoverExecutor {
         : base,
     );
     const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
+    // A direct Responses route to a model without namespace support gets flat
+    // tools, mapped back to their namespaces in the response; Gemini also gets
+    // tool schemas it accepts.
+    const directResponses =
+      route.upstreamProtocol !== "ai-sdk" && request.protocol === "openai-responses";
+    const names =
+      directResponses && !supportsToolNamespaces(target) ? namespacedToolNames(base) : undefined;
+    const gemini =
+      directResponses && policy.modelFamily(target.modelServiceName ?? target.id) === "gemini";
+    const wire = (body: Readonly<Record<string, unknown>>) => {
+      const flat = names ? flattenNamespacedRequest(body, names) : body;
+      return gemini ? sanitizeGeminiResponsesTools(flat) : flat;
+    };
     const profiles = this.settings.failoverProfiles
       ? request.profiles
       : request.profiles.slice(0, 1);
@@ -475,7 +494,7 @@ export class FailoverExecutor {
     let profile: ModelGatewayProfile | undefined;
     const send = async (selected: ModelGatewayProfile): Promise<Response> => {
       profile = selected;
-      let response = await this.forward(route, adapted.body, selected, request);
+      let response = await this.forward(route, wire(adapted.body), selected, request);
       request.observer?.outcome?.(target, response.status);
       const retryBody = await learnAndAdaptReasoningRetry({
         model: target.id,
@@ -487,7 +506,7 @@ export class FailoverExecutor {
       });
       if (retryBody) {
         await cancel(response);
-        response = await this.forward(route, retryBody, selected, request);
+        response = await this.forward(route, wire(retryBody), selected, request);
         request.observer?.outcome?.(target, response.status);
       }
       return response;
@@ -529,7 +548,13 @@ export class FailoverExecutor {
       };
     }
     const response = result.response;
-    if (response.ok) return { response, route, ...(profile ? { profile } : {}) };
+    if (response.ok) {
+      return {
+        response: names ? await restoreNamespacedResponse(response, names) : response,
+        route,
+        ...(profile ? { profile } : {}),
+      };
+    }
     const failure = classifyRouteFailure(response.status, await failureText(response));
     const retryAfterMs =
       result.retryAfterMs ?? retryAfterHeaderMs(response.headers.get("retry-after")) ?? undefined;
@@ -572,6 +597,16 @@ export class FailoverExecutor {
     if (!indexes) return {};
     return { eligible: (_profile, index) => indexes.includes(index) };
   }
+}
+
+/**
+ * True when the model's own Responses API keeps Codex namespace tools: GPT
+ * models on OpenAI-backed services. Open-weight GPT and other families get
+ * flat functions instead.
+ */
+function supportsToolNamespaces(target: ModelTarget): boolean {
+  const name = target.modelServiceName ?? target.id;
+  return policy.modelFamily(name) === "gpt" && !policy.isOpenWeightsGpt(name);
 }
 
 /** Finish a returned response: repair direct transports and attach routing headers. */
