@@ -1362,7 +1362,7 @@ describe("ModelGateway prompt caching and output limits", () => {
       adaptiveClaude(),
     );
     assert.equal(sent[0]!.path, "/ai-gateway/anthropic/v1/messages");
-    assert.deepEqual(sent[0]!.body.thinking, { type: "adaptive" });
+    assert.deepEqual(sent[0]!.body.thinking, { type: "adaptive", display: "summarized" });
     assert.deepEqual(sent[0]!.body.output_config, { effort: "high" });
   });
 

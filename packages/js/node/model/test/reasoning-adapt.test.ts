@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  adaptiveThinkingFor,
   adaptInferenceReasoning,
   applyReasoningEffort,
   learnAndAdaptReasoningRetry,
   requestedReasoningEffort,
+  requestedThinkingDisplay,
+  thinkingDisplayFor,
+  withThinkingDisplay,
 } from "../src/reasoning-adapt.ts";
 import { clampReasoningEffort } from "../src/reasoning-translation.ts";
 
@@ -348,5 +352,68 @@ describe("reasoning effort protocol matrix", () => {
     for (const protocol of PROTOCOLS) {
       assert.equal(applyReasoningEffort(STALE, undefined, protocol), STALE);
     }
+  });
+});
+
+describe("Claude thinking display", () => {
+  // Display each model gets when the client sets none.
+  const MODELS = [
+    ["databricks-claude-opus-5-6", "summarized"],
+    ["system.ai.claude-opus-5-5", "summarized"],
+    ["databricks-claude-sonnet-5-5", "summarized"],
+    ["databricks-claude-fable-5-1", "summarized"],
+    ["databricks-claude-opus-4-7", "summarized"],
+    ["databricks-claude-sonnet-4-6", "summarized"],
+    ["databricks-claude-haiku-5-5", "summarized"],
+    ["databricks-gpt-5-4", undefined],
+  ] as const;
+  const EFFORTS = [undefined, "none", "low", "high", "max"] as const;
+  const CLIENT_DISPLAYS = [undefined, "omitted", "updates"] as const;
+  const CONTROLS = ["adaptive", "budget", "effort", undefined] as const;
+
+  it("picks summarized for every Claude model and nothing for other families", () => {
+    for (const [model, display] of MODELS) assert.equal(thinkingDisplayFor(model), display, model);
+  });
+
+  for (const [model, expected] of MODELS) {
+    for (const effort of EFFORTS) {
+      for (const client of CLIENT_DISPLAYS) {
+        it(`${model} × effort ${effort} × client display ${client}`, () => {
+          for (const control of CONTROLS) {
+            const thinking = adaptiveThinkingFor(model, control, effort, client);
+            if (control !== "adaptive" || effort === undefined || effort === "none") {
+              assert.equal(thinking, undefined, `${control}`);
+              continue;
+            }
+            const display = client ?? expected;
+            assert.deepEqual(thinking, { type: "adaptive", ...(display ? { display } : {}) });
+          }
+        });
+      }
+    }
+  }
+
+  it("leaves budget, disabled and client-displayed thinking unchanged", () => {
+    const model = "databricks-claude-opus-5-6";
+    for (const thinking of [
+      { type: "enabled", budget_tokens: 2048 },
+      { type: "disabled" },
+      { type: "adaptive", display: "omitted" },
+      undefined,
+      "adaptive",
+    ]) {
+      assert.equal(withThinkingDisplay(thinking, model), thinking);
+    }
+    assert.deepEqual(withThinkingDisplay({ type: "adaptive", blockBinding: {} }, model), {
+      type: "adaptive",
+      blockBinding: {},
+      display: "summarized",
+    });
+  });
+
+  it("reads only displays Anthropic defines", () => {
+    assert.equal(requestedThinkingDisplay({ type: "adaptive", display: "updates" }), "updates");
+    assert.equal(requestedThinkingDisplay({ type: "adaptive", display: "loud" }), undefined);
+    assert.equal(requestedThinkingDisplay("adaptive"), undefined);
   });
 });

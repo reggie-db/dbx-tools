@@ -10,6 +10,8 @@ import type {
 } from "@dbx-tools/shared-model";
 import type { GatewayRoute, ModelCapabilities } from "@dbx-tools/shared-model-gateway";
 
+// oxlint-disable-next-line dbx-tools/no-relative-packages -- Reuse the model package's deterministic catalog fixture.
+import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 import { isProfileUnavailableError } from "../src/profile-fallback.ts";
 import { translateGatewayRequest } from "../src/translation.ts";
 import {
@@ -210,6 +212,87 @@ describe("model gateway translation", () => {
     };
     const anthropic = (await translate("anthropic", "openai-responses", serial)).sent[0]!.body;
     assert.deepEqual(anthropic.tool_choice, { type: "auto", disable_parallel_tool_use: true });
+  });
+
+  it("streams an adaptive Claude's thinking to a Responses client as a reasoning summary", async () => {
+    const id = "databricks-claude-opus-5-6";
+    const catalog = fixtureCatalogRecord(id, {
+      capabilities: {
+        ...fixtureCatalogRecord("base").capabilities,
+        reasoning: { supported: true, mode: "adaptive", effort: ["low", "high", "max"] },
+      },
+    });
+    const { sent, fetch } = scriptedUpstream(() =>
+      eventResponse([
+        {
+          type: "message_start",
+          message: {
+            id: "msg_1",
+            type: "message",
+            role: "assistant",
+            model: "upstream",
+            content: [],
+            stop_reason: null,
+            stop_sequence: null,
+            usage: { input_tokens: 9, output_tokens: 1 },
+          },
+        },
+        {
+          type: "content_block_start",
+          index: 0,
+          content_block: { type: "thinking", thinking: "" },
+        },
+        {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "thinking_delta", thinking: "Checking the files." },
+        },
+        {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "signature_delta", signature: "s" },
+        },
+        { type: "content_block_stop", index: 0 },
+        { type: "content_block_start", index: 1, content_block: { type: "text", text: "" } },
+        { type: "content_block_delta", index: 1, delta: { type: "text_delta", text: "ok" } },
+        { type: "content_block_stop", index: 1 },
+        {
+          type: "message_delta",
+          delta: { stop_reason: "end_turn", stop_sequence: null },
+          usage: { output_tokens: 4 },
+        },
+        { type: "message_stop" },
+      ]),
+    );
+    const route: GatewayRoute = {
+      clientProtocol: "openai-responses",
+      upstreamProtocol: "ai-sdk",
+      upstreamModel: id,
+      translateRequest: true,
+      translateResponse: true,
+      target: {
+        id,
+        aliases: [id],
+        displayName: id,
+        capabilities: { ...CAPABILITIES, anthropic: true },
+        reasoningEfforts: ["low", "high", "max"],
+        endpoint: { name: id, catalog },
+      },
+    };
+    const response = await translateGatewayRequest(
+      route,
+      { model: id, input: "Hello", stream: true, reasoning: { effort: "high" } },
+      new AbortController().signal,
+      { client: workspaceClient(), fetch },
+    );
+    const events = streamedEvents(await response.text());
+
+    assert.deepEqual(sent[0]!.body.thinking, { type: "adaptive", display: "summarized" });
+    const deltas = events.filter(({ type }) => type === "response.reasoning_summary_text.delta");
+    assert.deepEqual(
+      deltas.map(({ delta }) => delta),
+      ["Checking the files."],
+    );
   });
 
   it("does not force a tool call when no tool can be sent", async () => {

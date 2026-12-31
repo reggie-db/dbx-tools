@@ -422,7 +422,7 @@ describe("Databricks AI SDK provider", () => {
         providerOptions: { anthropic: { thinking: { type: "enabled", budgetTokens: 2048 } } },
       });
       assert.equal(bodies.length, 1);
-      assert.deepEqual(bodies[0]!.thinking, { type: "adaptive" });
+      assert.deepEqual(bodies[0]!.thinking, { type: "adaptive", display: "summarized" });
       assert.doesNotMatch(JSON.stringify(bodies[0]!.messages), /Respond/);
       if (toolChoice === "auto") assert.deepEqual(bodies[0]!.tool_choice, { type: "auto" });
     }

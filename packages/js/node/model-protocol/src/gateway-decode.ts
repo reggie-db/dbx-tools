@@ -4,7 +4,11 @@
  * @module
  */
 
-import { requestedReasoningEffort } from "@dbx-tools/model";
+import {
+  requestedReasoningEffort,
+  requestedThinkingDisplay,
+  type ThinkingDisplay,
+} from "@dbx-tools/model";
 import { isRecord } from "@dbx-tools/shared-core";
 import {
   ReasoningEffortSchema,
@@ -52,6 +56,8 @@ export interface DecodedGatewayRequest {
   readonly temperature?: number;
   readonly topP?: number;
   readonly reasoningEffort?: ReasoningEffort;
+  /** Anthropic `thinking.display` the client set. */
+  readonly thinkingDisplay?: ThinkingDisplay;
   /** Structured output the client asked for. */
   readonly responseFormat?: GatewayResponseFormat;
   /** False when the client allows only one tool call per turn. */
@@ -96,6 +102,7 @@ export function decodeGatewayRequest(
       ? [source.tools, ...loadedToolLists(source.input)].flatMap(records)
       : records(source.tools),
   );
+  const thinkingDisplay = requestedThinkingDisplay(body.thinking);
   return {
     messages: cachedMessages(protocol, body, () => source),
     tools,
@@ -106,6 +113,7 @@ export function decodeGatewayRequest(
     temperature: finiteNumber(body.temperature),
     topP: finiteNumber(body.top_p),
     reasoningEffort: ReasoningEffortSchema.safeParse(requestedReasoningEffort(body)).data,
+    ...(thinkingDisplay ? { thinkingDisplay } : {}),
     responseFormat: parseResponseFormat(body),
     parallelToolCalls: disablesParallelTools(body) ? false : undefined,
     ...toolChoiceSetting(parseToolChoice(source.tool_choice), tools),

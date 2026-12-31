@@ -17,6 +17,7 @@ import {
   modelDefaultReasoningEffortFor,
   modelReasoningEffortsFor,
 } from "./metadata.ts";
+import { ModelFamily, modelFamily, type ReasoningControl } from "./policy.ts";
 import {
   adaptRequestReasoning,
   adaptRequestReasoningEffort,
@@ -27,6 +28,60 @@ import {
 
 /** A model request body in any client protocol. */
 type RequestBody = Readonly<Record<string, unknown>>;
+
+/** How Anthropic adaptive thinking appears in a response. */
+export type ThinkingDisplay = "omitted" | "summarized" | "updates";
+
+const THINKING_DISPLAYS: ReadonlySet<unknown> = new Set(["omitted", "summarized", "updates"]);
+
+/**
+ * Display that keeps Claude's adaptive thinking visible while it streams.
+ *
+ * Since Opus 4.7, Claude omits thinking text unless asked, so a client sees
+ * nothing until the answer or a tool call starts. Every Claude model gets
+ * `summarized`. Databricks accepts `updates` with its beta header, but on
+ * Opus 5.6 it streams thinking blocks with empty text, with or without tools
+ * (checked 2026-12-31), so it leaves the turn as silent as `omitted`.
+ * Undefined for models other than Claude.
+ */
+export function thinkingDisplayFor(model: string): "summarized" | undefined {
+  return modelFamily(model) === ModelFamily.Claude ? "summarized" : undefined;
+}
+
+/** The display a client set on Anthropic `thinking`, when it is one Anthropic defines. */
+export function requestedThinkingDisplay(thinking: unknown): ThinkingDisplay | undefined {
+  if (!isRecord(thinking) || !THINKING_DISPLAYS.has(thinking.display)) return undefined;
+  return thinking.display as ThinkingDisplay;
+}
+
+/**
+ * Anthropic `thinking` for a call to `model` that asks for `effort`: adaptive,
+ * with the client's display or the one {@link thinkingDisplayFor} picks, when
+ * the model documents adaptive control and the effort is not `none`. Undefined
+ * otherwise; budgeted thinking needs a token budget the call does not carry.
+ */
+export function adaptiveThinkingFor(
+  model: string,
+  control: ReasoningControl | undefined,
+  effort: unknown,
+  display?: ThinkingDisplay,
+): { readonly type: "adaptive"; readonly display?: ThinkingDisplay } | undefined {
+  if (control !== "adaptive" || effort === undefined || effort === "none") return undefined;
+  return withThinkingDisplay({ type: "adaptive", ...(display ? { display } : {}) }, model);
+}
+
+/**
+ * Give adaptive `thinking` the display {@link thinkingDisplayFor} picks for
+ * `model`. A display the client set is kept, and budget, disabled or other
+ * thinking is returned unchanged.
+ */
+export function withThinkingDisplay<T>(thinking: T, model: string): T {
+  if (!isRecord(thinking) || thinking.type !== "adaptive" || Object.hasOwn(thinking, "display")) {
+    return thinking;
+  }
+  const display = thinkingDisplayFor(model);
+  return display ? ({ ...thinking, display } as T) : thinking;
+}
 
 const logger = log.logger("model/reasoning");
 const INVALID_ENCRYPTED_REASONING_PATTERN =

@@ -6,7 +6,12 @@
  */
 
 import { getExecutionContext, type WorkspaceClient } from "@databricks/appkit";
-import { invoke, policy, type ModelTranslationObservation } from "@dbx-tools/model";
+import {
+  invoke,
+  policy,
+  adaptiveThinkingFor,
+  type ModelTranslationObservation,
+} from "@dbx-tools/model";
 import {
   collectGeneration,
   createDatabricksLanguageModel,
@@ -229,17 +234,25 @@ const ANTHROPIC_EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 function providerOptions(
   { target }: GatewayRoute,
   protocol: DatabricksLanguageModelProtocol,
-  { reasoningEffort: effort, parallelToolCalls, responseFormat }: DecodedGatewayRequest,
+  {
+    reasoningEffort: effort,
+    thinkingDisplay,
+    parallelToolCalls,
+    responseFormat,
+  }: DecodedGatewayRequest,
 ): NonNullable<Parameters<typeof streamText>[0]["providerOptions"]> {
   if (protocol === "anthropic") {
-    const adaptive =
-      effort !== undefined &&
-      effort !== "none" &&
-      policy.reasoningControl(target.endpoint) === "adaptive";
+    const thinking = adaptiveThinkingFor(
+      target.id,
+      policy.reasoningControl(target.endpoint),
+      effort,
+      thinkingDisplay,
+    );
     return {
       anthropic: {
-        ...(adaptive ? { thinking: { type: "adaptive" } } : {}),
-        ...(adaptive && ANTHROPIC_EFFORTS.has(effort) ? { effort } : {}),
+        // Without a display, Claude streams no thinking text, and a long turn looks frozen.
+        ...(thinking ? { thinking } : {}),
+        ...(thinking && effort && ANTHROPIC_EFFORTS.has(effort) ? { effort } : {}),
         ...(parallelToolCalls === false ? { disableParallelToolUse: true } : {}),
       },
     };
