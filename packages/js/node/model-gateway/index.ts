@@ -6,7 +6,7 @@ export const PACKAGE_IDENTIFIER = "@dbx-tools/model-gateway";
 export const PACKAGE_VERSION = "0.11.125";
 export * as routes from "./src/routes.ts";
 export * as server from "./src/server.ts";
-export { modelGatewayHttpRoutes, sendHealth, sendEvents, sendAiDecideDecision, sendAiDecideSession, sendAiDecideUpgrade, sendModels, sendInference } from "./src/routes.ts";
+export { isCodexRequest, modelGatewayHttpRoutes, sendHealth, sendEvents, sendAiDecideDecision, sendAiDecideSession, sendAiDecideUpgrade, sendModels, sendInference } from "./src/routes.ts";
 export type { ModelGatewayHttpRoute } from "./src/routes.ts";
 export { modelGatewayServerOptions, gatewayBearerMiddleware, registerModelGatewayRoutes, startModelGateway } from "./src/server.ts";
 export type { GatewayAccessOptions } from "./src/server.ts";

@@ -381,7 +381,11 @@ export class ModelGateway {
           "Databricks AI Decide is required but unavailable for the active workspace identity",
         );
       }
-      if (enabled) virtual.push(...aiDecideModels(routable));
+      // A failed probe does not stop ai-decide-* requests when fail-open routes them to the
+      // tier default, so keep advertising them: clients such as Codex read context limits
+      // from this list and fall back to small defaults for unlisted models.
+      const servable = enabled || (this.settings.aiDecideFailOpen && routable.length > 0);
+      if (servable) virtual.push(...aiDecideModels(routable));
     }
     const chains = await this.chainModels(all);
     const leading = virtualQuery

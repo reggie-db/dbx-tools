@@ -224,6 +224,32 @@ describe("ModelGateway model discovery", () => {
     );
   });
 
+  it("keeps ai-decide models listed when the probe fails and fail-open can serve them", async () => {
+    const targets = [chainTarget("model-1"), chainTarget("model-2")];
+    const registry: ModelRegistry = {
+      async list() {
+        return targets;
+      },
+      async search() {
+        return targets;
+      },
+      async resolve(query) {
+        return targets.find((target) => target.id === query);
+      },
+      async refresh() {},
+    };
+    // No profile identity, so the availability probe reports AI Decide as unavailable.
+    const slugs = async (options: ModelGatewayOptions) =>
+      CodexModelListResponseSchema.parse(
+        await new ModelGateway(options, registry).models(true),
+      ).models.map((model) => model.slug);
+
+    assert.ok((await slugs({})).includes(`databricks/${aiDecideModelId("auto")}`));
+    assert.ok(
+      !(await slugs({ aiDecideFailOpen: false })).some((slug) => slug.includes("ai-decide")),
+    );
+  });
+
   it("publishes overlapping chain capabilities, modalities, defaults and minimum token limits", async () => {
     const members = [
       chainTarget("model-1"),

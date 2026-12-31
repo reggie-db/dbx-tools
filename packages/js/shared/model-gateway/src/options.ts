@@ -222,7 +222,7 @@ const { probabilityMargin, confidenceThreshold } = AiDecideUncertaintyPolicySche
 
 const ModelGatewayRuntimeOptionsShape = {
   aiDecide: RouterModeSchema.default("auto").describe(
-    "AI Decide mode: auto advertises ai-decide-* only when available, true requires it, and false disables it.",
+    "AI Decide mode: auto advertises ai-decide-* when available or when aiDecideFailOpen can serve them, true requires it, and false disables it.",
   ),
   aiDecideAffinity: AiDecideAffinitySchema.default("session"),
   aiDecideSubagentScope: AiDecideSubagentScopeSchema.default("session"),

@@ -18,6 +18,7 @@ import type express from "express";
 import { AiDecideRouterService, ModelGateway, ModelGatewayError } from "@dbx-tools/model-runtime";
 import type { ModelRegistry } from "@dbx-tools/model-runtime";
 import {
+  isCodexRequest,
   sendAiDecideDecision,
   sendAiDecideSession,
   sendAiDecideUpgrade,
@@ -45,6 +46,18 @@ function assertNoPromptFields(value: unknown): void {
 }
 
 describe("model gateway Express lifecycle", () => {
+  it("detects Codex requests from Originator before client_version", () => {
+    const detects = (originator?: string, query: Record<string, unknown> = {}) => {
+      const request = new MockRequest(query);
+      if (originator) request.headers.originator = originator;
+      return isCodexRequest(request as unknown as express.Request);
+    };
+    assert.equal(detects("OpenAI-CoDeX-CLI"), true);
+    assert.equal(detects("openai-cli"), false);
+    assert.equal(detects(undefined, { client_version: "0.1.0" }), true);
+    assert.equal(detects(undefined, { client_version: "  " }), false);
+  });
+
   it("measures terminal latency at response finish rather than headers or the first chunk", async () => {
     let clock = 10;
     let source!: ReadableStreamDefaultController<Uint8Array>;

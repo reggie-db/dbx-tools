@@ -35,7 +35,7 @@ export { DatabricksModelRegistry } from "./src/registry.ts";
 export type { ModelRegistryResolveOptions, ModelRegistry, ModelRegistryOptions } from "./src/registry.ts";
 export { RouteRecordCache, RoutingSessionSchema, clientSessionIdentity, promptCacheKey, routingSession, sha256, principalIdentity } from "./src/route-affinity.ts";
 export type { GatewayIdentity, RouteStore, RouteRecordCacheOptions, RouteLoadOptions, RoutingSession, ClientSessionIdentity } from "./src/route-affinity.ts";
-export { UnsupportedGatewayFeatureError, resolveRoute, responsesRoutes, requestedFeatures, isCodexRequest } from "./src/router.ts";
+export { UnsupportedGatewayFeatureError, resolveRoute, responsesRoutes, requestedFeatures } from "./src/router.ts";
 export { translateGatewayRequest, createGatewayLanguageModel } from "./src/translation.ts";
 export type { TranslationOptions } from "./src/translation.ts";
 export { fetchDatabricks, directDatabricksRequestBody, gatewayResponseHeaders, repairDatabricksResponse } from "./src/transport.ts";

@@ -14,7 +14,6 @@ import type {
   ResolveRouteInput,
   UpstreamProtocol,
 } from "@dbx-tools/shared-model-gateway";
-import type express from "express";
 
 /** Error returned when preserving a requested protocol feature is impossible. */
 export class UnsupportedGatewayFeatureError extends Error {
@@ -233,13 +232,6 @@ export function requestedFeatures(body: Readonly<Record<string, unknown>>): Requ
       : {}),
     ...(containsEncryptedAgentMessage(body.input) ? { encryptedAgentMessages: true } : {}),
   };
-}
-
-/** Return whether a request selects Codex compatibility behavior. */
-export function isCodexRequest(request: express.Request): boolean {
-  if (request.header("originator")?.toLowerCase().includes("codex") === true) return true;
-  const clientVersion = request.query.client_version;
-  return typeof clientVersion === "string" && clientVersion.trim().length > 0;
 }
 
 function directRoute(

@@ -5,9 +5,7 @@ import type {
   ModelTarget,
   RequestedFeatures,
 } from "@dbx-tools/shared-model-gateway";
-import type express from "express";
 import {
-  isCodexRequest,
   requestedFeatures,
   resolveRoute,
   UnsupportedGatewayFeatureError,
@@ -126,13 +124,6 @@ describe("model gateway routing", () => {
       target,
     });
     assert.equal(responses.upstreamProtocol, "ai-sdk");
-  });
-
-  it("detects Codex requests from Originator before client_version", () => {
-    assert.equal(isCodexRequest(request({ originator: "OpenAI-CoDeX-CLI" })), true);
-    assert.equal(isCodexRequest(request({ originator: "openai-cli" })), false);
-    assert.equal(isCodexRequest(request({}, { client_version: "0.1.0" })), true);
-    assert.equal(isCodexRequest(request({}, { client_version: "  " })), false);
   });
 
   it("uses the Unity Gateway Codex fast path for model-service slugs", () => {
@@ -514,18 +505,6 @@ describe("model gateway routing", () => {
     );
   });
 });
-
-function request(
-  headers: Readonly<Record<string, string>> = {},
-  query: Readonly<Record<string, unknown>> = {},
-): express.Request {
-  return {
-    header(name: string): string | undefined {
-      return headers[name.toLowerCase()];
-    },
-    query,
-  } as express.Request;
-}
 
 function fixtureTarget(capabilities: Partial<ModelCapabilities>, family = "gpt"): ModelTarget {
   return {

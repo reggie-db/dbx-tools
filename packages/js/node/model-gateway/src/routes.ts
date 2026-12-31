@@ -37,7 +37,6 @@ import type express from "express";
 import {
   ModelGateway,
   ModelGatewayError,
-  isCodexRequest,
   UnsupportedGatewayFeatureError,
 } from "@dbx-tools/model-runtime";
 
@@ -58,6 +57,13 @@ const INFERENCE_PROTOCOLS = {
   messages: "anthropic-messages",
   embeddings: "openai-embeddings",
 } as const satisfies Partial<Record<keyof typeof MODEL_GATEWAY_ROUTES, ClientProtocol>>;
+
+/** Return whether a request selects Codex compatibility behavior. */
+export function isCodexRequest(request: express.Request): boolean {
+  if (request.header("originator")?.toLowerCase().includes("codex") === true) return true;
+  const clientVersion = request.query.client_version;
+  return typeof clientVersion === "string" && clientVersion.trim().length > 0;
+}
 
 /** Routes `gateway` serves. The event feed is absent unless the gateway enables it. */
 export function modelGatewayHttpRoutes(gateway: ModelGateway): readonly ModelGatewayHttpRoute[] {
