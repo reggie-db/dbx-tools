@@ -8,6 +8,12 @@
  * presented as its own function under a provider-safe flat name, and returned
  * calls are mapped back to the original namespace and name.
  *
+ * Codex can also defer MCP tools behind its own `tool_search` tool, which it
+ * runs itself (`execution: "client"`). Those models get it as a function too:
+ * a returned call goes back as a `tool_search_call`, a replayed search becomes
+ * a function call and its result, and the tools a search loaded become
+ * callable functions.
+ *
  * One {@link NamespacedToolNames} map is built per request and used for the
  * tools, replayed calls, `tool_choice`, `allowed_tools` and tools loaded
  * through `tool_search_output`, then for the response.
@@ -33,7 +39,12 @@ export interface NamespacedToolNames {
   readonly flatByMember: ReadonlyMap<string, string>;
   /** Original member for each flat function name. */
   readonly memberByFlat: ReadonlyMap<string, NamespacedToolMember>;
+  /** Function name for Codex's client `tool_search` tool, when the request offers it. */
+  readonly toolSearch?: string;
 }
+
+/** Function name preferred for Codex's client `tool_search` tool. */
+const TOOL_SEARCH_FUNCTION = "tool_search";
 
 /**
  * Build the flat names for every namespace member in a Responses body: its
@@ -46,8 +57,10 @@ export function namespacedToolNames(
   const lists = [body.tools, ...loadedToolLists(body.input)];
   const reserved = new Set<string>();
   const members: NamespacedToolMember[] = [];
+  let searchable = false;
   for (const list of lists) {
     for (const tool of records(list)) {
+      if (tool.type === "tool_search") searchable = true;
       const name = stringValue(tool.name);
       if (!name) continue;
       if (tool.type !== "namespace") {
@@ -60,9 +73,15 @@ export function namespacedToolNames(
       }
     }
   }
-  if (members.length === 0) return undefined;
+  if (members.length === 0 && !searchable) return undefined;
   const flatByMember = new Map<string, string>();
   const memberByFlat = new Map<string, NamespacedToolMember>();
+  const toolSearch = searchable
+    ? reserved.has(TOOL_SEARCH_FUNCTION)
+      ? providerSafeName(TOOL_SEARCH_FUNCTION, "tool_search")
+      : TOOL_SEARCH_FUNCTION
+    : undefined;
+  if (toolSearch) reserved.add(toolSearch);
   for (const member of members) {
     const key = memberKey(member);
     if (flatByMember.has(key)) continue;
@@ -73,7 +92,7 @@ export function namespacedToolNames(
     flatByMember.set(key, flat);
     memberByFlat.set(flat, member);
   }
-  return { flatByMember, memberByFlat };
+  return { flatByMember, memberByFlat, ...(toolSearch ? { toolSearch } : {}) };
 }
 
 /** Key for one member in {@link NamespacedToolNames.flatByMember}. */
@@ -97,6 +116,18 @@ export function flatToolName(
 export function flattenNamespaceToolList(list: unknown, names: NamespacedToolNames): unknown {
   if (!Array.isArray(list)) return list;
   return list.flatMap((tool) => {
+    if (isRecord(tool) && tool.type === "tool_search" && names.toolSearch) {
+      return [
+        {
+          type: "function",
+          name: names.toolSearch,
+          ...(tool.description !== undefined ? { description: tool.description } : {}),
+          parameters: isRecord(tool.parameters)
+            ? tool.parameters
+            : { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+        },
+      ];
+    }
     if (!isRecord(tool) || tool.type !== "namespace") return [tool];
     const namespace = stringValue(tool.name);
     return records(tool.tools).flatMap((member) => {
@@ -114,13 +145,45 @@ export function flattenNamespacedRequest(
   body: Readonly<Record<string, unknown>>,
   names: NamespacedToolNames,
 ): Readonly<Record<string, unknown>> {
+  // Tools a client tool search loaded become regular functions beside the request's own.
+  const loaded = names.toolSearch
+    ? loadedToolLists(body.input).flatMap(
+        (list) => flattenNamespaceToolList(list, names) as unknown[],
+      )
+    : [];
+  const tools = Array.isArray(body.tools)
+    ? (flattenNamespaceToolList(body.tools, names) as unknown[])
+    : undefined;
+  const merged =
+    tools || loaded.length > 0 ? uniqueByName([...(tools ?? []), ...loaded]) : undefined;
   return {
     ...body,
-    ...(Array.isArray(body.tools) ? { tools: flattenNamespaceToolList(body.tools, names) } : {}),
+    ...(merged ? { tools: merged } : {}),
     ...(Array.isArray(body.input)
       ? {
           input: body.input.map((item) => {
             if (!isRecord(item)) return item;
+            if (names.toolSearch && item.type === "tool_search_call") {
+              return {
+                type: "function_call",
+                call_id: item.call_id,
+                name: names.toolSearch,
+                arguments: JSON.stringify(isRecord(item.arguments) ? item.arguments : {}),
+              };
+            }
+            if (names.toolSearch && item.type === "tool_search_output") {
+              const found = (flattenNamespaceToolList(item.tools, names) as unknown[]).flatMap(
+                (tool) => (isRecord(tool) && stringValue(tool.name) ? [tool.name] : []),
+              );
+              return {
+                type: "function_call_output",
+                call_id: item.call_id,
+                output:
+                  found.length > 0
+                    ? `Loaded tools, now callable: ${found.join(", ")}`
+                    : "No matching tools were found.",
+              };
+            }
             if (item.type === "tool_search_output" && Array.isArray(item.tools)) {
               return { ...item, tools: flattenNamespaceToolList(item.tools, names) };
             }
@@ -141,6 +204,23 @@ export function flattenNamespacedRequest(
 /** Map a flat function call item back to its namespace and member name. */
 export function restoreNamespacedItem(item: unknown, names: NamespacedToolNames): unknown {
   if (!isRecord(item) || item.type !== "function_call") return item;
+  if (names.toolSearch && item.name === names.toolSearch) {
+    let parsed: unknown;
+    try {
+      parsed =
+        typeof item.arguments === "string" && item.arguments ? JSON.parse(item.arguments) : {};
+    } catch {
+      parsed = {};
+    }
+    return {
+      type: "tool_search_call",
+      ...(item.id !== undefined ? { id: item.id } : {}),
+      call_id: item.call_id,
+      ...(item.status !== undefined ? { status: item.status } : {}),
+      execution: "client",
+      arguments: isRecord(parsed) ? parsed : {},
+    };
+  }
   const member = names.memberByFlat.get(stringValue(item.name) ?? "");
   return member ? { ...item, namespace: member.namespace, name: member.name } : item;
 }
@@ -176,23 +256,43 @@ export function restoreNamespacedResponsesStream(
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = "";
+  // A tool_search_call carries its arguments whole, so its argument events are dropped.
+  const searchItems = new Set<string>();
+  const rewriteEvent = (event: string): string | undefined => {
+    const lines = event.split("\n");
+    const index = lines.findIndex((line) => line.startsWith("data:"));
+    const data = index < 0 ? "" : lines[index]!.slice(5).trimStart();
+    if (!data.startsWith("{")) return event;
+    try {
+      const parsed = JSON.parse(data) as unknown;
+      if (!isRecord(parsed)) return event;
+      const type = stringValue(parsed.type) ?? "";
+      if (type.startsWith("response.function_call_arguments.")) {
+        if (searchItems.has(stringValue(parsed.item_id) ?? "")) return undefined;
+      }
+      if (
+        names.toolSearch &&
+        isRecord(parsed.item) &&
+        parsed.item.type === "function_call" &&
+        parsed.item.name === names.toolSearch &&
+        stringValue(parsed.item.id)
+      ) {
+        searchItems.add(String(parsed.item.id));
+      }
+      const restored = restoreNamespacedResponsesEvent(parsed, names);
+      if (restored === parsed) return event;
+      lines[index] = `data: ${JSON.stringify(restored)}`;
+      return lines.join("\n");
+    } catch {
+      return event;
+    }
+  };
   const rewrite = (frame: string): string =>
     frame
-      .split("\n")
-      .map((line) => {
-        if (!line.startsWith("data:")) return line;
-        const data = line.slice(5).trimStart();
-        if (!data.startsWith("{")) return line;
-        try {
-          const parsed = JSON.parse(data) as unknown;
-          if (!isRecord(parsed)) return line;
-          const restored = restoreNamespacedResponsesEvent(parsed, names);
-          return restored === parsed ? line : `data: ${JSON.stringify(restored)}`;
-        } catch {
-          return line;
-        }
-      })
-      .join("\n");
+      .split("\n\n")
+      .map((event) => (event ? rewriteEvent(event) : event))
+      .filter((event): event is string => event !== undefined)
+      .join("\n\n");
   return body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
@@ -286,6 +386,18 @@ function providerSafeName(name: string, salt?: string): string {
     .digest("hex")
     .slice(0, 8);
   return `${safe.slice(0, MAX_FUNCTION_NAME_LENGTH - hash.length - 1)}_${hash}`;
+}
+
+/** Tools with a name kept once, first occurrence first; unnamed tools are kept as they are. */
+function uniqueByName(tools: readonly unknown[]): unknown[] {
+  const seen = new Set<string>();
+  return tools.filter((tool) => {
+    const name = isRecord(tool) ? stringValue(tool.name) : undefined;
+    if (!name) return true;
+    if (seen.has(name)) return false;
+    seen.add(name);
+    return true;
+  });
 }
 
 function loadedToolLists(input: unknown): unknown[] {

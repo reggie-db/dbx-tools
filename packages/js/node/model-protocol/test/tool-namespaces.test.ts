@@ -306,3 +306,143 @@ describe("gateway decode of namespaced tools", () => {
     assert.deepEqual(schema.required.sort(), ["action", "id"]);
   });
 });
+
+describe("client tool search for models without it", () => {
+  const toolSearch = {
+    type: "tool_search",
+    execution: "client",
+    description: "Searches deferred tools.",
+    parameters: {
+      type: "object",
+      properties: { query: { type: "string" }, limit: { type: "number" } },
+      required: ["query"],
+    },
+  };
+  const peopleNamespace = {
+    type: "namespace",
+    name: "mcp__people",
+    tools: [
+      {
+        type: "function",
+        name: "people_search",
+        description: "Find people.",
+        parameters: { type: "object", properties: { query: { type: "string" } } },
+      },
+    ],
+  };
+  const searched = {
+    input: [
+      { type: "message", role: "user", content: "list racetrac folks" },
+      {
+        type: "tool_search_call",
+        id: "tsc_1",
+        call_id: "call_s",
+        status: "completed",
+        execution: "client",
+        arguments: { query: "people" },
+      },
+      {
+        type: "tool_search_output",
+        id: "tso_1",
+        call_id: "call_s",
+        status: "completed",
+        execution: "client",
+        tools: [peopleNamespace],
+      },
+    ],
+    tools: [toolSearch],
+  };
+
+  it("offers tool_search as a function and loaded tools as callable functions", () => {
+    const names = namespacedToolNames(searched)!;
+    assert.ok(names);
+    const flat = flattenNamespacedRequest(searched, names);
+    const tools = flat.tools as Array<Record<string, unknown>>;
+    assert.deepEqual(tools[0], {
+      type: "function",
+      name: "tool_search",
+      description: "Searches deferred tools.",
+      parameters: toolSearch.parameters,
+    });
+    assert.equal(tools[1]!.name, "mcp__people__people_search");
+    assert.equal(tools[1]!.description, "Find people.");
+    const input = flat.input as Array<Record<string, unknown>>;
+    assert.deepEqual(input[1], {
+      type: "function_call",
+      call_id: "call_s",
+      name: "tool_search",
+      arguments: '{"query":"people"}',
+    });
+    assert.equal(input[2]!.type, "function_call_output");
+    assert.equal(input[2]!.call_id, "call_s");
+    assert.match(String(input[2]!.output), /mcp__people__people_search/);
+    const decoded = decodeGatewayRequest("openai-responses", searched);
+    assert.deepEqual(Object.keys(decoded.tools).sort(), [
+      "mcp__people__people_search",
+      "tool_search",
+    ]);
+  });
+
+  it("returns a tool_search function call to Codex as a client tool_search_call", async () => {
+    const names = namespacedToolNames(searched)!;
+    const call = {
+      type: "function_call",
+      id: "fc_9",
+      call_id: "call_9",
+      name: "tool_search",
+      arguments: '{"query":"people","limit":5}',
+      status: "completed",
+    };
+    assert.deepEqual(
+      restoreNamespacedResponsesEvent({ type: "response.output_item.done", item: call }, names),
+      {
+        type: "response.output_item.done",
+        item: {
+          type: "tool_search_call",
+          id: "fc_9",
+          call_id: "call_9",
+          status: "completed",
+          execution: "client",
+          arguments: { query: "people", limit: 5 },
+        },
+      },
+    );
+    const frames = [
+      {
+        type: "response.output_item.added",
+        output_index: 0,
+        item: { ...call, arguments: "", status: "in_progress" },
+      },
+      {
+        type: "response.function_call_arguments.delta",
+        item_id: "fc_9",
+        output_index: 0,
+        delta: call.arguments,
+      },
+      {
+        type: "response.function_call_arguments.done",
+        item_id: "fc_9",
+        output_index: 0,
+        arguments: call.arguments,
+      },
+      { type: "response.output_item.done", output_index: 0, item: call },
+    ]
+      .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+      .join("");
+    const restored = await restoreNamespacedResponse(
+      new Response(frames, { headers: { "content-type": "text/event-stream" } }),
+      names,
+    );
+    const events = (await restored.text())
+      .split("\n")
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice(6)) as Record<string, any>);
+    assert.deepEqual(
+      events.map((event) => event.type),
+      ["response.output_item.added", "response.output_item.done"],
+    );
+    assert.equal(events[0]!.item.type, "tool_search_call");
+    assert.deepEqual(events[0]!.item.arguments, {});
+    assert.deepEqual(events[1]!.item.arguments, { query: "people", limit: 5 });
+  });
+});

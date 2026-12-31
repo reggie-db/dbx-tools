@@ -628,6 +628,12 @@ responses. The same mapping applies to replayed calls, `tool_choice`,
 `allowed_tools` and tools loaded through `tool_search_output`. Clashing,
 duplicate and overlong names get a short stable suffix.
 
+AI Decide and Smart Router models advertise Codex tool search, so Codex sends
+MCP tools only after the model searches for them with its own `tool_search`
+tool. For the same models, `tool_search` is offered as a function, a returned
+call goes back to Codex as a `tool_search_call`, and the tools Codex loads
+become callable functions on the next request.
+
 Two schema changes keep those tools usable. Translated routes merge a root
 `oneOf`, `anyOf` or `allOf` into one object schema, which Anthropic requires.
 Gemini routes relax only the required fields and array minimums that close a
