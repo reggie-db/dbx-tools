@@ -24,7 +24,6 @@ export { AiDecideRouterService, aiDecideCandidates } from "./src/ai-decide.ts";
 export type { AiDecideSettings, AiDecideRouterOptions, AiDecideRouterDependencies, AiDecideRankedRoute, AiDecideRouteInput, AiDecideRouteResult, AiDecideCommitInput } from "./src/ai-decide.ts";
 export { FailoverExhaustedError, FailoverExecutor, finishRouteResponse, adaptInferenceTemperature, applyReasoningEffort } from "./src/failover.ts";
 export type { RouteStrategy, RouteCandidate, RoutePlan, FailoverSettings, FailoverObserver, FailoverRequest, FailoverResult, FailoverDependencies } from "./src/failover.ts";
-export { forcedToolChoice } from "./src/forced-tool-choice.ts";
 export { ModelGatewayError, ModelGateway, sanitizeInferenceBody } from "./src/gateway.ts";
 export type { ModelGatewayOptions } from "./src/gateway.ts";
 export { normalizeModelContext, uiModelMessages, countModelTokens, truncateModelText } from "./src/model-context.ts";

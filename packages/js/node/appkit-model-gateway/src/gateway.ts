@@ -18,7 +18,7 @@ import {
   type ModelEventListener,
   type AiDecideCandidate,
 } from "@dbx-tools/model";
-import { gatewayDecode } from "@dbx-tools/model-protocol";
+import { gatewayDecode, gatewayHistory } from "@dbx-tools/model-protocol";
 import { closeCache, createCache } from "@dbx-tools/cache";
 import { log } from "@dbx-tools/shared-core";
 import {
@@ -417,19 +417,20 @@ export class ModelGateway {
       : undefined;
     if (eventRequest && observeTerminal) this.observeTerminal(eventRequest, observeTerminal);
     try {
-      const normalized = gatewayDecode.deduplicateGatewayRequest(
+      const normalized = gatewayHistory.deduplicateGatewayRequest(
         protocol,
         sanitizeInferenceBody(body),
       );
       // Before feature detection: a readable subagent task must not restrict routing.
-      const history = gatewayDecode.repairResponsesHistory(protocol, normalized.body);
+      const history = gatewayHistory.repairResponsesHistory(protocol, normalized.body);
       if (history.body !== normalized.body) {
         logger.debug("repaired responses history", {
           readableAgentMessages: history.readableAgentMessages,
           answeredCalls: history.answeredCalls,
+          droppedReasoning: history.droppedReasoning,
         });
       }
-      const namespaced = gatewayDecode.restoreFunctionCallNamespaces(protocol, history.body);
+      const namespaced = gatewayHistory.restoreFunctionCallNamespaces(protocol, history.body);
       if (namespaced.restored > 0) {
         logger.debug("restored function call namespaces", { restored: namespaced.restored });
       }

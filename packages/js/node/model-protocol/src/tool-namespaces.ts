@@ -22,7 +22,16 @@
  */
 
 import { createHash } from "node:crypto";
-import { isRecord } from "@dbx-tools/shared-core";
+import { isRecord, parseRecord } from "@dbx-tools/shared-core";
+
+import {
+  declaredToolNames,
+  loadedToolLists,
+  nonEmptyString,
+  records,
+  RESPONSES_CALL_OUTPUT_TYPES,
+  stringValue,
+} from "./_wire.ts";
 
 /** Longest function name accepted by every supported provider. */
 const MAX_FUNCTION_NAME_LENGTH = 64;
@@ -55,24 +64,8 @@ export function namespacedToolNames(
   body: Readonly<Record<string, unknown>>,
 ): NamespacedToolNames | undefined {
   const lists = [body.tools, ...loadedToolLists(body.input)];
-  const reserved = new Set<string>();
-  const members: NamespacedToolMember[] = [];
-  let searchable = false;
-  for (const list of lists) {
-    for (const tool of records(list)) {
-      if (tool.type === "tool_search") searchable = true;
-      const name = stringValue(tool.name);
-      if (!name) continue;
-      if (tool.type !== "namespace") {
-        reserved.add(name);
-        continue;
-      }
-      for (const member of records(tool.tools)) {
-        const memberName = stringValue(member.name);
-        if (memberName) members.push({ namespace: name, name: memberName });
-      }
-    }
-  }
+  const { topLevel: reserved, members } = declaredToolNames(lists);
+  const searchable = lists.flatMap(records).some((tool) => tool.type === "tool_search");
   if (members.length === 0 && !searchable) return undefined;
   const flatByMember = new Map<string, string>();
   const memberByFlat = new Map<string, NamespacedToolMember>();
@@ -129,10 +122,12 @@ export function flattenNamespaceToolList(list: unknown, names: NamespacedToolNam
       ];
     }
     if (!isRecord(tool) || tool.type !== "namespace") return [tool];
-    const namespace = stringValue(tool.name);
+    const namespace = nonEmptyString(tool.name);
     return records(tool.tools).flatMap((member) => {
-      const flat = flatToolName(names, namespace, stringValue(member.name));
-      return flat ? [{ ...member, type: stringValue(member.type) ?? "function", name: flat }] : [];
+      const flat = flatToolName(names, namespace, nonEmptyString(member.name));
+      return flat
+        ? [{ ...member, type: nonEmptyString(member.type) ?? "function", name: flat }]
+        : [];
     });
   });
 }
@@ -173,7 +168,7 @@ export function flattenNamespacedRequest(
             }
             if (names.toolSearch && item.type === "tool_search_output") {
               const found = (flattenNamespaceToolList(item.tools, names) as unknown[]).flatMap(
-                (tool) => (isRecord(tool) && stringValue(tool.name) ? [tool.name] : []),
+                (tool) => (isRecord(tool) && nonEmptyString(tool.name) ? [tool.name] : []),
               );
               return {
                 type: "function_call_output",
@@ -187,11 +182,7 @@ export function flattenNamespacedRequest(
             if (item.type === "tool_search_output" && Array.isArray(item.tools)) {
               return { ...item, tools: flattenNamespaceToolList(item.tools, names) };
             }
-            if (item.type !== "function_call") return item;
-            const flat = flatToolName(names, stringValue(item.namespace), stringValue(item.name));
-            if (!flat) return item;
-            const { namespace: _namespace, ...rest } = item;
-            return { ...rest, name: flat };
+            return RESPONSES_CALL_OUTPUT_TYPES.has(item.type) ? flattenName(item, names) : item;
           }),
         }
       : {}),
@@ -201,24 +192,17 @@ export function flattenNamespacedRequest(
   };
 }
 
-/** Map a flat function call item back to its namespace and member name. */
+/** Map a flat function or custom tool call item back to its namespace and member name. */
 export function restoreNamespacedItem(item: unknown, names: NamespacedToolNames): unknown {
-  if (!isRecord(item) || item.type !== "function_call") return item;
-  if (names.toolSearch && item.name === names.toolSearch) {
-    let parsed: unknown;
-    try {
-      parsed =
-        typeof item.arguments === "string" && item.arguments ? JSON.parse(item.arguments) : {};
-    } catch {
-      parsed = {};
-    }
+  if (!isRecord(item) || !RESPONSES_CALL_OUTPUT_TYPES.has(item.type)) return item;
+  if (names.toolSearch && item.type === "function_call" && item.name === names.toolSearch) {
     return {
       type: "tool_search_call",
       ...(item.id !== undefined ? { id: item.id } : {}),
       call_id: item.call_id,
       ...(item.status !== undefined ? { status: item.status } : {}),
       execution: "client",
-      arguments: isRecord(parsed) ? parsed : {},
+      arguments: parseRecord(item.arguments) ?? {},
     };
   }
   const member = names.memberByFlat.get(stringValue(item.name) ?? "");
@@ -345,31 +329,25 @@ export async function restoreNamespacedResponse(
 }
 
 function flattenToolChoice(choice: unknown, names: NamespacedToolNames): unknown {
-  if (!isRecord(choice)) return choice;
-  if (choice.type === "function") {
-    const flat = flatToolName(names, stringValue(choice.namespace), stringValue(choice.name));
-    if (!flat) return choice;
-    const { namespace: _namespace, ...rest } = choice;
-    return { ...rest, name: flat };
-  }
-  if (choice.type !== "allowed_tools") return choice;
-  const flattenAllowed = (tools: unknown) =>
-    Array.isArray(tools)
-      ? tools.map((tool) => {
-          if (!isRecord(tool)) return tool;
-          const flat = flatToolName(names, stringValue(tool.namespace), stringValue(tool.name));
-          if (!flat) return tool;
-          const { namespace: _namespace, ...rest } = tool;
-          return { ...rest, name: flat };
-        })
-      : tools;
-  if (isRecord(choice.allowed_tools)) {
-    return {
-      ...choice,
-      allowed_tools: { ...choice.allowed_tools, tools: flattenAllowed(choice.allowed_tools.tools) },
-    };
-  }
-  return { ...choice, tools: flattenAllowed(choice.tools) };
+  if (!isRecord(choice) || choice.type !== "allowed_tools") return flattenName(choice, names);
+  const flattenAllowed = (allowed: Record<string, unknown>) => ({
+    ...allowed,
+    tools: Array.isArray(allowed.tools)
+      ? allowed.tools.map((tool) => flattenName(tool, names))
+      : allowed.tools,
+  });
+  return isRecord(choice.allowed_tools)
+    ? { ...choice, allowed_tools: flattenAllowed(choice.allowed_tools) }
+    : flattenAllowed(choice);
+}
+
+/** `entry` under its flat name when it names a namespace member; otherwise unchanged. */
+function flattenName(entry: unknown, names: NamespacedToolNames): unknown {
+  if (!isRecord(entry)) return entry;
+  const flat = flatToolName(names, nonEmptyString(entry.namespace), nonEmptyString(entry.name));
+  if (!flat) return entry;
+  const { namespace: _namespace, ...rest } = entry;
+  return { ...rest, name: flat };
 }
 
 /**
@@ -392,24 +370,10 @@ function providerSafeName(name: string, salt?: string): string {
 function uniqueByName(tools: readonly unknown[]): unknown[] {
   const seen = new Set<string>();
   return tools.filter((tool) => {
-    const name = isRecord(tool) ? stringValue(tool.name) : undefined;
+    const name = isRecord(tool) ? nonEmptyString(tool.name) : undefined;
     if (!name) return true;
     if (seen.has(name)) return false;
     seen.add(name);
     return true;
   });
-}
-
-function loadedToolLists(input: unknown): unknown[] {
-  return records(input)
-    .filter((item) => item.type === "tool_search_output")
-    .map((item) => item.tools);
-}
-
-function records(value: unknown): Record<string, unknown>[] {
-  return Array.isArray(value) ? value.filter((item) => isRecord(item)) : [];
-}
-
-function stringValue(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
 }

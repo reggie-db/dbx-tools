@@ -13,14 +13,6 @@
 
 import type { LanguageModelMiddleware } from "ai";
 
-/** What a forced tool choice requires. */
-export interface ForcedToolChoice {
-  /** The one tool to call, when the caller names it. */
-  readonly tool?: string;
-  /** Tools the call must come from, from an `allowed_tools` choice. */
-  readonly allowed?: readonly string[];
-}
-
 /** Documented limits a model's calls must respect. */
 export interface DatabricksModelLimits {
   /**

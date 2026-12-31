@@ -307,6 +307,37 @@ describe("gateway decode of namespaced tools", () => {
   });
 });
 
+describe("namespaced custom tools", () => {
+  const request = {
+    input: [
+      { type: "custom_tool_call", call_id: "a", namespace: "fs", name: "patch", input: "x" },
+      { type: "custom_tool_call_output", call_id: "a", output: "ok" },
+    ],
+    tools: [{ type: "namespace", name: "fs", tools: [{ type: "custom", name: "patch" }] }],
+    tool_choice: { type: "custom", namespace: "fs", name: "patch" },
+  };
+
+  it("flattens and restores their calls and choices like function tools", () => {
+    const names = namespacedToolNames(request)!;
+    const flat = flattenNamespacedRequest(request, names);
+    const [call] = flat.input as Array<Record<string, unknown>>;
+    assert.equal(call!.name, "fs__patch");
+    assert.equal(call!.namespace, undefined);
+    assert.deepEqual(flat.tool_choice, { type: "custom", name: "fs__patch" });
+    assert.deepEqual(
+      restoreNamespacedResponsesEvent({ type: "response.output_item.done", item: call }, names),
+      { type: "response.output_item.done", item: { ...call, namespace: "fs", name: "patch" } },
+    );
+  });
+
+  it("decodes them under their flat names", () => {
+    const decoded = decodeGatewayRequest("openai-responses", request);
+    assert.deepEqual([...decoded.customTools], ["fs__patch"]);
+    assert.deepEqual(decoded.toolChoice, { type: "tool", toolName: "fs__patch" });
+    assert.equal(decoded.names?.memberByFlat.get("fs__patch")?.name, "patch");
+  });
+});
+
 describe("client tool search for models without it", () => {
   const toolSearch = {
     type: "tool_search",

@@ -5,6 +5,7 @@
  */
 
 import { policy } from "@dbx-tools/model";
+import { parseToolChoice } from "@dbx-tools/model-protocol";
 import { isRecord } from "@dbx-tools/shared-core";
 import type {
   GatewayRoute,
@@ -14,7 +15,6 @@ import type {
   UpstreamProtocol,
 } from "@dbx-tools/shared-model-gateway";
 import type express from "express";
-import { forcedToolChoice } from "./forced-tool-choice.ts";
 
 /** Error returned when preserving a requested protocol feature is impossible. */
 export class UnsupportedGatewayFeatureError extends Error {
@@ -228,7 +228,9 @@ export function requestedFeatures(body: Readonly<Record<string, unknown>>): Requ
     webSearch: toolTypes.some((type) => type === "web_search" || type === "web_search_preview"),
     imageInput: containsImageInput(body.input) || containsImageInput(body.messages),
     applyPatch: toolNames.some((name) => /^apply[_-]?patch$/i.test(name)),
-    ...(tools.length > 0 && forcedToolChoice(body.tool_choice) ? { forcedToolChoice: true } : {}),
+    ...(tools.length > 0 && parseToolChoice(body.tool_choice)?.mode === "required"
+      ? { forcedToolChoice: true }
+      : {}),
     ...(containsEncryptedAgentMessage(body.input) ? { encryptedAgentMessages: true } : {}),
   };
 }
