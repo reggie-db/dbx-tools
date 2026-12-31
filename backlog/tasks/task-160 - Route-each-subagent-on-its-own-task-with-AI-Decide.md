@@ -4,6 +4,7 @@ title: Route each subagent on its own task with AI Decide
 status: Backlog
 assignee: []
 created_date: '2026-12-31T19:24:05Z'
+updated_date: '2026-12-31T19:55:26Z'
 labels:
   - backend
 dependencies: []
@@ -16,7 +17,7 @@ references:
   - packages/js/node/model/src/ai-decide.ts
 documentation:
   - packages/js/node/appkit-model-gateway/README.md
-priority: medium
+priority: high
 type: enhancement
 ordinal: 35000
 ---
@@ -50,3 +51,15 @@ The expected benefit is cheaper or faster models for simple subagents and strong
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+created: 2026-12-31T19:55:26Z
+
+---
+
+Evidence from one Codex chat on databricks/ai-decide-auto, December 31, 2026, 14:42:57 to 14:52:44 EST (local gateway events, session hash prefix 5c9803ab). The lead and its subagents shared one saved model. 61 of 525 upstream attempts returned HTTP 429, across eight GPT models; the activations inspected set 60-second cooldowns from the upstream header. Of 120 selections that changed an agent's model or effort, 91 were affinity reuse of a change made elsewhere in the session, 25 were new decisions and 4 were replans. Selections with 195 candidates (including the lead's) could pick Claude; selections with 16 candidates (the named subagents) picked only GPT models. Three times, a 16-candidate request made a new decision right after the saved model became databricks-claude-sonnet-5-6. The likely cause of the small pool is the encrypted-agent-message filter, which was not confirmed for these requests. Saving the model per subagent should stop those flips and stop one agent's failover from moving the others. It does not remove the rate limits.
+
+---
+<!-- COMMENTS:END -->
