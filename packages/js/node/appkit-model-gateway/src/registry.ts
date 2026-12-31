@@ -43,7 +43,7 @@ const logger = log.logger("appkit/model-gateway/registry");
 /** Resolution controls passed through to the model policy owner. */
 export type ModelRegistryResolveOptions = Pick<
   ResolveModelInput,
-  "modelTier" | "requiresTools" | "task"
+  "modelTier" | "requiresTools" | "requiresForcedToolChoice" | "task"
 >;
 
 /** Dynamic model catalogue used by request routing and model-list responses. */
@@ -209,7 +209,12 @@ export class DatabricksModelRegistry implements ModelRegistry {
         preferSystemModels: this.preferSystemModels,
       },
     );
-    const target = targets.find((candidate) => candidate.id === resolved.modelId);
+    const found = targets.find((candidate) => candidate.id === resolved.modelId);
+    // The fallback floor names catalog ids, so recheck the forced tool choice rule here.
+    const target =
+      found && options.requiresForcedToolChoice && found.capabilities.forcedToolChoice === false
+        ? undefined
+        : found;
     logger.debug("resolved fuzzy model", {
       requested,
       resolved: target?.id,
@@ -528,6 +533,9 @@ function positiveTtl(value = DEFAULT_CACHE_TTL_MS): number {
 
 function matchesResolveOptions(target: ModelTarget, options: ModelRegistryResolveOptions): boolean {
   if (options.requiresTools && !target.capabilities.tools) return false;
+  if (options.requiresForcedToolChoice && target.capabilities.forcedToolChoice === false) {
+    return false;
+  }
   if (options.task !== undefined && target.endpoint?.task !== options.task) return false;
   if (
     options.modelTier !== undefined &&

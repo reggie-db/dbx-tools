@@ -46,7 +46,6 @@ import { adaptInferenceReasoning, learnAndAdaptReasoningRetry } from "./reasonin
 import { resolveRoute, UnsupportedGatewayFeatureError } from "./router.ts";
 import { translateGatewayRequest } from "./translation.ts";
 import { fetchDatabricks, gatewayResponseHeaders, repairDatabricksResponse } from "./transport.ts";
-import { emulateForcedToolChoice } from "./forced-tool-choice.ts";
 
 const logger = log.logger("appkit/model-gateway/failover");
 const DATABRICKS_TEMPERATURE_MIN = 0;
@@ -178,6 +177,8 @@ interface Attempted {
   readonly cooling?: boolean;
   readonly retryAfterMs?: number;
   readonly profile?: ModelGatewayProfile;
+  /** Features the candidate cannot preserve, when that made it incompatible. */
+  readonly unsupported?: readonly string[];
 }
 
 /** Execute route plans with bounded retries, failover and cooldown waits. */
@@ -218,6 +219,9 @@ export class FailoverExecutor {
     let last: { response: Response; route: GatewayRoute; candidate: RouteCandidate } | undefined;
     /** Hard failures in this request; never retried. */
     const failed = new Set<string>();
+    /** Candidates that cannot serve this request, and the features they cannot preserve. */
+    const incompatible = new Set<string>();
+    const unsupported = new Set<string>();
     /** Rate-limited or cooling candidates; retried after a pool wait. */
     const cooling = new Set<string>();
     const skipped = (id: string) => failed.has(id) || cooling.has(id);
@@ -274,6 +278,10 @@ export class FailoverExecutor {
           continue;
         }
         if (!routed) break;
+        if (attempted.failure === "incompatible") {
+          incompatible.add(candidate.target.id);
+          for (const feature of attempted.unsupported ?? []) unsupported.add(feature);
+        }
         if (attempted.failure === "rate-limit" || attempted.cooling) {
           cooling.add(candidate.target.id);
         } else {
@@ -288,8 +296,12 @@ export class FailoverExecutor {
           }
         }
         const next = this.nextCandidate(current, index, skipped);
-        if (next === undefined || !settings.failoverModels || !canRetry()) break;
-        retries += 1;
+        if (next === undefined) break;
+        // Skipping a model that cannot serve the request is not a retry.
+        if (attempted.failure !== "incompatible") {
+          if (!settings.failoverModels || !canRetry()) break;
+          retries += 1;
+        }
         const reason = attempted.failure ?? "rate-limit";
         request.observer?.moved?.({
           from: index,
@@ -337,6 +349,15 @@ export class FailoverExecutor {
         continue;
       }
       if (last) return { ...last, index, plan: current };
+      if (current.candidates.every(({ target }) => incompatible.has(target.id))) {
+        throw new FailoverExhaustedError(
+          400,
+          unsupported.size > 0
+            ? `No candidate model can preserve requested features: ${[...unsupported].join(", ")}`
+            : "No candidate model can serve this request",
+          "no_compatible_model",
+        );
+      }
       const retryAfterMs = earliestCooldown ?? this.earliestCooldown(current, request.profiles);
       throw new FailoverExhaustedError(
         429,
@@ -419,7 +440,7 @@ export class FailoverExecutor {
       });
     } catch (error) {
       if (plan.strategy !== "explicit" && error instanceof UnsupportedGatewayFeatureError) {
-        return { failure: "incompatible" };
+        return { failure: "incompatible", unsupported: error.features };
       }
       throw error;
     }
@@ -431,19 +452,11 @@ export class FailoverExecutor {
       candidate.reasoningEffort,
       request.protocol,
     );
-    // A model that rejects a forced tool choice gets it as `auto` plus a note.
-    const toolChoiceBody =
-      request.features.forcedToolChoice && target.capabilities.forcedToolChoice === false
-        ? emulateForcedToolChoice(base, request.protocol)
-        : base;
-    if (toolChoiceBody !== base) {
-      logger.debug("emulating forced tool_choice", { model: target.id });
-    }
     const temperatureBody = adaptInferenceTemperature(
       target.endpoint ?? target.id,
       request.protocol === "anthropic-messages"
-        ? policy.adaptAnthropicThinking(target.endpoint, toolChoiceBody)
-        : toolChoiceBody,
+        ? policy.adaptAnthropicThinking(target.endpoint, base)
+        : base,
     );
     const adapted = adaptInferenceReasoning(target.endpoint ?? target.id, temperatureBody);
     const profiles = this.settings.failoverProfiles

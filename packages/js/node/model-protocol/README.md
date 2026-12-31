@@ -94,11 +94,10 @@ Responses features such as `previous_response_id`, `store: true`, or
 `background: true`.
 
 Pass `limits` to `createDatabricksLanguageModel` to apply documented model
-limits from the catalog. With `forcedToolChoice: false`, a call that forces a
-tool goes out as `toolChoice: "auto"` plus a note at the end of the
-conversation asking for that call (`forcedToolChoiceNote`). With
-`adaptiveThinkingOnly: true`, Anthropic `thinking: { type: "enabled" }`
-becomes `adaptive`.
+limits from the catalog. With `forcedToolChoice: false`, a call whose
+`toolChoice` is `required` or a named tool throws before it is sent; `auto` and
+`none` pass through. With `adaptiveThinkingOnly: true`, Anthropic
+`thinking: { type: "enabled" }` becomes `adaptive`.
 
 The Chat provider's request-scoped fetch removes unsupported fields, applies
 GPT 5.6 tool-call reasoning compatibility, strips provider reasoning blocks

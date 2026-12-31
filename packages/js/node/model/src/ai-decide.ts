@@ -220,6 +220,11 @@ export interface AiDecideCandidate {
 export interface AiDecideRequirements {
   readonly requiresTools?: boolean;
   readonly requiresStructuredOutput?: boolean;
+  /**
+   * True when the request forces a tool call. Endpoints whose catalog record sets
+   * `forced_tool_choice` to false are excluded; unknown values stay eligible.
+   */
+  readonly requiresForcedToolChoice?: boolean;
   readonly families?: readonly string[];
 }
 
@@ -329,7 +334,12 @@ export async function selectWithAiDecide(
   const projection = projectAiDecideMessages(input.context.messages);
   const eligible = eligibleCandidates(input.candidates, input.context, input.requirements, tier);
   if (eligible.length === 0) {
-    throw new AiDecideError(400, "No compatible workspace-accessible models are available");
+    throw new AiDecideError(
+      400,
+      input.requirements?.requiresForcedToolChoice
+        ? "No compatible workspace-accessible models are available; the request forces a tool call and every remaining model rejects or ignores a forced tool choice"
+        : "No compatible workspace-accessible models are available",
+    );
   }
   const shortlisted = shortlistCandidates(
     eligible,
@@ -933,6 +943,12 @@ function eligibleCandidates(
     if (catalog && !catalog.modalities.output.includes("text")) return false;
     if (requirements?.requiresTools && !capabilities.tools) return false;
     if (requirements?.requiresStructuredOutput && !endpoint.supportsStructuredOutput) return false;
+    if (
+      requirements?.requiresForcedToolChoice &&
+      catalog?.capabilities.forced_tool_choice === false
+    ) {
+      return false;
+    }
     if (
       families &&
       (!endpoint.family || !families.includes(endpoint.family.trim().toLowerCase()))

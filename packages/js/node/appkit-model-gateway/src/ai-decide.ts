@@ -309,8 +309,10 @@ export class AiDecideRouterService {
     const exclude = new Set(input.exclude ?? []);
     const available = input.available ?? (() => true);
     const contextTokens = input.contextTokens ?? estimateInputTokens(input.messages);
+    const forced = input.requirements?.requiresForcedToolChoice === true;
     const pool = input.candidates.filter(
       ({ endpoint }) =>
+        !(forced && rejectsForcedToolChoice(endpoint)) &&
         !exclude.has(endpoint.name) &&
         available(endpoint.name) &&
         (!floor || modelSelection.upgradeAllows(floor, modelSelection.capabilityRung(endpoint))),
@@ -343,7 +345,12 @@ export class AiDecideRouterService {
     const source = pendingFloor ? "upgrade" : input.replan ? "replan" : "router";
     try {
       if (pool.length === 0) {
-        throw new AiDecideError(503, "No AI Decide candidate is available for this request");
+        throw new AiDecideError(
+          503,
+          forced
+            ? "No AI Decide candidate is available for this request; it forces a tool call and every remaining model rejects or ignores a forced tool choice"
+            : "No AI Decide candidate is available for this request",
+        );
       }
       const fitting = pool.filter(({ endpoint }) =>
         modelSelection.contextFits(endpoint, contextTokens),
@@ -474,7 +481,7 @@ export class AiDecideRouterService {
       if (input.signal?.aborted) throw error;
       if (!this.settings.aiDecideFailOpen || !input.fallback) throw error;
       const candidate = await input.fallback();
-      if (!candidate) throw error;
+      if (!candidate || (forced && rejectsForcedToolChoice(candidate.endpoint))) throw error;
       const observation = AiDecideObservationSchema.parse({
         tier: input.tier,
         selectedModel: candidate.endpoint.name,
@@ -841,4 +848,9 @@ function canRetryDecision(error: unknown): boolean {
 function estimateInputTokens(messages: readonly ModelMessage[]): number {
   const bytes = new TextEncoder().encode(JSON.stringify(messages)).length;
   return Math.max(MIN_CONTEXT_TOKENS, Math.ceil(bytes / 4));
+}
+
+/** True when the catalog says `endpoint` rejects or ignores a forced tool choice. */
+function rejectsForcedToolChoice(endpoint: ServingEndpointSummary): boolean {
+  return endpoint.catalog?.capabilities.forced_tool_choice === false;
 }

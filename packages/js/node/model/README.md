@@ -59,6 +59,9 @@ The package:
 - Restricts selection to an exact catalog tier when callers request one.
 - Supports `requiresTools` filtering so callers select only
   endpoints verified for a complete function-call and result-replay round-trip.
+- Supports `requiresForcedToolChoice` for requests that force a tool call; it
+  excludes endpoints whose catalog record sets `forced_tool_choice: false` from
+  selection and AI Decide, and keeps endpoints whose value is unknown.
 - Supports structured-output filtering and quality, speed, or cost optimization;
   speed-sensitive selection prefers non-reasoning endpoints before comparing
   live profile speed scores.

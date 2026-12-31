@@ -368,9 +368,9 @@ describe("Databricks AI SDK provider", () => {
     ]);
   });
 
-  it("applies documented Claude limits to forced tool calls and budgeted thinking", async () => {
-    const bodies: Array<Record<string, unknown>> = [];
-    const model = createDatabricksLanguageModel({
+  /** Claude model with documented limits, recording each upstream body. */
+  function limitedClaude(bodies: Array<Record<string, unknown>>) {
+    return createDatabricksLanguageModel({
       ...baseOptions,
       modelId: "system.ai.claude-opus-5-6",
       protocol: "anthropic",
@@ -387,25 +387,45 @@ describe("Databricks AI SDK provider", () => {
           type: "message",
           role: "assistant",
           model: "system.ai.claude-opus-5-6",
-          content: [{ type: "tool_use", id: "call_1", name: "lookup", input: {} }],
-          stop_reason: "tool_use",
+          content: [{ type: "text", text: "ok" }],
+          stop_reason: "end_turn",
           usage: { input_tokens: 1, output_tokens: 1 },
         });
       },
     });
+  }
 
-    await generateText({
-      model,
-      prompt: "Hi",
-      tools: { lookup: tool({ inputSchema: jsonSchema({ type: "object", properties: {} }) }) },
-      toolChoice: { type: "tool", toolName: "lookup" },
-      providerOptions: { anthropic: { thinking: { type: "enabled", budgetTokens: 2048 } } },
-    });
+  const LOOKUP = { lookup: tool({ inputSchema: jsonSchema({ type: "object", properties: {} }) }) };
 
-    assert.equal(bodies.length, 1);
-    assert.deepEqual(bodies[0]!.tool_choice, { type: "auto" });
-    assert.deepEqual(bodies[0]!.thinking, { type: "adaptive" });
-    assert.match(JSON.stringify(bodies[0]!.messages), /calling the lookup tool/);
+  it("rejects required and named tool choices for a model whose forcedToolChoice is false", async () => {
+    for (const toolChoice of [
+      "required" as const,
+      { type: "tool" as const, toolName: "lookup" as const },
+    ]) {
+      const bodies: Array<Record<string, unknown>> = [];
+      await assert.rejects(
+        generateText({ model: limitedClaude(bodies), prompt: "Hi", tools: LOOKUP, toolChoice }),
+        /system\.ai\.claude-opus-5-6 rejects or ignores a forced tool choice/,
+      );
+      assert.equal(bodies.length, 0);
+    }
+  });
+
+  it("passes auto and none tool choices through and adapts budgeted thinking", async () => {
+    for (const toolChoice of ["auto", "none"] as const) {
+      const bodies: Array<Record<string, unknown>> = [];
+      await generateText({
+        model: limitedClaude(bodies),
+        prompt: "Hi",
+        tools: LOOKUP,
+        toolChoice,
+        providerOptions: { anthropic: { thinking: { type: "enabled", budgetTokens: 2048 } } },
+      });
+      assert.equal(bodies.length, 1);
+      assert.deepEqual(bodies[0]!.thinking, { type: "adaptive" });
+      assert.doesNotMatch(JSON.stringify(bodies[0]!.messages), /Respond/);
+      if (toolChoice === "auto") assert.deepEqual(bodies[0]!.tool_choice, { type: "auto" });
+    }
   });
 
   it("sends the default output limit and prompt cache key on Unified Responses", async () => {

@@ -324,13 +324,43 @@ describe("model gateway routing", () => {
     );
   });
 
-  it("keeps a forced tool choice routable on a model that rejects it natively", () => {
+  it("rejects a forced tool choice on a model whose forced_tool_choice is false", () => {
     const target = fixtureTarget({ anthropic: true, forcedToolChoice: false });
+    assert.throws(
+      () =>
+        resolveRoute({
+          clientProtocol: "anthropic-messages",
+          features: { ...NO_FEATURES, tools: true, forcedToolChoice: true },
+          target,
+        }),
+      (error: unknown) =>
+        error instanceof UnsupportedGatewayFeatureError &&
+        error.features.includes("tool_choice") &&
+        error.message.includes(target.id) &&
+        error.message.includes('tool_choice: "auto"'),
+    );
+  });
+
+  it("routes unforced tool calls and models whose forced_tool_choice is true or unknown", () => {
+    for (const forcedToolChoice of [true, undefined]) {
+      const target = fixtureTarget({
+        anthropic: true,
+        ...(forcedToolChoice === undefined ? {} : { forcedToolChoice }),
+      });
+      assert.equal(
+        resolveRoute({
+          clientProtocol: "anthropic-messages",
+          features: { ...NO_FEATURES, tools: true, forcedToolChoice: true },
+          target,
+        }).upstreamProtocol,
+        "databricks-anthropic",
+      );
+    }
     assert.equal(
       resolveRoute({
         clientProtocol: "anthropic-messages",
-        features: { ...NO_FEATURES, tools: true, forcedToolChoice: true },
-        target,
+        features: { ...NO_FEATURES, tools: true },
+        target: fixtureTarget({ anthropic: true, forcedToolChoice: false }),
       }).upstreamProtocol,
       "databricks-anthropic",
     );

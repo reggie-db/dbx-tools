@@ -1162,6 +1162,20 @@ describe("ModelGateway prompt caching and output limits", () => {
     headers: Headers,
     target = gatewayOnlyTarget(),
   ): Promise<Array<{ path: string; body: Record<string, unknown> }>> {
+    return (await upstreamExchange(protocol, body, headers, target)).sent;
+  }
+
+  /** Send one request; return the upstream bodies with the client status and text. */
+  async function upstreamExchange(
+    protocol: ClientProtocol,
+    body: Readonly<Record<string, unknown>>,
+    headers: Headers,
+    target = gatewayOnlyTarget(),
+  ): Promise<{
+    sent: Array<{ path: string; body: Record<string, unknown> }>;
+    status: number;
+    text: string;
+  }> {
     const originalFetch = globalThis.fetch;
     const sent: Array<{ path: string; body: Record<string, unknown> }> = [];
     globalThis.fetch = Object.assign(
@@ -1233,9 +1247,18 @@ describe("ModelGateway prompt caching and output limits", () => {
       registry(target),
     );
     try {
-      const response = await gateway.inference(protocol, body, headers, SIGNAL);
-      await response.text();
-      return sent;
+      try {
+        const response = await gateway.inference(protocol, body, headers, SIGNAL);
+        const text = await response.text();
+        return { sent, status: response.status, text };
+      } catch (error) {
+        // The HTTP layer answers a thrown gateway error with its status and message.
+        const status: unknown = error instanceof Error ? Reflect.get(error, "status") : undefined;
+        if (error instanceof Error && typeof status === "number") {
+          return { sent, status, text: error.message };
+        }
+        throw error;
+      }
     } finally {
       globalThis.fetch = originalFetch;
       await gateway.close();
@@ -1343,46 +1366,87 @@ describe("ModelGateway prompt caching and output limits", () => {
     assert.deepEqual(sent[0]!.body.output_config, { effort: "high" });
   });
 
-  it("emulates a Codex forced tool call for a Claude that rejects forced tool_choice", async () => {
-    const sent = await upstreamBodies(
-      "openai-responses",
-      {
-        model: "databricks-claude-opus-5-6",
-        input: "hi",
-        tools: [
-          { type: "function", name: "lookup", parameters: { type: "object", properties: {} } },
-        ],
-        tool_choice: { type: "function", name: "lookup" },
-      },
-      new Headers({ session_id: "codex-session" }),
-      adaptiveClaude(),
+  const LOOKUP_FUNCTION = {
+    type: "function",
+    name: "lookup",
+    parameters: { type: "object", properties: {} },
+  };
+
+  /** Assert a 400 naming tool_choice and the model, with nothing sent upstream. */
+  function assertForcedRejected(result: Awaited<ReturnType<typeof upstreamExchange>>): void {
+    assert.equal(result.status, 400, result.text);
+    assert.equal(result.sent.length, 0);
+    assert.match(result.text, /tool_choice/);
+    assert.match(result.text, /databricks-claude-opus-5-6/);
+    assert.match(result.text, /tool_choice: \\?"auto\\?"/);
+  }
+
+  it("rejects a required tool_choice to a model whose forced_tool_choice is false", async () => {
+    assertForcedRejected(
+      await upstreamExchange(
+        "openai-responses",
+        {
+          model: "databricks-claude-opus-5-6",
+          input: "hi",
+          tools: [LOOKUP_FUNCTION],
+          tool_choice: "required",
+        },
+        new Headers({ session_id: "codex-session" }),
+        adaptiveClaude(),
+      ),
     );
-    assert.equal(sent.length, 1);
-    assert.equal(sent[0]!.path, "/ai-gateway/anthropic/v1/messages");
-    assert.deepEqual(sent[0]!.body.tool_choice, { type: "auto" });
-    assert.match(JSON.stringify(sent[0]!.body.messages), /calling the lookup tool/);
   });
 
-  it("emulates an Anthropic forced tool call for a Claude that rejects forced tool_choice", async () => {
-    const sent = await upstreamBodies(
+  it("rejects a named tool_choice to a model whose forced_tool_choice is false", async () => {
+    assertForcedRejected(
+      await upstreamExchange(
+        "openai-responses",
+        {
+          model: "databricks-claude-opus-5-6",
+          input: "hi",
+          tools: [LOOKUP_FUNCTION],
+          tool_choice: { type: "function", name: "lookup" },
+        },
+        new Headers({ session_id: "codex-session" }),
+        adaptiveClaude(),
+      ),
+    );
+  });
+
+  it("rejects an Anthropic any tool_choice to a model whose forced_tool_choice is false", async () => {
+    assertForcedRejected(
+      await upstreamExchange(
+        "anthropic-messages",
+        {
+          model: "databricks-claude-opus-5-6",
+          max_tokens: 1024,
+          tools: [{ name: "lookup", input_schema: { type: "object", properties: {} } }],
+          tool_choice: { type: "any" },
+          messages: [{ role: "user", content: "hi" }],
+        },
+        new Headers({ "x-claude-code-session-id": "claude-session" }),
+        adaptiveClaude(),
+      ),
+    );
+  });
+
+  it("passes an auto tool_choice to a model whose forced_tool_choice is false unchanged", async () => {
+    const result = await upstreamExchange(
       "anthropic-messages",
       {
         model: "databricks-claude-opus-5-6",
         max_tokens: 1024,
         tools: [{ name: "lookup", input_schema: { type: "object", properties: {} } }],
-        tool_choice: { type: "any" },
+        tool_choice: { type: "auto" },
         messages: [{ role: "user", content: "hi" }],
       },
       new Headers({ "x-claude-code-session-id": "claude-session" }),
       adaptiveClaude(),
     );
-    assert.equal(sent.length, 1);
-    assert.equal(sent[0]!.path, "/ai-gateway/anthropic/v1/messages");
-    assert.deepEqual(sent[0]!.body.tool_choice, { type: "auto" });
-    assert.match(
-      JSON.stringify(sent[0]!.body.messages),
-      /calling one or more of the provided tools/,
-    );
+    assert.equal(result.status, 200, result.text);
+    assert.equal(result.sent.length, 1);
+    assert.deepEqual(result.sent[0]!.body.tool_choice, { type: "auto" });
+    assert.deepEqual(result.sent[0]!.body.messages, [{ role: "user", content: "hi" }]);
   });
 
   it("rewrites budgeted thinking to adaptive on a direct gateway Claude and keeps caching", async () => {

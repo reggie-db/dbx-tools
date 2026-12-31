@@ -140,6 +140,12 @@ export const ModelQuerySchema = z
       .boolean()
       .optional()
       .describe("When true, only endpoints documented for structured output are returned."),
+    requiresForcedToolChoice: z
+      .boolean()
+      .optional()
+      .describe(
+        "When true, endpoints whose catalog record sets forced_tool_choice to false are excluded; unknown values remain eligible.",
+      ),
     optimizeFor: ModelOptimizationSchema.optional().describe(
       "Prefer endpoint quality, speed, or cost within the eligible models.",
     ),
@@ -240,6 +246,7 @@ export const ResolveModelInputSchema = ModelQuerySchema.pick({
   threshold: true,
   requiresTools: true,
   requiresStructuredOutput: true,
+  requiresForcedToolChoice: true,
   optimizeFor: true,
   modelSource: true,
   modelTier: true,

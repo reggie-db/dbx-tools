@@ -119,6 +119,12 @@ function matchesModelQuery(endpoint: ServingEndpointSummary, query: ModelQuery):
   if (query.name !== undefined && endpoint.name !== query.name) return false;
   if (query.task !== undefined && endpoint.task !== query.task) return false;
   if (
+    query.requiresForcedToolChoice &&
+    endpoint.catalog?.capabilities.forced_tool_choice === false
+  ) {
+    return false;
+  }
+  if (
     query.modelTier !== undefined &&
     !endpoint.catalog?.tiers?.some(({ tier }) => tier === query.modelTier)
   ) {

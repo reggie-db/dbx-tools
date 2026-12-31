@@ -799,8 +799,8 @@ export async function buildModel(
   // the thread id keeps each conversation's prompt prefix cached between steps.
   const maxOutputTokens = endpoint?.catalog?.limits?.output;
   const threadId = context.get(MASTRA_THREAD_ID_KEY);
-  // Documented limits: a model that rejects a forced tool choice gets `auto` plus
-  // a note, and an adaptive-only Claude gets adaptive thinking, as in the gateway.
+  // Documented limits: a forced tool call to a model that rejects or ignores one
+  // fails before it is sent, and an adaptive-only Claude gets adaptive thinking.
   const limits = {
     ...(endpoint?.catalog?.capabilities.forced_tool_choice === false
       ? { forcedToolChoice: false }

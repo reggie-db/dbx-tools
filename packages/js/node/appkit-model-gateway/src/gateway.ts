@@ -555,12 +555,28 @@ export class ModelGateway {
     features: RequestedFeatures,
   ): Promise<RoutePlan> {
     const model = selection.kind === "model" ? selection.model : undefined;
-    const target = await this.registry.resolve(model, {
-      ...(protocol === "openai-embeddings" ? { task: "llm/v1/embeddings" } : {}),
-      ...(selection.kind === "tier" ? { modelTier: selection.modelTier } : {}),
-      ...(features.tools ? { requiresTools: true } : {}),
-    });
+    // A named model keeps its identity; route resolution rejects it with a 400 when it
+    // cannot take a forced tool choice. A tier or default picks a model that can.
+    const forced = features.forcedToolChoice === true && model === undefined;
+    const target = await this.registry
+      .resolve(model, {
+        ...(protocol === "openai-embeddings" ? { task: "llm/v1/embeddings" } : {}),
+        ...(selection.kind === "tier" ? { modelTier: selection.modelTier } : {}),
+        ...(features.tools ? { requiresTools: true } : {}),
+        ...(forced ? { requiresForcedToolChoice: true } : {}),
+      })
+      .catch((error: unknown) => {
+        // Selection throws when its fallback floor has no eligible model.
+        if (forced) return undefined;
+        throw error;
+      });
     if (!target) {
+      if (forced) {
+        throw new UnsupportedGatewayFeatureError(
+          ["tool_choice"],
+          `No ${selection.kind === "tier" ? "model in the requested tier" : "default model"} accepts a forced tool choice; send tool_choice: "auto" instead`,
+        );
+      }
       throw new ModelGatewayError(
         404,
         model ? `Model not found: ${model}` : "No model matches the requested tier",
@@ -584,10 +600,17 @@ export class ModelGateway {
     tier?: AiDecideTier,
   ): Promise<ModelTarget | undefined> {
     const modelTier = tier && tier !== AI_DECIDE_AUTO_TIER ? tier : this.settings.modelTier;
-    return this.registry.resolve(undefined, {
-      ...(modelTier ? { modelTier } : {}),
-      ...(features.tools ? { requiresTools: true } : {}),
-    });
+    return this.registry
+      .resolve(undefined, {
+        ...(modelTier ? { modelTier } : {}),
+        ...(features.tools ? { requiresTools: true } : {}),
+        ...(features.forcedToolChoice ? { requiresForcedToolChoice: true } : {}),
+      })
+      .catch((error: unknown) => {
+        // No forced-capable model leaves the router's own error in place.
+        if (features.forcedToolChoice) return undefined;
+        throw error;
+      });
   }
 
   private async smartRouterPlan(request: PlanRequest): Promise<RoutePlan> {
@@ -657,6 +680,7 @@ export class ModelGateway {
         ...(tierDefinitions ? { tierDefinitions } : {}),
         requirements: {
           ...(request.features.tools ? { requiresTools: true } : {}),
+          ...(request.features.forcedToolChoice ? { requiresForcedToolChoice: true } : {}),
           ...(request.features.structuredOutput ? { requiresStructuredOutput: true } : {}),
         },
         available: (endpointName: string) => {
@@ -1161,6 +1185,8 @@ export function sanitizeInferenceBody(
 /** Map routing and failover errors to protocol-safe gateway errors. */
 function gatewayError(error: unknown): unknown {
   if (error instanceof FailoverExhaustedError) {
+    // Only a rate-limit exhaustion is worth retrying; an incompatible chain is not.
+    if (error.status !== 429) return new ModelGatewayError(error.status, error.message, error.code);
     return new ModelGatewayError(error.status, error.message, error.code, {
       "retry-after": String(Math.max(1, Math.ceil((error.retryAfterMs ?? 15_000) / 1_000))),
     });

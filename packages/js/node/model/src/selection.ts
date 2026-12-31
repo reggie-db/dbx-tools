@@ -110,12 +110,12 @@ export function resolveModel(
       : { modelId: input.explicit, source: "unmatched" };
   }
 
+  const fits = (endpoint: ServingEndpointSummary) =>
+    (!input.requiresTools || endpointSupportsTools(endpoint)) &&
+    (!input.requiresForcedToolChoice ||
+      endpoint.catalog?.capabilities.forced_tool_choice !== false);
   if (input.modelTier === undefined && input.fallbacks && input.fallbacks.length > 0) {
-    const present = new Set(
-      endpoints
-        .filter((endpoint) => !input.requiresTools || endpointSupportsTools(endpoint))
-        .map((endpoint) => endpoint.name),
-    );
+    const present = new Set(endpoints.filter(fits).map((endpoint) => endpoint.name));
     const pinned = input.fallbacks.find((id) => present.has(id));
     if (pinned) return { modelId: pinned, source: "fallback" };
   }
@@ -135,12 +135,16 @@ export function resolveModel(
     .concat(FALLBACK_MODEL_IDS)
     .distinct()
     .toArray();
-  if (input.requiresTools) {
-    const available = new Set(
-      endpoints.filter(endpointSupportsTools).map((endpoint) => endpoint.name),
-    );
+  if (input.requiresTools || input.requiresForcedToolChoice) {
+    const available = new Set(endpoints.filter(fits).map((endpoint) => endpoint.name));
     const selected = floor.find((id) => available.has(id));
-    if (!selected) throw new Error("No tool-capable model is available");
+    if (!selected) {
+      throw new Error(
+        `No ${input.requiresTools ? "tool-capable " : ""}model${
+          input.requiresForcedToolChoice ? " that accepts a forced tool choice" : ""
+        } is available`,
+      );
+    }
     return { modelId: selected, source };
   }
   return { modelId: pickFirstAvailable(floor, endpoints), source };
@@ -153,6 +157,9 @@ function buildQuery(input: ResolveModelInput, search: string | undefined): Model
     ...(input.requiresTools !== undefined ? { requiresTools: input.requiresTools } : {}),
     ...(input.requiresStructuredOutput !== undefined
       ? { requiresStructuredOutput: input.requiresStructuredOutput }
+      : {}),
+    ...(input.requiresForcedToolChoice !== undefined
+      ? { requiresForcedToolChoice: input.requiresForcedToolChoice }
       : {}),
     ...(input.optimizeFor !== undefined ? { optimizeFor: input.optimizeFor } : {}),
     ...(input.modelSource !== undefined ? { modelSource: input.modelSource } : {}),

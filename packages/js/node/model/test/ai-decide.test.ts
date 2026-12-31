@@ -18,6 +18,7 @@ import {
   invokeAiDecide,
   selectWithAiDecide,
   type AiDecideCandidate,
+  type AiDecideRequirements,
 } from "../src/ai-decide.ts";
 import { fixtureCatalogRecord } from "./fixtures/model-catalog/record.ts";
 
@@ -1661,6 +1662,64 @@ describe("selectWithAiDecide", () => {
         { invoke: () => Promise.resolve(responseFor("choice_1")) },
       ),
       (error: unknown) => error instanceof AiDecideError && error.status === 409,
+    );
+  });
+
+  it("excludes forced_tool_choice false models only when the request forces a tool call", async () => {
+    const pool = (): AiDecideCandidate[] => {
+      const glm = candidate("databricks-glm-5-1", "fast");
+      const known = candidate("databricks-gpt-fast", "fast");
+      const unknown = candidate("databricks-llama-fast", "fast");
+      glm.endpoint.catalog!.capabilities.forced_tool_choice = false;
+      known.endpoint.catalog!.capabilities.forced_tool_choice = true;
+      delete unknown.endpoint.catalog!.capabilities.forced_tool_choice;
+      return [glm, known, unknown];
+    };
+    const offered = async (requirements: AiDecideRequirements) => {
+      let captured: AiDecideRequest | undefined;
+      await selectWithAiDecide(
+        {
+          client,
+          context: { messages: [{ role: "user", content: "Call the lookup tool." }] },
+          candidates: pool(),
+          tier: "fast",
+          requirements,
+        },
+        {
+          invoke: (_client, request) => {
+            captured = request;
+            return Promise.resolve(responseFor("choice_1"));
+          },
+        },
+      );
+      return candidateIds(captured).sort();
+    };
+    assert.deepEqual(await offered({ requiresTools: true, requiresForcedToolChoice: true }), [
+      "databricks-gpt-fast",
+      "databricks-llama-fast",
+    ]);
+    assert.deepEqual(await offered({ requiresTools: true }), [
+      "databricks-glm-5-1",
+      "databricks-gpt-fast",
+      "databricks-llama-fast",
+    ]);
+  });
+
+  it("names the forced tool choice requirement when it leaves no candidate", async () => {
+    const glm = candidate("databricks-glm-5-1", "fast");
+    glm.endpoint.catalog!.capabilities.forced_tool_choice = false;
+    await assert.rejects(
+      selectWithAiDecide(
+        {
+          client,
+          context: { messages: [{ role: "user", content: "Call the lookup tool." }] },
+          candidates: [glm],
+          tier: "fast",
+          requirements: { requiresForcedToolChoice: true },
+        },
+        { invoke: () => Promise.resolve(responseFor("choice_1")) },
+      ),
+      /forced tool choice/,
     );
   });
 

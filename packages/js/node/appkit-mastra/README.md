@@ -147,9 +147,11 @@ List an agent's id in `mcp.featuredAgents` to give MCP clients an `agent_<id>` t
 ## Documented model limits
 
 Each model call follows the limits in the model's catalog record, as the model
-gateway does. A model that rejects a forced tool choice, such as Claude Opus
-5.6, gets `toolChoice: "auto"` and a note at the end of the conversation asking
-for the required call. An adaptive-only Claude gets adaptive thinking when a
+gateway does. A step whose `toolChoice` is `required` or a named tool fails
+before it is sent when the model's catalog record sets `forced_tool_choice:
+false`; use `toolChoice: "auto"` or another model. AI Decide chooses the model
+once per request, before any step's `toolChoice` is known, so it does not
+exclude these models. An adaptive-only Claude gets adaptive thinking when a
 step sets budgeted `thinking` provider options. A gateway-only model uses its
 native Unity Gateway API: Anthropic Messages for Claude.
 

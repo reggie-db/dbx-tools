@@ -336,6 +336,79 @@ describe("AiDecideRouterService", () => {
     service.dispose();
   });
 
+  it("offers forced_tool_choice false models only to requests that do not force a tool call", async () => {
+    const menu = async (requiresForcedToolChoice: boolean) => {
+      const requests: AiDecideRequest[] = [];
+      const service = new AiDecideRouterService(
+        { aiDecideAffinity: "request" },
+        {
+          invoke: (_client, request) => {
+            requests.push(request);
+            return Promise.resolve(responseFor("choice_1"));
+          },
+        },
+      );
+      await service.route({
+        tier: "auto",
+        clients: [{} as WorkspaceClient],
+        messages: MESSAGES,
+        candidates: candidates([forcedEndpoint("glm", false), forcedEndpoint("gpt", true)]),
+        requirements: {
+          requiresTools: true,
+          ...(requiresForcedToolChoice ? { requiresForcedToolChoice } : {}),
+        },
+      });
+      service.dispose();
+      const offered = requestState(requests[0]!).candidates as Array<{ id: string }>;
+      return offered.map(({ id }) => id).sort();
+    };
+    assert.deepEqual(await menu(true), ["gpt"]);
+    assert.deepEqual(await menu(false), ["glm", "gpt"]);
+  });
+
+  it("never fails open to a forced_tool_choice false model for a forced request", async () => {
+    const route = (requiresForcedToolChoice: boolean) => {
+      const service = new AiDecideRouterService(
+        {},
+        { invoke: () => Promise.reject(new AiDecideError(400, "bad request")) },
+      );
+      return service
+        .route({
+          tier: "auto",
+          clients: [{} as WorkspaceClient],
+          messages: MESSAGES,
+          candidates: candidates([forcedEndpoint("gpt", true)]),
+          ...(requiresForcedToolChoice ? { requirements: { requiresForcedToolChoice } } : {}),
+          fallback: () =>
+            Promise.resolve({
+              endpoint: forcedEndpoint("glm", false),
+              route: { id: "gateway", description: "Gateway transport." },
+            }),
+        })
+        .finally(() => service.dispose());
+    };
+    await assert.rejects(route(true), /bad request/);
+    assert.equal((await route(false)).ranked[0]?.endpoint.name, "glm");
+  });
+
+  it("names the forced tool choice requirement when no AI Decide candidate remains", async () => {
+    const service = new AiDecideRouterService(
+      { aiDecideFailOpen: false },
+      { invoke: () => Promise.resolve(responseFor("choice_1")) },
+    );
+    await assert.rejects(
+      service.route({
+        tier: "auto",
+        clients: [{} as WorkspaceClient],
+        messages: MESSAGES,
+        candidates: candidates([forcedEndpoint("glm", false)]),
+        requirements: { requiresForcedToolChoice: true },
+      }),
+      /No AI Decide candidate is available.*forced tool choice/,
+    );
+    service.dispose();
+  });
+
   it("keeps decision records owner-scoped and bounded per session", async () => {
     const service = new AiDecideRouterService(
       { aiDecideAffinity: "request", aiDecideDecisionsPerSession: 2 },
@@ -535,6 +608,18 @@ function endpoint(
           evidence: [],
         },
       ],
+    },
+  };
+}
+
+/** Fast-tier endpoint whose catalog `forced_tool_choice` is `value`. */
+function forcedEndpoint(name: string, value: boolean): ServingEndpointSummary {
+  const base = endpoint(name, "fast");
+  return {
+    ...base,
+    catalog: {
+      ...base.catalog!,
+      capabilities: { ...base.catalog!.capabilities, forced_tool_choice: value },
     },
   };
 }

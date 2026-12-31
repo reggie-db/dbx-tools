@@ -1,11 +1,12 @@
 /**
  * Documented model limits applied to AI SDK calls.
  *
- * Some models reject request controls that other models accept. Claude Opus 5.6,
- * for one, rejects a forced `tool_choice` and budgeted thinking, and cannot turn
- * thinking off to accept either. These helpers send each call in a form the
- * model accepts while keeping the caller's intent. The gateway applies the same
- * rules to wire bodies, using the same note text.
+ * Some models reject or ignore request controls that other models accept. The
+ * model catalog marks a model whose forced tool choice is unsupported or unsafe
+ * (GLM 5.x ignores it and streams without end), and a Claude that accepts only
+ * adaptive thinking. A forced tool call to the first kind fails before it is
+ * sent; budgeted thinking for the second becomes adaptive. The gateway applies
+ * the same forced tool choice rule to wire bodies.
  *
  * @module
  */
@@ -23,8 +24,8 @@ export interface ForcedToolChoice {
 /** Documented limits a model's calls must respect. */
 export interface DatabricksModelLimits {
   /**
-   * False when the model rejects a forced tool choice. Calls that force one are
-   * sent with `toolChoice: "auto"` and a note asking for the call.
+   * False when the model rejects or ignores a forced tool choice. A call with
+   * `toolChoice` `required` or `tool` throws before it is sent.
    */
   readonly forcedToolChoice?: boolean;
   /**
@@ -32,20 +33,6 @@ export interface DatabricksModelLimits {
    * `thinking: { type: "enabled" }` provider options become `adaptive`.
    */
   readonly adaptiveThinkingOnly?: boolean;
-}
-
-/**
- * The note asking the model for the tool call `forced` requires. It goes at the
- * end of the conversation, so the cached prompt prefix stays the same.
- */
-export function forcedToolChoiceNote(forced: ForcedToolChoice): string {
-  if (forced.tool) {
-    return `(Respond only by calling the ${forced.tool} tool. Do not reply with text alone.)`;
-  }
-  if (forced.allowed?.length) {
-    return `(Respond by calling one or more of these tools: ${forced.allowed.join(", ")}. Do not reply with text alone.)`;
-  }
-  return "(Respond by calling one or more of the provided tools. Do not reply with text alone.)";
 }
 
 /**
@@ -58,25 +45,16 @@ export function modelLimitsMiddleware(
 ): LanguageModelMiddleware {
   return {
     specificationVersion: "v4",
-    async transformParams({ params }) {
+    async transformParams({ params, model }) {
       let next = params;
       const choice = params.toolChoice;
       if (
         limits.forcedToolChoice === false &&
         (choice?.type === "required" || choice?.type === "tool")
       ) {
-        const note = forcedToolChoiceNote(choice.type === "tool" ? { tool: choice.toolName } : {});
-        const prompt = [...params.prompt];
-        const last = prompt.at(-1);
-        if (last?.role === "user") {
-          prompt[prompt.length - 1] = {
-            ...last,
-            content: [...last.content, { type: "text", text: note }],
-          };
-        } else {
-          prompt.push({ role: "user", content: [{ type: "text", text: note }] });
-        }
-        next = { ...next, toolChoice: { type: "auto" }, prompt };
+        throw new Error(
+          `${model.modelId} rejects or ignores a forced tool choice; call it with toolChoice "auto" or choose another model`,
+        );
       }
       if (limits.adaptiveThinkingOnly && next.providerOptions) {
         let changed = false;

@@ -20,8 +20,16 @@ import { forcedToolChoice } from "./forced-tool-choice.ts";
 export class UnsupportedGatewayFeatureError extends Error {
   readonly status = 400;
 
-  constructor(readonly features: readonly string[]) {
-    super(`The selected model cannot preserve requested features: ${features.join(", ")}`);
+  /** `detail`, when set, follows the feature list as a second sentence. */
+  constructor(
+    readonly features: readonly string[],
+    detail?: string,
+  ) {
+    super(
+      `The selected model cannot preserve requested features: ${features.join(", ")}${
+        detail ? `. ${detail}` : ""
+      }`,
+    );
     this.name = "UnsupportedGatewayFeatureError";
   }
 }
@@ -29,6 +37,14 @@ export class UnsupportedGatewayFeatureError extends Error {
 /** Select the lowest-overhead upstream that preserves the client contract. */
 export function resolveRoute(input: ResolveRouteInput): GatewayRoute {
   const { clientProtocol, features, target } = input;
+  // The catalog marks models that reject or ignore a forced tool choice; GLM 5.x
+  // ignores it and streams without end, so a forced request never reaches one.
+  if (features.forcedToolChoice && target.capabilities.forcedToolChoice === false) {
+    throw new UnsupportedGatewayFeatureError(
+      ["tool_choice"],
+      `${target.id} rejects or ignores a forced tool choice; send tool_choice: "auto" to use it`,
+    );
+  }
   if (target.endpoint?.unityGatewayOnly) return resolveGatewayOnlyRoute(input);
   if (clientProtocol === "openai-embeddings") {
     if (!target.capabilities.embeddings) {

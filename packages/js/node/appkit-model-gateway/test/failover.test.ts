@@ -178,68 +178,82 @@ describe("FailoverExecutor", () => {
     assert.deepEqual(sent, []);
   });
 
-  it("sends an emulated forced tool call's note after the conversation was decoded", async () => {
+  it("skips a chain member whose forced_tool_choice is false for a forced request", async () => {
+    const { executor, request } = setup();
+    const body = forcedBody("required");
+    const result = await executor.execute(
+      chainOf(forcedTarget("model-1", false), forcedTarget("model-2", true)),
+      request({ body, features: requestedFeatures(body) }),
+    );
+    assert.equal(result.response.status, 200);
+    assert.equal(result.candidate.target.id, "model-2");
+    assert.deepEqual(sent, ["model-2"]);
+  });
+
+  it("fails a forced request when every chain member rejects a forced tool choice", async () => {
+    const { executor, request } = setup();
+    const body = forcedBody({ type: "function", name: "lookup" });
+    await assert.rejects(
+      executor.execute(
+        chainOf(forcedTarget("model-1", false), forcedTarget("model-2", false)),
+        request({ body, features: requestedFeatures(body) }),
+      ),
+      (error: unknown) =>
+        error instanceof FailoverExhaustedError &&
+        error.status === 400 &&
+        error.code === "no_compatible_model" &&
+        /tool_choice/.test(error.message),
+    );
+    assert.deepEqual(sent, []);
+  });
+
+  it("keeps the first chain member for an auto tool choice", async () => {
+    const { executor, request } = setup();
+    const body = forcedBody("auto");
+    const result = await executor.execute(
+      chainOf(forcedTarget("model-1", false), forcedTarget("model-2", true)),
+      request({ body, features: requestedFeatures(body) }),
+    );
+    assert.equal(result.candidate.target.id, "model-1");
+    assert.deepEqual(sent, ["model-1"]);
+  });
+
+  it("sends a forced request to an AI Decide model whose forced_tool_choice is true unchanged", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
       const upstream = input instanceof Request ? input : new Request(String(input), init);
       bodies.push((await upstream.json()) as Record<string, unknown>);
-      return anthropicStream();
+      return Response.json({ id: "ok", object: "response" });
     }, originalFetch);
     const { executor, request } = setup();
-    const claude: ModelTarget = {
-      ...target("databricks-claude-test"),
-      family: "claude",
-      capabilities: {
-        ...target("databricks-claude-test").capabilities,
-        responses: false,
-        openResponses: false,
-        anthropic: true,
-        forcedToolChoice: false,
-      },
-    };
-    const body = {
-      input: "Hello",
-      tools: [{ type: "function", name: "lookup", parameters: { type: "object", properties: {} } }],
-      tool_choice: "required",
-    };
+    const body = forcedBody("required");
     // AI Decide decodes the conversation before choosing; that decode is cached.
     decodeGatewayRequest("openai-responses", body);
-    const result = await executor.execute(
-      { strategy: "ai-decide", candidates: [{ target: claude }] },
+    await executor.execute(
+      { strategy: "ai-decide", candidates: [{ target: forcedTarget("model-1", true) }] },
       request({ body, features: requestedFeatures(body) }),
     );
-    const text = await result.response.text().catch((error: unknown) => String(error));
-    assert.equal(bodies.length, 1, `status ${result.response.status} ${text}`);
-    assert.deepEqual(bodies[0]!.tool_choice, { type: "auto" });
-    assert.match(JSON.stringify(bodies[0]!.messages), /calling one or more of the provided tools/);
+    assert.equal(bodies.length, 1);
+    assert.equal(bodies[0]!.tool_choice, "required");
   });
 });
 
-/** Minimal Anthropic Messages stream that answers "ok". */
-function anthropicStream(): Response {
-  const events = [
-    {
-      type: "message_start",
-      message: {
-        id: "msg_1",
-        type: "message",
-        role: "assistant",
-        model: "claude",
-        content: [],
-        stop_reason: null,
-        usage: { input_tokens: 1, output_tokens: 0 },
-      },
-    },
-    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "ok" } },
-    { type: "content_block_stop", index: 0 },
-    { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } },
-    { type: "message_stop" },
-  ];
-  return new Response(
-    events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),
-    { headers: { "content-type": "text/event-stream" } },
-  );
+/** Responses body with one function tool and `toolChoice`. */
+function forcedBody(toolChoice: unknown): Record<string, unknown> {
+  return {
+    input: "Hello",
+    tools: [{ type: "function", name: "lookup", parameters: { type: "object", properties: {} } }],
+    tool_choice: toolChoice,
+  };
+}
+
+/** Target whose catalog `forced_tool_choice` is `value`. */
+function forcedTarget(id: string, value: boolean): ModelTarget {
+  return { ...target(id), capabilities: { ...target(id).capabilities, forcedToolChoice: value } };
+}
+
+function chainOf(...targets: ModelTarget[]): RoutePlan {
+  return { strategy: "chain", candidates: targets.map((value) => ({ target: value })) };
 }
 
 function setup(overrides: Partial<FailoverSettings> = {}) {

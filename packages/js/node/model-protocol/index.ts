@@ -14,7 +14,7 @@ export { deduplicateGatewayRequest, restoreFunctionCallNamespaces, decodeGateway
 export type { DecodedGatewayRequest, GatewayToolChoice, DeduplicatedGatewayRequest, RestoredFunctionCallNamespaces } from "./src/gateway-decode.ts";
 export { encodeGatewayStream, encodeGatewayResponse } from "./src/gateway-encode.ts";
 export type { CompletedGeneration } from "./src/gateway-encode.ts";
-export { forcedToolChoiceNote, modelLimitsMiddleware } from "./src/model-limits.ts";
+export { modelLimitsMiddleware } from "./src/model-limits.ts";
 export type { ForcedToolChoice, DatabricksModelLimits } from "./src/model-limits.ts";
 export { promptCacheEndpoint, withPromptCache, promptCacheFetch } from "./src/prompt-cache.ts";
 export type { PromptCacheEndpoint, PromptCacheFetch } from "./src/prompt-cache.ts";

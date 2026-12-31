@@ -89,14 +89,25 @@ rejects forced tool choice, structured output and web search, and drops custom
 tools and reasoning items. The upstream request uses the canonical
 `system.ai.*` name.
 
-Documented model limits from the catalog apply on every route. A model whose
-record sets `forced_tool_choice: false`, such as Claude Opus 5.6, rejects a
-request that forces a tool call (`tool_choice` `required`, `any`, a named tool,
-or `allowed_tools` with mode `required`). The gateway sends it `tool_choice:
-"auto"` and appends a short note to the last user turn asking for that call, so
-the cached prompt prefix is unchanged. Smart Router, AI Decide and chains keep
-that model as a candidate. Translated requests forward `tool_choice` and
-`allowed_tools` to every other model.
+Documented model limits from the catalog apply on every route. A request
+forces a tool call when its `tool_choice` is `required`, Anthropic `any`, a
+named function, custom or Anthropic tool, or `allowed_tools` with mode
+`required`. A forced request never reaches a model whose catalog record sets
+`forced_tool_choice: false`; those models reject a forced choice, or ignore it
+and can stream without end (GLM 5.x):
+
+- A named model answers 400 with a `tool_choice` error that names the model.
+  The same request with `tool_choice: "auto"` works.
+- A tier or the default model resolves to a member that accepts a forced
+  choice, and answers 400 only when no member does.
+- A fallback chain skips the member, and answers 400 with
+  `no_compatible_model` when every member is skipped.
+- Smart Router and AI Decide leave the model out of their candidates, and AI
+  Decide never fails open to it.
+
+`auto`, `none`, `allowed_tools` with mode `auto`, requests without tools, and
+models whose value is `true` or missing are unaffected. Translated requests
+forward `tool_choice` and `allowed_tools` to the upstream model.
 
 On a model
 documented as adaptive-thinking only, Anthropic `thinking.type: "enabled"`
