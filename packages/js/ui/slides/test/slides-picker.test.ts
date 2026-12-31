@@ -173,6 +173,8 @@ beforeEach(async () => {
   const appkitUi = await import("@databricks/appkit-ui/react");
   mock.module("@databricks/appkit-ui/react", () => ({
     ...appkitUi,
+    // These tests read Sonner's store. Rendering its toasts would start real timers.
+    Toaster: () => null,
     usePluginClientConfig: () => ({
       basePath: "/api/slides",
       serviceUrl: "/api/slides/host/",
