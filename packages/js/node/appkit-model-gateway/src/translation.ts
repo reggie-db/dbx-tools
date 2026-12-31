@@ -185,7 +185,7 @@ async function translationModel(
 }> {
   const gateway = policy.unityGatewayRoute(target.endpoint);
   const gatewayProtocol = gateway?.protocol === "embeddings" ? undefined : gateway?.protocol;
-  const protocol = gatewayProtocol ?? translationProtocol(target.capabilities);
+  const protocol = gatewayProtocol ?? policy.preferredServingApi(target.endpoint ?? target.id);
   const model = createDatabricksLanguageModel({
     modelId: gateway && gatewayProtocol ? gateway.service : target.id,
     protocol,
@@ -198,13 +198,6 @@ async function translationModel(
     promptCacheKey,
   });
   return { model, protocol };
-}
-
-function translationProtocol(
-  capabilities: GatewayRoute["target"]["capabilities"],
-): DatabricksLanguageModelProtocol {
-  if (capabilities.responses) return "responses";
-  return capabilities.anthropic ? "anthropic" : "chat";
 }
 
 /** `model` asked for the client's structured output, which `streamText` has no plain option for. */

@@ -187,14 +187,6 @@ export const RESPONSES_PROVIDER_OPTIONS = {
   },
 } as const;
 
-/** Pick the native Databricks inference surface required by a resolved model. */
-export function servingApi(modelId: string): "chat" | "responses" | "anthropic" {
-  // Claude's Chat compatibility endpoint rejects image_url inside tool results.
-  // Its native provider preserves multimodal tool content without translation.
-  if (policy.modelFamily(modelId) === policy.ModelFamily.Claude) return "anthropic";
-  return policy.modelServingApi(modelId);
-}
-
 /** Optional overrides accepted by {@link buildModel}. */
 export interface BuildModelOverrides {
   /**
@@ -809,7 +801,7 @@ export async function buildModel(
   };
   return createDatabricksLanguageModel({
     modelId: gateway?.service ?? modelId,
-    protocol: gateway ? gateway.protocol : servingApi(modelId),
+    protocol: gateway ? gateway.protocol : policy.preferredServingApi(endpoint ?? modelId),
     host,
     ...(gateway ? { unityGateway: true } : {}),
     headers: Object.fromEntries(headers.entries()),

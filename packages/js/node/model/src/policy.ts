@@ -266,6 +266,31 @@ export function modelServingApi(name: string): "chat" | "responses" {
   return isResponsesOnly(name) ? "responses" : "chat";
 }
 
+/**
+ * API to call a chat model with when no client protocol has to be kept: a
+ * Mastra agent, or a gateway request it translates.
+ *
+ * Claude uses Anthropic Messages; its Chat endpoint rejects images inside tool
+ * results. OpenAI's hosted GPT and Codex models, and any model whose catalog
+ * record lists Responses, use Responses. Every other model, including the open
+ * weights gpt-oss, uses Chat Completions. A Unity Gateway-only model uses its
+ * catalog route instead; see {@link unityGatewayRoute}.
+ */
+export function preferredServingApi(
+  model: string | Pick<ServingEndpointSummary, "name" | "family" | "catalog">,
+): "anthropic" | "responses" | "chat" {
+  const endpoint = typeof model === "string" ? { name: model } : model;
+  const family = endpoint.family?.toLowerCase() ?? modelFamily(endpoint.name);
+  if (family === ModelFamily.Claude) return "anthropic";
+  const name = endpoint.name.toLowerCase();
+  const hostedGpt =
+    (family === "gpt" || family === "openai") && !name.split(/[^a-z0-9]+/).includes("oss");
+  if (hostedGpt || name.includes("codex") || endpoint.catalog?.capabilities.responses === true) {
+    return "responses";
+  }
+  return "chat";
+}
+
 /** Derive provider-specific model names from a Databricks model identity. */
 export function modelServiceNames(name: string): Record<string, string> {
   const parsed = parseModelName(name);

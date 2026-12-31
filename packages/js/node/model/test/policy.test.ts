@@ -164,3 +164,58 @@ describe("Claude reasoning control", () => {
     assert.equal(policy.adaptAnthropicThinking(adaptive, already), already);
   });
 });
+
+describe("preferredServingApi", () => {
+  const record = (id: string, responses: boolean) =>
+    fixtureCatalogRecord(id, {
+      capabilities: { ...fixtureCatalogRecord("base").capabilities, responses },
+    });
+
+  it("uses Anthropic Messages for every Claude, even one whose catalog lists Responses", () => {
+    for (const name of [
+      "databricks-claude-sonnet-4-6",
+      "databricks-claude-opus-5-5",
+      "system.ai.databricks_claude_opus_5_5",
+    ]) {
+      assert.equal(policy.preferredServingApi(name), "anthropic", name);
+    }
+    const listed = {
+      name: "databricks-claude-opus-5-6",
+      catalog: record("databricks-claude-opus-5-6", true),
+    };
+    assert.equal(policy.preferredServingApi(listed), "anthropic");
+  });
+
+  it("uses Responses for hosted GPT and Codex, including GPT that also accepts Chat", () => {
+    for (const name of [
+      "databricks-gpt-6-astra",
+      "databricks-gpt-5-6-sol",
+      "databricks-gpt-5-5-pro",
+      "databricks-gpt-5-4-mini",
+      "databricks-gpt-5-3-codex",
+      "databricks-gpt-5",
+      "databricks-gpt-5-1",
+    ]) {
+      assert.equal(policy.preferredServingApi(name), "responses", name);
+    }
+    assert.equal(
+      policy.preferredServingApi({ name: "my-endpoint", family: "openai" }),
+      "responses",
+    );
+  });
+
+  it("uses Chat for other models unless their catalog lists Responses", () => {
+    for (const name of [
+      "databricks-gpt-oss-120b",
+      "databricks-gemini-3-1-pro",
+      "databricks-llama-4-maverick",
+    ]) {
+      assert.equal(policy.preferredServingApi(name), "chat", name);
+    }
+    const listed = {
+      name: "databricks-gemini-3-1-pro",
+      catalog: record("databricks-gemini-3-1-pro", true),
+    };
+    assert.equal(policy.preferredServingApi(listed), "responses");
+  });
+});

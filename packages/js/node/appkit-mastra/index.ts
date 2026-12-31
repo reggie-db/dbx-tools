@@ -80,7 +80,7 @@ export { AgentTraceSpanProcessor, ucTracePrefixFromExperimentTags, resetUcTraceP
 export type { AppMlflowTraceInfo, LogFeedbackParams } from "./src/mlflow.ts";
 export { buildModelUsageMessageProcessor, modelRoutePartData, modelUsagePartData, emitModelRoutePart, emitModelUsagePart } from "./src/model-usage.ts";
 export type { MastraTurnUsage, MastraFinishWriter } from "./src/model-usage.ts";
-export { RESPONSES_PROVIDER_OPTIONS, servingApi, modelCaller, withModelCaller, listModelEndpoints, evictModelEndpoints, closeModelCatalogs, resolveModelWorkspaceClient, serviceModelWorkspaceClient, aiDecideAvailable, resolveDefaultModelId, buildModel, continueModel, buildModelList, buildImageModels, withModelRouterEndpoints, requestAiDecideUpgrade } from "./src/model.ts";
+export { RESPONSES_PROVIDER_OPTIONS, modelCaller, withModelCaller, listModelEndpoints, evictModelEndpoints, closeModelCatalogs, resolveModelWorkspaceClient, serviceModelWorkspaceClient, aiDecideAvailable, resolveDefaultModelId, buildModel, continueModel, buildModelList, buildImageModels, withModelRouterEndpoints, requestAiDecideUpgrade } from "./src/model.ts";
 export type { BuildModelOverrides, BuildImageModelOverrides, SelectedModel } from "./src/model.ts";
 export { montyMaxProcesses, MontySandbox } from "./src/monty-sandbox.ts";
 export type { MontySandboxOptions } from "./src/monty-sandbox.ts";

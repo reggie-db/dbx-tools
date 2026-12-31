@@ -556,9 +556,11 @@ Use `serving.extractModelOverride()` and `serving.resolveServingConfig()` when
 building custom routes that should behave like the plugin's `/models` and stream
 routes.
 
-`model.servingApi()` selects the wire API for each model: Claude uses the native
-Anthropic provider, models that support Responses use the Responses provider,
-and the rest use Chat Completions. Each provider uses its own fetch from
+`policy.preferredServingApi()` from `@dbx-tools/model` selects the wire API for
+each model, the same rule the model gateway uses when it translates a request:
+Claude uses the native Anthropic provider, OpenAI's hosted GPT and Codex models
+and models whose catalog lists Responses use the Responses provider, and the rest
+use Chat Completions. Each provider uses its own fetch from
 `@dbx-tools/model-protocol`, which repairs Databricks-specific request and
 response differences without patching `globalThis.fetch`.
 

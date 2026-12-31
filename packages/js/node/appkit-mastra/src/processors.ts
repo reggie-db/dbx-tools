@@ -7,6 +7,7 @@
  * @module
  */
 
+import { policy } from "@dbx-tools/model";
 import { isRecord, log } from "@dbx-tools/shared-core";
 import { ReasoningEffortSchema } from "@dbx-tools/shared-model";
 import { ProviderHistoryCompat } from "@mastra/core/processors";
@@ -20,7 +21,7 @@ import type {
 } from "@mastra/core/processors";
 import type { JSONValue } from "ai";
 
-import { RESPONSES_PROVIDER_OPTIONS, servingApi } from "./model.ts";
+import { RESPONSES_PROVIDER_OPTIONS } from "./model.ts";
 import {
   MASTRA_AI_DECIDE_REASONING_EFFORT_KEY,
   MASTRA_MODEL_ROUTE_KEY,
@@ -313,7 +314,10 @@ export const toolImageProcessor: InputProcessor = {
     const route = requestContext?.get(MASTRA_MODEL_ROUTE_KEY) as MastraModelRoute | undefined;
     const viewable =
       !route ||
-      (servingApi(route.model) !== "chat" &&
+      (policy.preferredServingApi({
+        name: route.model,
+        ...(route.catalog ? { catalog: route.catalog } : {}),
+      }) !== "chat" &&
         route.catalog?.modalities.input.includes("image") === true);
     const turnStart = prompt.map(({ role }) => role).lastIndexOf("user");
     let changed = false;
