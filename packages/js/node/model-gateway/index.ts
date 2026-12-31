@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/model-gateway";
-export const PACKAGE_VERSION = "0.11.124";
+export const PACKAGE_VERSION = "0.11.125";
 export * as routes from "./src/routes.ts";
 export * as server from "./src/server.ts";
 export { modelGatewayHttpRoutes, sendHealth, sendEvents, sendAiDecideDecision, sendAiDecideSession, sendAiDecideUpgrade, sendModels, sendInference } from "./src/routes.ts";
