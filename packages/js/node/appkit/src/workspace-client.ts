@@ -34,7 +34,7 @@ interface WorkspaceCallContext {
 interface WorkspaceFetchState {
   readonly fetch: typeof globalThis.fetch;
   wrapper: typeof globalThis.fetch;
-  readonly storage: AsyncLocalStorage<WorkspaceCallContext>;
+  readonly storage: AsyncLocalStorage<WorkspaceCallContext | undefined>;
   readonly proxies: WeakMap<object, object>;
   callerContextPatched: boolean;
 }
@@ -158,7 +158,7 @@ function workspaceFetchState(): WorkspaceFetchState {
     return existing;
   }
 
-  const storage = new AsyncLocalStorage<WorkspaceCallContext>();
+  const storage = new AsyncLocalStorage<WorkspaceCallContext | undefined>();
   const state = {
     fetch: globalThis.fetch,
     storage,
@@ -186,19 +186,31 @@ async function authenticatedFetch(
     input instanceof Request
       ? new Request(input, init)
       : new Request(input instanceof URL ? input.href : input, init);
-  if (workspaceOrigin(request.url) !== (await context.origin())) {
+  if (workspaceOrigin(request.url) !== (await outsideCallScope(state, () => context.origin()))) {
     return state.fetch(input, init);
   }
 
   const headers = new Headers(request.headers);
   let changed = false;
-  for (const [name, value] of Object.entries(await context.headers(request.signal))) {
+  const scoped = await outsideCallScope(state, () => context.headers(request.signal));
+  for (const [name, value] of Object.entries(scoped)) {
     if (headers.get(name) !== value) {
       headers.set(name, value);
       changed = true;
     }
   }
   return changed ? state.fetch(new Request(request, { headers })) : state.fetch(input, init);
+}
+
+/**
+ * Resolve a client's own origin or credential without its call scope.
+ *
+ * A token renewal sends its request to the workspace origin while it holds the
+ * credential lock. Inside the scope, that request would ask for the same
+ * credential and wait on the lock forever.
+ */
+function outsideCallScope<T>(state: WorkspaceFetchState, operation: () => T): T {
+  return state.storage.run(undefined, operation);
 }
 
 function proxyCallSurface(
@@ -222,7 +234,8 @@ function proxyCallSurface(
                 await state.storage.run(context, () => Reflect.apply(value, current, args));
                 const headers = args[0];
                 if (!(headers instanceof Headers)) return;
-                for (const [name, headerValue] of Object.entries(await context.headers())) {
+                const scoped = await outsideCallScope(state, () => context.headers());
+                for (const [name, headerValue] of Object.entries(scoped)) {
                   headers.set(name, headerValue);
                 }
               }

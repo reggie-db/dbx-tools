@@ -19,11 +19,75 @@ const DATABRICKS_ENVIRONMENT_KEYS = [
   "DATABRICKS_WORKSPACE_ID",
 ] as const;
 
+/** Process-wide key under which the module keeps its fetch wrapper. */
+const WORKSPACE_FETCH_STATE = Symbol.for("@dbx-tools/appkit.workspace-fetch-context");
+
 interface RecordedRequest {
   readonly request: Request;
 }
 
 describe("AppKit workspace authentication", () => {
+  it("renews an expired service-principal token from inside a workspace call", async () => {
+    const previousEnvironment = Object.fromEntries(
+      DATABRICKS_ENVIRONMENT_KEYS.map((key) => [key, process.env[key]]),
+    );
+    const originalFetch = globalThis.fetch;
+    const fetchState = globalThis as unknown as Record<symbol, unknown>;
+    const previousFetchState = fetchState[WORKSPACE_FETCH_STATE];
+    const origin = "https://renewal.example.com";
+    const authorizations: (string | null)[] = [];
+    let tokenRequests = 0;
+
+    try {
+      for (const key of DATABRICKS_ENVIRONMENT_KEYS) delete process.env[key];
+      // Install the wrapper over this transport instead of one from another test.
+      delete fetchState[WORKSPACE_FETCH_STATE];
+      globalThis.fetch = new Proxy(originalFetch, {
+        apply: async (_target, _receiver, [input, init]) => {
+          const request = new Request(input instanceof URL ? input.href : input, init);
+          const path = new URL(request.url).pathname;
+          if (path === "/oidc/.well-known/oauth-authorization-server") {
+            return Response.json({ token_endpoint: `${origin}/oidc/v1/token` });
+          }
+          if (path === "/oidc/v1/token") {
+            tokenRequests += 1;
+            assert.match(request.headers.get("authorization") ?? "", /^Basic /);
+            return Response.json({
+              access_token: `service-token-${tokenRequests}`,
+              token_type: "Bearer",
+              // The startup token is already inside the refresh buffer.
+              expires_in: tokenRequests === 1 ? 1 : 3600,
+            });
+          }
+          authorizations.push(request.headers.get("authorization"));
+          return Response.json({ endpoints: [] });
+        },
+      });
+
+      const client = await createWorkspaceClient({
+        host: origin,
+        clientId: "service-client",
+        clientSecret: "service-secret",
+      });
+      await Promise.all([
+        client.request({ method: "GET", path: "/api/2.0/first" }),
+        client.modelServing.listInferenceEndpoints({}),
+      ]);
+
+      assert.deepEqual(authorizations, ["Bearer service-token-2", "Bearer service-token-2"]);
+      assert.equal(tokenRequests, 2);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (previousFetchState === undefined) delete fetchState[WORKSPACE_FETCH_STATE];
+      else fetchState[WORKSPACE_FETCH_STATE] = previousFetchState;
+      for (const key of DATABRICKS_ENVIRONMENT_KEYS) {
+        const previous = previousEnvironment[key];
+        if (previous === undefined) delete process.env[key];
+        else process.env[key] = previous;
+      }
+    }
+  });
+
   it("keeps every client and delayed SDK call in its own dynamic auth scope", async () => {
     const directory = await mkdtemp(join(tmpdir(), "dbx-tools-appkit-workspace-auth-"));
     const configFile = join(directory, "databrickscfg");
