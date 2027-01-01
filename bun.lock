@@ -167,6 +167,7 @@
         "@dbx-tools/genie-code": "workspace:*",
         "@dbx-tools/lakebase": "workspace:*",
         "@dbx-tools/model-gateway": "workspace:*",
+        "@dbx-tools/model-local": "workspace:*",
         "@dbx-tools/postgres": "workspace:*",
         "@dbx-tools/shared-auth": "workspace:*",
         "@dbx-tools/shared-graphiti": "workspace:*",
@@ -194,6 +195,7 @@
         "@dbx-tools/genie-code": "workspace:*",
         "@dbx-tools/lakebase": "workspace:*",
         "@dbx-tools/model-gateway": "workspace:*",
+        "@dbx-tools/model-local": "workspace:*",
         "@dbx-tools/postgres": "workspace:*",
         "@dbx-tools/shared-graphiti": "workspace:*",
         "@dbx-tools/shared-model-gateway": "workspace:*",
@@ -216,6 +218,7 @@
         "@dbx-tools/genie-code",
         "@dbx-tools/lakebase",
         "@dbx-tools/model-gateway",
+        "@dbx-tools/model-local",
         "@dbx-tools/postgres",
         "@dbx-tools/shared-graphiti",
         "@dbx-tools/shared-model-gateway",
@@ -898,6 +901,22 @@
         "@types/node": "catalog:",
         "typescript": "^5.9.3",
         "vitest": "catalog:",
+      },
+    },
+    "packages/js/node/model-local": {
+      "name": "@dbx-tools/model-local",
+      "version": "0.11.126",
+      "dependencies": {
+        "@dbx-tools/core": "workspace:*",
+        "@dbx-tools/shared-core": "workspace:*",
+        "ollama": "^0.6.4",
+        "systeminformation": "^6.3.2",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@types/node": "catalog:",
+        "tar": "^7.5.22",
+        "typescript": "^5.9.3",
       },
     },
     "packages/js/node/model-runtime": {
@@ -1777,6 +1796,8 @@
     "@dbx-tools/model": ["@dbx-tools/model@workspace:packages/js/node/model"],
 
     "@dbx-tools/model-gateway": ["@dbx-tools/model-gateway@workspace:packages/js/node/model-gateway"],
+
+    "@dbx-tools/model-local": ["@dbx-tools/model-local@workspace:packages/js/node/model-local"],
 
     "@dbx-tools/model-runtime": ["@dbx-tools/model-runtime@workspace:packages/js/node/model-runtime"],
 
@@ -3738,6 +3759,8 @@
 
     "ohash": ["ohash@2.0.12", "", {}, "sha512-65S/5gk9YSsaRjcyf7Nfa6h/d3E8/1gslpXfI4W7Dxn/oap8IKRuNT5VXkLQ1YFKIEg4apRY4Pj6aiwFzrDdmw=="],
 
+    "ollama": ["ollama@0.6.4", "", { "dependencies": { "whatwg-fetch": "^3.6.20" } }, "sha512-KzM6b5Sq0TgipeMTdImuELr/V4eNqrTf37PRzUTHCPPieFmboYw6qPn+pX7+lg0nSP1jsKwy4AFkiQFXhqHeZA=="],
+
     "on-finished": ["on-finished@2.4.1", "", { "dependencies": { "ee-first": "1.1.1" } }, "sha512-oVlzkg3ENAhCk2zdv7IJwd/QUD4z2RxRwpkcGY8psCVcCYZNq4wYnVWALHM+brtuJjePWiYF/ClmuDr8Ch5+kg=="],
 
     "once": ["once@1.4.0", "", { "dependencies": { "wrappy": "1" } }, "sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w=="],
@@ -4154,7 +4177,7 @@
 
     "supports-preserve-symlinks-flag": ["supports-preserve-symlinks-flag@1.0.0", "", {}, "sha512-ot0WnXS9fgdkgIcePe6RHNk1WA8+muPa6cSjeR3V8K27q9BB1rTE3R1p7Hv0z1ZyAc8s6Vvv8DIyWf681MAt0w=="],
 
-    "systeminformation": ["systeminformation@5.33.15", "", { "os": "!aix", "bin": { "systeminformation": "lib/cli.js" } }, "sha512-s5RloL0F7xhN0ZjfHtLGnbf7EW74EI0N8NFL+1xR7Oxz9QA33obNZsl7lyfnJOhN04E/kGFPoJPlvY7TZ5fzmw=="],
+    "systeminformation": ["systeminformation@6.3.2", "", { "os": "!aix", "bin": { "systeminformation": "dist/cli.js" } }, "sha512-v5LVy2WFZHgTghNxncjsPyuW6fvFwEfPbtNMKUEQaIHrG5iTbWNPv7v9YJTEj+1p+/iwu0k1RXPVqLfGeq49ww=="],
 
     "systray2": ["systray2@2.1.4", "", { "dependencies": { "debug": "^4.3.2", "fs-extra": "^10.0.0" } }, "sha512-ncviZ7m2fecb2tAAx7pl4nlbnwvSyL4GIKnRUvfiJXTsHysh3chSlxVxNk7Yj8jlfF2TsBn2CjLwCfhJQkR7/w=="],
 
@@ -4359,6 +4382,8 @@
     "webidl-conversions": ["webidl-conversions@7.0.0", "", {}, "sha512-VwddBukDzu71offAQR975unBIGqfKZpM+8ZX6ySk8nYhVoo5CYaZyzt3YBvYtRtO+aoGlqxPg/B87NGVZ/fu6g=="],
 
     "whatwg-encoding": ["whatwg-encoding@3.1.1", "", { "dependencies": { "iconv-lite": "0.6.3" } }, "sha512-6qN4hJdMwfYBtE3YBTTHhoeuUrDBPZmbQaxWAqSALV/MeEnR5z1xd8UKud2RAkFoPkmB+hli1TZSnyi84xz1vQ=="],
+
+    "whatwg-fetch": ["whatwg-fetch@3.6.20", "", {}, "sha512-EqhiFU6daOA8kpjOWTL0olhVOF3i7OrFzSYiGsEMB8GcXS+RrzauAERX65xMeNWVqxA6HXH2m69Z9LaKKdisfg=="],
 
     "whatwg-mimetype": ["whatwg-mimetype@4.0.0", "", {}, "sha512-QaKxh0eNIi2mE9p2vEdzfagOKHCcj1pJ56EEHGQOVxp8r9/iszLUUV7v89x9O1p/T+NlTM5W7jW6+cz4Fq1YVg=="],
 
@@ -4691,6 +4716,8 @@
     "@opentelemetry/instrumentation-hapi/@opentelemetry/instrumentation": ["@opentelemetry/instrumentation@0.223.2", "", { "dependencies": { "@opentelemetry/api-logs": "0.223.2", "import-in-the-middle": "^3.0.0", "require-in-the-middle": "^8.0.0" }, "peerDependencies": { "@opentelemetry/api": "^1.3.0" } }, "sha512-2tRpOgQ91+wC2/h6IDt+dsQNuUlfUR+CVwABceAEtiWtON9JumZR6YQcYCsisNRTX942TnCjPDuBI0xxGgVLHQ=="],
 
     "@opentelemetry/instrumentation-host-metrics/@opentelemetry/instrumentation": ["@opentelemetry/instrumentation@0.223.2", "", { "dependencies": { "@opentelemetry/api-logs": "0.223.2", "import-in-the-middle": "^3.0.0", "require-in-the-middle": "^8.0.0" }, "peerDependencies": { "@opentelemetry/api": "^1.3.0" } }, "sha512-2tRpOgQ91+wC2/h6IDt+dsQNuUlfUR+CVwABceAEtiWtON9JumZR6YQcYCsisNRTX942TnCjPDuBI0xxGgVLHQ=="],
+
+    "@opentelemetry/instrumentation-host-metrics/systeminformation": ["systeminformation@5.33.15", "", { "os": "!aix", "bin": { "systeminformation": "lib/cli.js" } }, "sha512-s5RloL0F7xhN0ZjfHtLGnbf7EW74EI0N8NFL+1xR7Oxz9QA33obNZsl7lyfnJOhN04E/kGFPoJPlvY7TZ5fzmw=="],
 
     "@opentelemetry/instrumentation-http/@opentelemetry/core": ["@opentelemetry/core@2.12.0", "", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.0.0 <1.10.0" } }, "sha512-1HsSAuvT4/my0QrXWsyXFdWjKaPeCHsismKZgEEIb8NK13LP6DrMRlsUbvD/0F9mDWK3xDom9AMv3IscxgOnOQ=="],
 

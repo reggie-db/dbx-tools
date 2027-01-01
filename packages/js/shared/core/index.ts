@@ -38,7 +38,7 @@ export { isNetworkError, toError, errorMessage, errorNodes, errorContext } from 
 export type { ErrorContext } from "./src/error-utils.ts";
 export { directExecutor, run } from "./src/execution.ts";
 export type { ExecutionResult, Executor, ExecutionFailure, RunOptions } from "./src/execution.ts";
-export { memoize } from "./src/function-utils.ts";
+export { memoize, isThenable } from "./src/function-utils.ts";
 export type { MemoizeOptions } from "./src/function-utils.ts";
 export { id, fnvHash, fnvHashWithOptions } from "./src/hash.ts";
 export { parseCookies, createFetchError } from "./src/http.ts";
@@ -55,8 +55,8 @@ export { CloudProvider, DatabricksEnvironmentNamesSchema, databricksEnvironmentN
 export type { DatabricksEnvironmentNames, PostgresEnvironmentNames, PostgresOptions, DurationBounds, DatabricksOptions, OptionSerializationFormat, LakebaseOptions, OptionValueMap, OptionMergeMode, OptionFieldMeta, OptionField, OptionObjectSchema, ListenScheme, TcpListenAddress, UnixListenAddress, ListenAddress, ListenAddressOptions, ListenAddressInput } from "./src/options.ts";
 export { escapeRegExp, toPattern, toPatternMatcher } from "./src/pattern.ts";
 export type { PatternOptions } from "./src/pattern.ts";
-export { create } from "./src/predicate.ts";
-export type { PredicateFunction, TypePredicateFunction, PredicateInput, Predicate } from "./src/predicate.ts";
+export { create, createAsync } from "./src/predicate.ts";
+export type { PredicateFunction, TypePredicateFunction, PredicateInput, Predicate, AsyncPredicate } from "./src/predicate.ts";
 export { REAUTH_REQUIRED_REASON, ReauthSuspendPayloadSchema, ReauthResumeDataSchema, ASSUMED_TOKEN_LIFETIME_MS, accessTokenExpiresAt } from "./src/reauthorization.ts";
 export type { ReauthSuspendPayload, ReauthResumeData } from "./src/reauthorization.ts";
 export { tokenizeWithOptions, tokenize, toIdentifierWithOptions, toIdentifier, toSlugWithOptions, toSlug, trimToNull, trimToUndefined, parseList, trimToEmpty, firstNonEmpty, escapeHtml, toUniqueSlug, toDescription, dedentLines, dedent, pluralize, toLabel, capitalize } from "./src/string-utils.ts";

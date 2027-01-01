@@ -381,6 +381,7 @@ dbx [command]
 | `lakebase-proxy [options]`       | Run a loopback PostgreSQL proxy for Databricks Lakebase                            |
 | `auth-proxy [options]`           | Run a local proxy that adds Databricks credentials to upstream requests            |
 | `model-gateway [options]`        | Run or manage the Databricks model gateway HTTP proxy                              |
+| `model-local [options]`          | Install and serve local Ollama models                                              |
 | `genie [options] [genieArgs...]` | Run Genie Code through an authenticated local Databricks model gateway             |
 | `graphiti [options]`             | Run Graphiti or manage its current-user desktop service                            |
 
@@ -1543,6 +1544,118 @@ Stop and remove the service for the current user
 ```sh
 dbx model-gateway service uninstall
 ```
+
+### `dbx model-local`
+
+Install and serve local Ollama models
+
+```sh
+dbx model-local [options] [command]
+```
+
+#### Options
+
+| Option                             | Description                                                                                                                  |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `-l, --listen <value>`             | Ollama address. A non-loopback host is only connected to. (default: tcp://127.0.0.1:11434, env: OLLAMA_HOST)                 |
+| `--models-directory <value>`       | Where Ollama stores models. Defaults to ~/.ollama/models. (env: OLLAMA_MODELS)                                               |
+| `-c, --context-length <value>`     | Context length for fit estimates and for a server started here. (default: 8192, env: OLLAMA_CONTEXT_LENGTH)                  |
+| `-k, --keep-alive <value>`         | How long a server started here keeps an idle model loaded. (default: 300000, env: MODEL_LOCAL_KEEP_ALIVE)                    |
+| `-i, --idle-timeout <value>`       | Stop a server started here after this long with no leases or loaded models. (default: 600000, env: MODEL_LOCAL_IDLE_TIMEOUT) |
+| `--min-version <value>`            | Oldest installed Ollama version to reuse. (default: "0.40.0", env: MODEL_LOCAL_MIN_VERSION)                                  |
+| `-d, --disk-reserve-bytes <value>` | Disk space that downloads must leave free. (default: 10000000000, env: MODEL_LOCAL_DISK_RESERVE_BYTES)                       |
+
+#### Commands
+
+| Command                       | Description                                                           |
+| ----------------------------- | --------------------------------------------------------------------- |
+| `status`                      | Show the server, hardware, disk and downloaded models                 |
+| `check <model>`               | Report whether a model is downloaded and fits, without downloading it |
+| `ensure [options] <model...>` | Download Ollama and models that are missing, then exit                |
+| `serve [options] <model...>`  | Make models ready and keep the server until interrupted               |
+| `unload [model]`              | Unload one model, or every loaded model, from memory                  |
+
+### `dbx model-local status`
+
+Show the server, hardware, disk and downloaded models
+
+```sh
+dbx model-local status
+```
+
+### `dbx model-local check`
+
+Report whether a model is downloaded and fits, without downloading it
+
+```sh
+dbx model-local check <model>
+```
+
+#### Arguments
+
+| Argument | Description       |
+| -------- | ----------------- |
+| `model`  | Ollama model name |
+
+### `dbx model-local ensure`
+
+Download Ollama and models that are missing, then exit
+
+```sh
+dbx model-local ensure [options] <model...>
+```
+
+#### Arguments
+
+| Argument | Description        |
+| -------- | ------------------ |
+| `model`  | Ollama model names |
+
+#### Options
+
+| Option         | Description                                                                        |
+| -------------- | ---------------------------------------------------------------------------------- |
+| `--install`    | Downloads of a missing runtime or model. (default: true, env: MODEL_LOCAL_INSTALL) |
+| `--no-install` | Disable downloads of a missing runtime or model.                                   |
+| `--force`      | Override of the memory fit check. (default: false, env: MODEL_LOCAL_FORCE)         |
+| `--no-force`   | Disable override of the memory fit check.                                          |
+
+### `dbx model-local serve`
+
+Make models ready and keep the server until interrupted
+
+```sh
+dbx model-local serve [options] <model...>
+```
+
+#### Arguments
+
+| Argument | Description        |
+| -------- | ------------------ |
+| `model`  | Ollama model names |
+
+#### Options
+
+| Option         | Description                                                                        |
+| -------------- | ---------------------------------------------------------------------------------- |
+| `--install`    | Downloads of a missing runtime or model. (default: true, env: MODEL_LOCAL_INSTALL) |
+| `--no-install` | Disable downloads of a missing runtime or model.                                   |
+| `--force`      | Override of the memory fit check. (default: false, env: MODEL_LOCAL_FORCE)         |
+| `--no-force`   | Disable override of the memory fit check.                                          |
+
+### `dbx model-local unload`
+
+Unload one model, or every loaded model, from memory
+
+```sh
+dbx model-local unload [model]
+```
+
+#### Arguments
+
+| Argument | Description       |
+| -------- | ----------------- |
+| `model`  | Ollama model name |
 
 ### `dbx genie`
 

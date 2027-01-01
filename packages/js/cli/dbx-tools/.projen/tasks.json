@@ -165,6 +165,7 @@
             "./test/graphiti-cli.test.ts",
             "./test/lakebase-proxy-cli.test.ts",
             "./test/model-gateway-cli.test.ts",
+            "./test/model-local-cli.test.ts",
             "./test/root.test.ts",
             "./test/runtime-commands.test.ts",
             "./test/runtime-dependencies.test.ts",

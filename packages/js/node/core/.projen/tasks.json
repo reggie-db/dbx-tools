@@ -138,6 +138,7 @@
             "./test/bundle.smoke.test.ts",
             "./test/config-utils.smoke.test.ts",
             "./test/dev-service.smoke.test.ts",
+            "./test/ensure-locked.smoke.test.ts",
             "./test/exec.smoke.test.ts",
             "./test/file-lock.smoke.test.ts",
             "./test/process-lock.smoke.test.ts",

@@ -5,21 +5,12 @@
  */
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { accessSync, constants as fsConstants } from "node:fs";
-import {
-  chmod,
-  cp,
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readdir,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { accessSync, createWriteStream, constants as fsConstants } from "node:fs";
+import { chmod, cp, copyFile, mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -123,6 +114,16 @@ export interface BinOptions {
   skipVersionCheck?: boolean;
   /** Reinstall even when the destination already passes validation. */
   force?: boolean;
+  /** Observe download progress. Called for each received chunk. */
+  onProgress?: (progress: BinDownloadProgress) => void;
+}
+
+/** Bytes received so far for one binary download. */
+export interface BinDownloadProgress {
+  readonly name: string;
+  readonly completed: number;
+  /** Declared response length, when the server sends one. */
+  readonly total?: number;
 }
 
 /** Multi-file archive layout retained beside its executable entrypoint. */
@@ -330,11 +331,48 @@ async function unpack(archive: string, destination: string): Promise<void> {
     await extractZip(archive, { dir: destination });
     return;
   }
-  if (filename.endsWith(".tar") || filename.endsWith(".tar.gz") || filename.endsWith(".tgz")) {
+  if (/\.(tar|tar\.gz|tgz|tar\.zst|tzst)$/.test(filename)) {
     await extractTar({ file: archive, cwd: destination });
     return;
   }
   throw new Error(`unsupported binary archive: ${basename(archive)}`);
+}
+
+/** Stream a response to `path`, hashing as it arrives so large archives stay off the heap. */
+async function downloadFile(
+  url: string,
+  path: string,
+  name: string,
+  sha256: string | undefined,
+  onProgress: BinOptions["onProgress"],
+): Promise<void> {
+  if (sha256 && !/^[0-9a-f]{64}$/i.test(sha256)) {
+    throw new TypeError("binary download SHA-256 digest must contain 64 hexadecimal characters");
+  }
+  const response = await fetch(url);
+  if (!response.ok || !response.body) {
+    throw new Error(`binary download failed (${response.status})`);
+  }
+  const length = Number(response.headers.get("content-length"));
+  const total = Number.isFinite(length) && length > 0 ? length : undefined;
+  const hash = createHash("sha256");
+  let completed = 0;
+  const meter = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      hash.update(chunk);
+      completed += chunk.length;
+      onProgress?.({ name, completed, ...(total === undefined ? {} : { total }) });
+      done(null, chunk);
+    },
+  });
+  await pipeline(
+    Readable.fromWeb(response.body as never),
+    meter,
+    createWriteStream(path, { mode: 0o755 }),
+  );
+  if (sha256 && hash.digest("hex") !== sha256.toLowerCase()) {
+    throw new Error(`binary download digest mismatch: ${displayUrl(url)}`);
+  }
 }
 
 async function filesUnder(root: string): Promise<string[]> {
@@ -400,23 +438,13 @@ async function selectedBin(
     };
     if (download.from === "data:") logger.debug("downloading binary", download);
     else logger.info("downloading binary", download);
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`binary download failed (${response.status})`);
-    }
-    const downloaded = Buffer.from(await response.arrayBuffer());
-    if (source.sha256) {
-      if (!/^[0-9a-f]{64}$/i.test(source.sha256)) {
-        throw new TypeError(
-          "binary download SHA-256 digest must contain 64 hexadecimal characters",
-        );
-      }
-      const actual = createHash("sha256").update(downloaded).digest("hex");
-      if (actual.toLowerCase() !== source.sha256.toLowerCase()) {
-        throw new Error(`binary download digest mismatch: ${displayUrl(url)}`);
-      }
-    }
-    await writeFile(downloadPath, downloaded, { mode: 0o755 });
+    await downloadFile(
+      url,
+      downloadPath,
+      basename(destination.path),
+      source.sha256,
+      options.onProgress,
+    );
   }
 
   let selectedSource = downloadPath;

@@ -172,6 +172,16 @@ export const NODE_PACKAGE_SPECS: readonly PackageSpec[] = [
     packageFiles: ["skills", "scripts"],
   },
   {
+    identifier: "model-local",
+    tag: "node",
+    description:
+      "Check-lock-check setup of a local Ollama runtime and models, with hardware fit checks and server lifecycle",
+    workspaceDeps: ["core", "shared-core"],
+    catalogDeps: ["zod"],
+    deps: ["ollama@^0.6.4", "systeminformation@^6.3.2"],
+    devDeps: ["tar@^7.5.22"],
+  },
+  {
     identifier: "genie-code",
     tag: "node",
     description: "Managed Genie Code installation, profile configuration and gateway supervision",

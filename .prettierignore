@@ -335,6 +335,15 @@ packages/js/node/model-gateway/LICENSE
 packages/js/node/model-gateway/package.json
 packages/js/node/model-gateway/test/tsconfig.json
 packages/js/node/model-gateway/tsconfig.json
+packages/js/node/model-local/.gitattributes
+packages/js/node/model-local/.gitignore
+packages/js/node/model-local/.projen/deps.json
+packages/js/node/model-local/.projen/files.json
+packages/js/node/model-local/.projen/tasks.json
+packages/js/node/model-local/LICENSE
+packages/js/node/model-local/package.json
+packages/js/node/model-local/test/tsconfig.json
+packages/js/node/model-local/tsconfig.json
 packages/js/node/model-runtime/.gitattributes
 packages/js/node/model-runtime/.gitignore
 packages/js/node/model-runtime/.projen/deps.json
@@ -604,6 +613,7 @@ packages/js/node/lakebox/index*.ts
 packages/js/node/mastra-code-mode/index*.ts
 packages/js/node/model/index*.ts
 packages/js/node/model-gateway/index*.ts
+packages/js/node/model-local/index*.ts
 packages/js/node/model-runtime/index*.ts
 packages/js/node/model-transport/index*.ts
 packages/js/node/path/index*.ts

@@ -88,12 +88,13 @@ export function memoize<T>(
 }
 
 /** Duck-type any value with a callable `.then` as a thenable. */
-function isThenable<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
+export function isThenable<T = unknown>(value: unknown): value is PromiseLike<T> {
   if (value !== null) {
     if (value instanceof Promise) {
       return true;
     } else if (
       typeof value === "object" &&
+      value !== null &&
       "then" in value &&
       typeof (value as PromiseLike<T>).then === "function"
     ) {

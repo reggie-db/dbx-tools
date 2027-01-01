@@ -193,6 +193,7 @@
     "packages/js/node/mastra-code-mode",
     "packages/js/node/model",
     "packages/js/node/model-gateway",
+    "packages/js/node/model-local",
     "packages/js/node/model-runtime",
     "packages/js/node/model-transport",
     "packages/js/node/path",

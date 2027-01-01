@@ -294,6 +294,30 @@ describe("bin.ensure", () => {
     }
   });
 
+  it("unpacks a zstd archive and reports download progress", async () => {
+    const root = await mkdtemp(join(tmpdir(), "dbx-bin-zstd-"));
+    const archive = join(root, "example.tar.zst");
+    await mkdir(join(root, "fixture", "nested"), { recursive: true });
+    await writeFile(join(root, "fixture", "nested", "tool"), EXECUTABLE_SOURCE);
+    await createTar({ cwd: join(root, "fixture"), file: archive, zstd: true }, ["nested"]);
+    const server = await serveFile(archive);
+    const progress: number[] = [];
+
+    try {
+      const installed = await bin.ensure("example", server.url, {
+        autoUnpackage: true,
+        homeDir: join(root, "home"),
+        onProgress: ({ completed }) => progress.push(completed),
+      });
+
+      assert.equal(await readFile(installed.path, "utf8"), EXECUTABLE_SOURCE);
+      assert.equal(progress.at(-1), (await readFile(archive)).length);
+    } finally {
+      await server.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("unpacks tar archives and lets a selector prepare the binary", async () => {
     const root = await mkdtemp(join(tmpdir(), "dbx-bin-tar-"));
     const homeDir = join(root, "home");

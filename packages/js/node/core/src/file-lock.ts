@@ -17,6 +17,11 @@ import { withLock, type LockOptions } from "loqkit";
 export interface FileLockOptions extends Pick<LockOptions, "lockDirectory"> {
   /** Milliseconds to wait before throwing. Omit to wait indefinitely; `0` tries once. */
   readonly timeout?: number;
+  /**
+   * Check-lock-check guard: runs before waiting and again once the lock is held.
+   * `fn` runs only when both return `true`; otherwise the call resolves `undefined`.
+   */
+  readonly predicate?: () => boolean | PromiseLike<boolean>;
 }
 
 /**
@@ -24,6 +29,7 @@ export interface FileLockOptions extends Pick<LockOptions, "lockDirectory"> {
  *
  * `key` is any value with a stable structure. Waits indefinitely unless
  * `timeout` is set; an expired timeout throws loqkit's `LockTimeoutError`.
+ * With `predicate`, a skipped action resolves `undefined`.
  *
  * @example
  * await withFileLock(["cache", "appkit"], async () => {
@@ -33,8 +39,18 @@ export interface FileLockOptions extends Pick<LockOptions, "lockDirectory"> {
 export async function withFileLock<T>(
   key: unknown,
   fn: () => T | Promise<T>,
+  options: FileLockOptions & { readonly predicate: NonNullable<FileLockOptions["predicate"]> },
+): Promise<T | undefined>;
+export async function withFileLock<T>(
+  key: unknown,
+  fn: () => T | Promise<T>,
+  options?: FileLockOptions,
+): Promise<T>;
+export async function withFileLock<T>(
+  key: unknown,
+  fn: () => T | Promise<T>,
   options: FileLockOptions = {},
-): Promise<T> {
+): Promise<T | undefined> {
   const result = await withLock({}, fn, {
     ...options,
     key,

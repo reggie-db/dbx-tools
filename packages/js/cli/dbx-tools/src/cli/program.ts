@@ -7,6 +7,7 @@
  * `auth` manages Databricks OAuth and access tokens.
  * `brand` researches and exports portable brand packages.
  * `slides` builds a branded slide deck from a request.
+ * `model-local` installs and serves local Ollama models.
  * `update` upgrades the globally installed CLI.
  * `tunnel` runs a public portr tunnel with passwordless access gating.
  *
@@ -74,6 +75,10 @@ const FORWARDED_COMMANDS = {
   "model-gateway": {
     description: "Run the foreground AppKit Databricks model gateway",
     load: async () => (await import("../model-gateway/cli.ts")).buildProgram,
+  },
+  "model-local": {
+    description: "Install and serve local Ollama models",
+    load: async () => (await import("../model-local/cli.ts")).buildProgram,
   },
   genie: {
     description: "Run managed Genie Code through a local Databricks model gateway",

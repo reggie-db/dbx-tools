@@ -17,7 +17,7 @@ export * as processLock from "./src/process-lock.ts";
 export * as projectUtils from "./src/project-utils.ts";
 export * as supervisor from "./src/supervisor.ts";
 export { bunExecutable, executableOnPath, parseVersion, isVersionAtLeast, ensure } from "./src/bin.ts";
-export type { BinContext, BinSelectionContext, BinSelector, BinVersionOutput, BinVersionParser, BinOptions, BinPackageOptions, BinUrlResolveContext, BinSource, BinUrl } from "./src/bin.ts";
+export type { BinContext, BinSelectionContext, BinSelector, BinVersionOutput, BinVersionParser, BinOptions, BinDownloadProgress, BinPackageOptions, BinUrlResolveContext, BinSource, BinUrl } from "./src/bin.ts";
 export { findBrandContextFile, loadBrandContextFile, loadBrandContext, brandContextJsonSchema, brandContextPrompt, resolveBrandAssetPath } from "./src/brand-files.ts";
 export { appResources } from "./src/bundle.ts";
 export { ENV_ONLY, bundleEnvEntrySchema, getBundlePath, text, textAsync, resolveValue, resolveValueAsync, resolveOptField, resolveOpts, resolveOptsAsync, bundleFile, appFile } from "./src/config-utils.ts";
@@ -26,6 +26,8 @@ export { missingDependencies, resolveVersion, resolveDependencies } from "./src/
 export type { DependencyResolverOptions, DependencyInfo, ResolvedNpmVersion, NpmSpecifierInput, ResolvedNpmDependencies, MissingDependencyInfo } from "./src/dependency-resolver.ts";
 export { isDevService, commandDevService } from "./src/dev-service.ts";
 export type { DevServiceContext, DevServiceHandle, DevService, CommandDevServiceOptions } from "./src/dev-service.ts";
+export { ensureLocked } from "./src/ensure-locked.ts";
+export type { EnsureLockedOptions, EnsureLockedOutcome } from "./src/ensure-locked.ts";
 export { COMMAND_NOT_FOUND_EXIT_CODE, PARENT_TERMINATION_SIGNALS, onParentTerminationSignal, waitForParentTerminationSignal, onParentExit, shutdownProcessTree, shutdownChildProcesses, spawn, spawnSync, shlex } from "./src/exec.ts";
 export type { ExecStdio, ExecOutput, LineHandler, LineOutputOptions, StdioOption, ExecResult, ChildProcessResult, ChildProcessTerminationOptions, ExecOptions, SyncExecStdio, SyncExecOptions, SpawnArgs } from "./src/exec.ts";
 export { withFileLock } from "./src/file-lock.ts";

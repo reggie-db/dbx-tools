@@ -9,8 +9,14 @@
  * do not narrow the input type by themselves. Composed predicates passed to
  * `.and()` / `.or()` may return any value; they are tested for truthiness.
  *
+ * {@link create} is synchronous and throws when a predicate returns a promise,
+ * because a promise is always truthy. Use {@link createAsync} for predicates
+ * that await, or that mix synchronous and asynchronous checks.
+ *
  * @module
  */
+
+import { isThenable } from "./function-utils.ts";
 
 /** An ordinary boolean predicate. */
 export type PredicateFunction<T> = (value: T) => boolean;
@@ -95,7 +101,15 @@ export interface Predicate<T, U extends T = T> {
 
 /** Coerce a predicate result to boolean the way `if (...)` does. */
 function isTruthy<T>(test: (value: T) => unknown): PredicateFunction<T> {
-  return (value) => Boolean(test(value));
+  return (value) => {
+    const result = test(value);
+    if (isThenable(result)) {
+      // Observe the rejection so the thrown error below is the only failure.
+      void result.then(undefined, () => undefined);
+      throw new TypeError("predicate returned a promise; use predicate.createAsync");
+    }
+    return Boolean(result);
+  };
 }
 
 /**
@@ -148,4 +162,54 @@ export function create<T, U extends T = T>(
   predicate: TypePredicateFunction<T, U> | PredicateInput<T>,
 ): Predicate<T, U> {
   return buildPredicate<T, U>(predicate);
+}
+
+/**
+ * A callable asynchronous predicate with fluent composition methods.
+ *
+ * Operands may be synchronous or asynchronous and are tested for truthiness.
+ * They run one at a time, in order, and stop as soon as the result is known.
+ * A thrown error or rejection propagates to the caller.
+ */
+export interface AsyncPredicate<T> {
+  (value: T): Promise<boolean>;
+
+  /** Requires this predicate and every supplied predicate to match. */
+  and(...predicates: readonly PredicateInput<T>[]): AsyncPredicate<T>;
+
+  /** Requires this predicate or any supplied predicate to match. */
+  or(...predicates: readonly PredicateInput<T>[]): AsyncPredicate<T>;
+
+  /** Returns the logical inverse of this predicate. */
+  negate(): AsyncPredicate<T>;
+}
+
+/** Wraps a synchronous or asynchronous predicate, including one from {@link create}. */
+export function createAsync<T>(predicate: PredicateInput<T>): AsyncPredicate<T> {
+  const check = async (value: T): Promise<boolean> => Boolean(await predicate(value));
+  return Object.assign(check, {
+    and(...predicates: readonly PredicateInput<T>[]): AsyncPredicate<T> {
+      return createAsync<T>(async (value) => {
+        if (!(await check(value))) return false;
+        for (const next of predicates) {
+          if (!(await next(value))) return false;
+        }
+        return true;
+      });
+    },
+
+    or(...predicates: readonly PredicateInput<T>[]): AsyncPredicate<T> {
+      return createAsync<T>(async (value) => {
+        if (await check(value)) return true;
+        for (const next of predicates) {
+          if (await next(value)) return true;
+        }
+        return false;
+      });
+    },
+
+    negate(): AsyncPredicate<T> {
+      return createAsync<T>(async (value) => !(await check(value)));
+    },
+  });
 }

@@ -76,6 +76,11 @@
       "type": "build"
     },
     {
+      "name": "@dbx-tools/model-local",
+      "version": "workspace:*",
+      "type": "build"
+    },
+    {
       "name": "@dbx-tools/postgres",
       "version": "workspace:*",
       "type": "build"
@@ -197,6 +202,11 @@
     },
     {
       "name": "@dbx-tools/model-gateway",
+      "version": "workspace:*",
+      "type": "peer"
+    },
+    {
+      "name": "@dbx-tools/model-local",
       "version": "workspace:*",
       "type": "peer"
     },

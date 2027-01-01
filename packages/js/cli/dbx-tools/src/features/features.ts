@@ -44,6 +44,7 @@ export const FEATURE_PACKAGES = {
     "@dbx-tools/databricks",
     "@dbx-tools/shared-model-gateway",
   ],
+  "model-local": ["@dbx-tools/model-local"],
   genie: ["@dbx-tools/cli-service", "@dbx-tools/genie-code"],
   graphiti: [
     "@dbx-tools/appkit-memory",
