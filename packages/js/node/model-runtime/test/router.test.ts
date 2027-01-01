@@ -5,11 +5,7 @@ import type {
   ModelTarget,
   RequestedFeatures,
 } from "@dbx-tools/shared-model-gateway";
-import {
-  requestedFeatures,
-  resolveRoute,
-  UnsupportedGatewayFeatureError,
-} from "../src/router.ts";
+import { requestedFeatures, resolveRoute, UnsupportedGatewayFeatureError } from "../src/router.ts";
 
 const BASE_CAPABILITIES: ModelCapabilities = {
   responses: false,
