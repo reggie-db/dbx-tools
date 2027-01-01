@@ -11,7 +11,7 @@ export * as modelName from "./src/model-name.ts";
 export * as ollamaHost from "./src/ollama-host.ts";
 export * as ollamaRelease from "./src/ollama-release.ts";
 export * as options from "./src/options.ts";
-export { notDatabricksApp, enoughDisk, fits, defaults } from "./src/checks.ts";
+export { notDatabricksApp, ollamaInstalled, enoughDisk, fits, defaults } from "./src/checks.ts";
 export type { DiskSpace, ModelCheckContext, ModelCheck } from "./src/checks.ts";
 export { createLocalModels, ensureLocalModel, inspectLocalModel, localStatus, unloadLocalModel } from "./src/local-models.ts";
 export type { LocalModelProgress, EnsureLocalModelRequest, EnsureLocalModelResult, LocalModelInfo, LocalModelStatus, LocalModels } from "./src/local-models.ts";

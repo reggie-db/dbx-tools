@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { exec } from "@dbx-tools/core";
 import { predicate } from "@dbx-tools/shared-core";
 
-import type { ModelCheck } from "../src/checks.ts";
+import { enoughDisk, ollamaInstalled, type ModelCheck } from "../src/checks.ts";
 import { createLocalModels, type LocalModelProgress } from "../src/local-models.ts";
 import type { LocalModelOptions } from "../src/options.ts";
 import { fakeOllama, GIB, uniqueListen, type FakeState } from "./fake-ollama.ts";
@@ -96,6 +96,42 @@ describe("ensure", () => {
     });
     expect(await full.models.ensure({ model: "qwen", defaultChecks: [] })).toMatchObject({
       status: "ready",
+    });
+  });
+
+  test("ollamaInstalled pulls a model but never installs Ollama", async () => {
+    const missing = setup();
+    expect(
+      await missing.models.ensure({
+        model: "qwen",
+        when: ollamaInstalled,
+        defaultChecks: [failing],
+      }),
+    ).toEqual({ status: "unavailable", reason: "declined", reasons: ["Ollama is not installed"] });
+    expect(missing.state.installs + missing.state.pulls.length).toBe(0);
+
+    for (const present of [{ runtime: true }, { running: true }]) {
+      const { models, state } = setup(present);
+      expect(await models.ensure({ model: "qwen", when: ollamaInstalled })).toMatchObject({
+        status: "ready",
+        installed: { runtime: false, model: true },
+      });
+      expect(state.installs).toBe(0);
+    }
+  });
+
+  test("or applies a condition only when Ollama must be installed", async () => {
+    const when = ollamaInstalled.or(enoughDisk(100 * GIB));
+    const tight = setup({ freeDiskBytes: 50 * GIB });
+    expect(await tight.models.ensure({ model: "qwen", when })).toMatchObject({
+      reasons: ["Ollama is not installed", expect.stringContaining("GiB free")],
+    });
+    tight.state.runtime = true;
+    expect(await tight.models.ensure({ model: "qwen", when })).toMatchObject({ status: "ready" });
+
+    const roomy = setup();
+    expect(await roomy.models.ensure({ model: "qwen", when })).toMatchObject({
+      installed: { runtime: true, model: true },
     });
   });
 

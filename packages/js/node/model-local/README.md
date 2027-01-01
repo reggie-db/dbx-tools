@@ -72,10 +72,12 @@ console.log(result.status);
 - A check is any sync or async function. It receives the model name, lazy
   `hardware()`, `disk()`, `downloadBytes()` and `fit()` lookups, and
   `reject(reason)` to explain a refusal.
-- `when` adds checks to `defaultChecks`. Checks run only when something must be
-  downloaded.
+- `when` adds checks to `defaultChecks` and runs before them. Checks run only
+  when something must be downloaded.
 - `defaultChecks` replaces `checks.defaults`: `notDatabricksApp`,
   `enoughDisk()` and `fits`.
+- Built-in checks compose with `.and()`, `.or()` and `.negate()`. Wrap your own
+  in `predicate.createAsync` to do the same.
 - `install: false` uses what already exists and downloads nothing.
 - `install.dir` moves the managed copy. Calls that name it find it, as do later
   calls on the same connection.
@@ -86,6 +88,29 @@ console.log(result.status);
 unified memory on Apple silicon, or free system memory. The estimator is
 downloaded the first time a fit is needed. When it cannot estimate a model, the
 check passes and logs a warning.
+
+## Require an installed Ollama
+
+`checks.ollamaInstalled` passes when a server is running or an executable is
+installed. Alone, it never installs Ollama but still pulls a missing model:
+
+```ts
+import { checks, ensureLocalModel } from "@dbx-tools/model-local";
+
+await ensureLocalModel({ model: "qwen3.5:4b", when: checks.ollamaInstalled });
+```
+
+Use `.or()` to add a condition that applies only when Ollama would have to be
+installed:
+
+```ts
+import { checks, ensureLocalModel } from "@dbx-tools/model-local";
+
+await ensureLocalModel({
+  model: "qwen3.5:4b",
+  when: checks.ollamaInstalled.or(checks.enoughDisk(50 * 1000 ** 3)),
+});
+```
 
 ## Spin down
 

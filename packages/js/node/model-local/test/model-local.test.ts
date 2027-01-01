@@ -52,6 +52,7 @@ describe("checks", () => {
     return {
       reasons,
       model: "qwen:latest",
+      ollamaInstalled: async () => false,
       hardware: async () => HARDWARE,
       disk: async () => ({ path: "/models", freeBytes: 10 * GIB, reserveBytes: 2 * GIB }),
       downloadBytes: async () => 4 * GIB,

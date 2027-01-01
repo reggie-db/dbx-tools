@@ -56,7 +56,7 @@ export interface EnsureLocalModelRequest {
   readonly model: string | readonly string[];
   /** Return truthy when nothing local is needed; Ollama is then left untouched. */
   readonly available?: () => unknown;
-  /** Conditions added to `defaultChecks`. Evaluated only before a download. */
+  /** Conditions required with `defaultChecks`, run first and only before a download. */
   readonly when?: ModelCheck | readonly ModelCheck[];
   /** Replaces the built-in checks. Defaults to `checks.defaults`. */
   readonly defaultChecks?: readonly ModelCheck[];
@@ -293,12 +293,19 @@ export function createLocalModels(
 
   /** Evaluate a request's checks at most once per model. */
   const checker = (request: EnsureLocalModelRequest) => {
-    const checks = [...(request.defaultChecks ?? defaults), ...[request.when ?? []].flat()];
+    // The caller's conditions go first, so they can stop a costly default lookup.
+    const checks = [...[request.when ?? []].flat(), ...(request.defaultChecks ?? defaults)];
+    const install = request.install === false ? undefined : request.install;
     const verdicts = new Map<string, Promise<readonly string[]>>();
     const evaluate = async (model: string): Promise<readonly string[]> => {
       const reasons: string[] = [];
       const context: ModelCheckContext = {
         model,
+        ollamaInstalled: functionUtils.memoize(
+          async () =>
+            (await reachable()) ||
+            (await host.findRuntime(settings.minVersion, install)) !== undefined,
+        ),
         hardware: functionUtils.memoize(() => host.hardware()),
         disk: functionUtils.memoize(diskSpace),
         downloadBytes: functionUtils.memoize(() => registryBytes(model)),
