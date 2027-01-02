@@ -42,7 +42,13 @@ import { DEFAULT_FUZZY_THRESHOLD, rankEndpoints } from "./_ranking.ts";
 import { endpointCapabilities } from "./classify.ts";
 import { UNIFIED_RESPONSES_BASE_PATH } from "./invoke.ts";
 import { listModelServices, type ListModelServicesOptions } from "./model-services.ts";
-import { modelFamily, modelServiceName, modelServiceNames, unityGatewayRoute } from "./policy.ts";
+import {
+  isOpenWeightsGpt,
+  modelFamily,
+  modelServiceName,
+  modelServiceNames,
+  unityGatewayRoute,
+} from "./policy.ts";
 
 const logger = log.logger("model/serving");
 
@@ -209,6 +215,17 @@ function fetchTransport(client: WorkspaceClientLike): WorkspaceFetchClient | und
 }
 
 /**
+ * Group a catalog family under its main family. The catalog reports a live
+ * endpoint as `claude` but a published record as `claude-opus`; both group, and
+ * route, as `claude`. Open-weight `gpt-oss` stays separate from hosted GPT.
+ */
+function catalogFamily(family: string | null | undefined): string | undefined {
+  const normalized = family?.trim().toLowerCase();
+  if (!normalized) return undefined;
+  return isOpenWeightsGpt(normalized) ? normalized : (modelFamily(normalized) ?? normalized);
+}
+
+/**
  * Convert catalog-owned effective endpoints into dbx-tools selection summaries.
  *
  * `services` is the caller's Unity Gateway model-service inventory. Each chat
@@ -265,10 +282,15 @@ export function servingEndpointSummaries(
     const defaultReasoningEffort = ReasoningEffortSchema.safeParse(
       reasoning?.supported === true ? reasoning.default_effort : undefined,
     );
+    // A custom endpoint keeps only the family it declares: its record can match a
+    // hosted model whose native API the endpoint does not serve.
+    const family = catalogFamily(
+      endpoint.family ?? (endpoint.source === "foundation" ? catalog.family : undefined),
+    );
     const summary: ServingEndpointSummary = {
       name: endpoint.name,
       displayName: catalog.name,
-      ...(endpoint.family ? { family: endpoint.family } : {}),
+      ...(family ? { family } : {}),
       ...(endpoint.task ? { task: endpoint.task } : {}),
       ...(endpoint.state ? { state: endpoint.state } : {}),
       ...(catalog.description ? { description: catalog.description } : {}),
@@ -340,7 +362,7 @@ function gatewayOnlySummaries(
     if (!service.startsWith("system.ai.") || represented.has(service)) return [];
     const model = index.resolve(service)?.record;
     if (model?.type !== "chat") return [];
-    const family = modelFamily(service);
+    const family = catalogFamily(model.family);
     const name = `databricks-${service.slice("system.ai.".length)}`;
     if (represented.has(name)) return [];
     const selected =

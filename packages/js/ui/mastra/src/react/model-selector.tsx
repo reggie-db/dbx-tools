@@ -14,22 +14,39 @@ import {
 import { toLabel } from "@dbx-tools/shared-core";
 import type { ReasoningEffort } from "@dbx-tools/shared-model";
 import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactElement, type ReactNode } from "react";
 import type { ChatModelOption, ChatViewProps } from "./types.ts";
 
 const OTHER_FAMILY = "other";
 
-interface ModelSelectorProps {
-  models: ChatModelOption[];
+/** Props for {@link ModelSelector}. */
+export interface ModelSelectorProps {
+  /** Models to offer, grouped by `family` in order of first appearance. */
+  models: readonly ChatModelOption[];
+  /** Selected model name. Empty or omitted means the server default. */
   model?: string;
+  /** Display name of the server default. */
   defaultModelName?: string;
+  /** Endpoint id behind the server default, used for its reasoning efforts. */
   defaultModelId?: string;
+  /** Show a spinner while the server default is still being resolved. */
   defaultModelLoading?: boolean;
-  reasoningEffort: ChatViewProps["reasoningEffort"];
-  onReasoningEffortChange: ChatViewProps["onReasoningEffortChange"];
+  /** Offer the server default as the first choice. Defaults to true. */
+  showDefault?: boolean;
+  /** Selected reasoning effort. Undefined means the provider default. */
+  reasoningEffort?: ChatViewProps["reasoningEffort"];
+  /** Called with a new reasoning effort. Omit to hide the reasoning control. */
+  onReasoningEffortChange?: ChatViewProps["onReasoningEffortChange"];
+  /** Called with the chosen model name, or an empty string for the server default. */
   onModelChange: NonNullable<ChatViewProps["onModelChange"]>;
+  /** Extra controls shown below the model list. */
   actions?: ReactNode;
+  /** Workspace name shown below the model list. */
   workspaceLabel?: ChatViewProps["workspaceLabel"];
+  /** Button that opens the menu. Defaults to one labeled with the selected model. */
+  trigger?: ReactElement;
+  /** Menu alignment against the trigger. Defaults to `"end"`. */
+  align?: "start" | "center" | "end";
 }
 
 /** Convert a normalized family token into a compact menu label. */
@@ -79,6 +96,7 @@ const FamilyPicker = ({
   selectedModelId,
   model,
   defaultModelName,
+  showDefault,
   showLoading,
   activeFamily,
   onActiveFamilyChange,
@@ -88,6 +106,7 @@ const FamilyPicker = ({
   selectedModelId?: string;
   model?: string;
   defaultModelName?: string;
+  showDefault: boolean;
   showLoading: boolean;
   activeFamily?: string;
   onActiveFamilyChange: (family: string | undefined) => void;
@@ -98,14 +117,16 @@ const FamilyPicker = ({
     const choices = options.filter((option) => option.name !== selectedModelId);
     return (
       <>
-        <button
-          type="button"
-          className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-xs font-medium outline-none hover:bg-accent focus-visible:bg-accent"
-          onClick={() => onActiveFamilyChange(undefined)}
+        <DropdownMenuItem
+          className="gap-2 text-xs font-medium"
+          onSelect={(event) => {
+            event.preventDefault();
+            onActiveFamilyChange(undefined);
+          }}
         >
           <ChevronLeftIcon className="size-3" />
           Models
-        </button>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuRadioGroup onValueChange={onModelChange}>
           {choices.map((option) => (
@@ -121,18 +142,22 @@ const FamilyPicker = ({
   return (
     <>
       <DropdownMenuLabel className="text-xs">Models</DropdownMenuLabel>
-      <DropdownMenuItem className="gap-2 text-xs" onSelect={() => onModelChange("")}>
-        {showLoading ? (
-          <>
-            <Spinner className="size-3 shrink-0" />
-            <span className="sr-only">Loading default model</span>
-          </>
-        ) : (
-          <span>{defaultModelName ? `Default (${defaultModelName})` : "Default"}</span>
-        )}
-        {!model && !showLoading && <CheckIcon className="ml-auto size-3" />}
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
+      {showDefault && (
+        <>
+          <DropdownMenuItem className="gap-2 text-xs" onSelect={() => onModelChange("")}>
+            {showLoading ? (
+              <>
+                <Spinner className="size-3 shrink-0" />
+                <span className="sr-only">Loading default model</span>
+              </>
+            ) : (
+              <span>{defaultModelName ? `Default (${defaultModelName})` : "Default"}</span>
+            )}
+            {!model && !showLoading && <CheckIcon className="ml-auto size-3" />}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
       {families.map(([family, options]) => {
         if (options.length === 1) {
           const [option] = options;
@@ -151,16 +176,18 @@ const FamilyPicker = ({
         const choices = options.filter((option) => option.name !== selectedModelId);
         if (choices.length === 0) return null;
         return (
-          <button
+          <DropdownMenuItem
             key={family}
-            type="button"
-            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-xs outline-none hover:bg-accent focus-visible:bg-accent"
-            onClick={() => onActiveFamilyChange(family)}
+            className="gap-2 text-xs"
+            onSelect={(event) => {
+              event.preventDefault();
+              onActiveFamilyChange(family);
+            }}
           >
             <span>{familyLabel(family)}</span>
             <span className="ml-auto tabular-nums text-muted-foreground">{options.length}</span>
             <ChevronRightIcon className="size-3 text-muted-foreground" />
-          </button>
+          </DropdownMenuItem>
         );
       })}
     </>
@@ -176,11 +203,14 @@ export const ModelSelector = ({
   defaultModelName,
   defaultModelId,
   defaultModelLoading = false,
+  showDefault = true,
   reasoningEffort,
   onReasoningEffortChange,
   onModelChange,
   actions,
   workspaceLabel,
+  trigger,
+  align = "end",
 }: ModelSelectorProps) => {
   const [open, setOpen] = useState(false);
   const [activeFamily, setActiveFamily] = useState<string>();
@@ -215,28 +245,30 @@ export const ModelSelector = ({
       }}
     >
       <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-7 max-w-[190px] gap-1.5 px-2 text-xs font-normal"
-          aria-label={showLoading ? "Loading default model" : `Model: ${triggerLabel}`}
-        >
-          {showLoading ? (
-            <>
-              <Spinner className="size-3 shrink-0" />
-              <span className="sr-only">Loading default model</span>
-            </>
-          ) : (
-            <>
-              <span className="truncate">{triggerLabel}</span>
-              <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" />
-            </>
-          )}
-        </Button>
+        {trigger ?? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 max-w-[190px] gap-1.5 px-2 text-xs font-normal"
+            aria-label={showLoading ? "Loading default model" : `Model: ${triggerLabel}`}
+          >
+            {showLoading ? (
+              <>
+                <Spinner className="size-3 shrink-0" />
+                <span className="sr-only">Loading default model</span>
+              </>
+            ) : (
+              <>
+                <span className="truncate">{triggerLabel}</span>
+                <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" />
+              </>
+            )}
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        align="end"
+        align={align}
         collisionPadding={8}
         className="max-h-[min(32rem,calc(100dvh-1rem))] w-48 max-w-[calc(100vw_-_1rem)] overflow-y-auto"
       >
@@ -245,6 +277,7 @@ export const ModelSelector = ({
           selectedModelId={selectedModelId}
           model={model}
           defaultModelName={defaultModelName}
+          showDefault={showDefault}
           showLoading={showLoading}
           activeFamily={activeFamily}
           onActiveFamilyChange={setActiveFamily}

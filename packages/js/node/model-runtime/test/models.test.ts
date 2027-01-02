@@ -5,7 +5,7 @@ import type { ModelCapabilities, ModelTarget } from "@dbx-tools/shared-model-gat
 import { fixtureCatalogRecord } from "../../model/test/fixtures/model-catalog/record.ts";
 
 import { codexModelSlug, gatewayModelTokenLimits, listModelsPayload } from "../src/models.ts";
-import { aiDecideModels } from "../src/virtual-models.ts";
+import { AI_DECIDE_FAMILY, aiDecideModels } from "../src/virtual-models.ts";
 
 const CAPABILITIES: ModelCapabilities = {
   responses: false,
@@ -68,6 +68,11 @@ describe("model gateway catalogue", () => {
     assert.deepEqual(
       aiDecideModels([tiered]).map(({ target: value }) => value.id),
       ["ai-decide-auto", "ai-decide-frontier"],
+    );
+    assert.ok(
+      aiDecideModels([tiered]).every(
+        ({ target: value }) => value.endpoint?.family === AI_DECIDE_FAMILY,
+      ),
     );
   });
 

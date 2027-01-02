@@ -20,6 +20,7 @@ export * as feedbackControls from "./src/react/feedback-controls.tsx";
 export * as markdown from "./src/react/markdown.tsx";
 export * as mastraAssistant from "./src/react/mastra-assistant.tsx";
 export * as mastraChat from "./src/react/mastra-chat.tsx";
+export * as modelSelector from "./src/react/model-selector.tsx";
 export * as selectedModelPill from "./src/react/selected-model-pill.tsx";
 export * as suggestionPills from "./src/react/suggestion-pills.tsx";
 export * as suggestions from "./src/react/suggestions.ts";
@@ -51,6 +52,8 @@ export { GenieLauncherIcon, useMastraAssistant, MastraAssistant } from "./src/re
 export type { MastraAssistantMode, MastraAssistantSide, MastraAssistantLauncherPosition, MastraAssistantResizeOptions, MastraAssistantLauncherOptions, MastraAssistantController, MastraAssistantProps } from "./src/react/mastra-assistant.tsx";
 export { useMastraChat, MastraChat } from "./src/react/mastra-chat.tsx";
 export type { ThreadIdChangeReason, BrowserConversationPersistenceOptions, UseMastraChatOptions, UseMastraChatResult, MastraChatProps } from "./src/react/mastra-chat.tsx";
+export { ModelSelector } from "./src/react/model-selector.tsx";
+export type { ModelSelectorProps } from "./src/react/model-selector.tsx";
 export { selectedModelActivity, selectedModelRoute, normalizeChatMetrics, formatChatMetricValue, selectedModelTurnMetrics, SelectedModelPill } from "./src/react/selected-model-pill.tsx";
 export type { SelectedModelActivity, SelectedModelMessage, SelectedModelTurnMetrics, ChatMetricFormatOptions } from "./src/react/selected-model-pill.tsx";
 export { SuggestionPills } from "./src/react/suggestion-pills.tsx";

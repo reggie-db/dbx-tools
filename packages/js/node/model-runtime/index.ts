@@ -40,5 +40,5 @@ export { translateGatewayRequest, createGatewayLanguageModel } from "./src/trans
 export type { TranslationOptions } from "./src/translation.ts";
 export { fetchDatabricks, directDatabricksRequestBody, gatewayResponseHeaders, repairDatabricksResponse } from "./src/transport.ts";
 export type { DatabricksTransportRequest } from "./src/transport.ts";
-export { ModelSelectionError, gatewayModelSelection, selectGatewayModel, fallbackChain, inAiDecideTier, aiDecideTierMembers, aiDecideVirtualEndpoint, aiDecideTiersFor, aiDecideModels, chainModel } from "./src/virtual-models.ts";
+export { AI_DECIDE_FAMILY, ModelSelectionError, gatewayModelSelection, selectGatewayModel, fallbackChain, inAiDecideTier, aiDecideTierMembers, aiDecideVirtualEndpoint, aiDecideTiersFor, aiDecideModels, chainModel } from "./src/virtual-models.ts";
 export type { VirtualModel, GatewayModelSelection } from "./src/virtual-models.ts";

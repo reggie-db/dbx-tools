@@ -1,16 +1,11 @@
-import {
-  Button,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-} from "@databricks/appkit-ui/react";
+import { Button } from "@databricks/appkit-ui/react";
 import { useAuthGateStatus } from "@dbx-tools/ui/react";
 import {
   ChatComposer,
   ChatView,
   formatChatMetricValue,
   isActiveChatStatus,
+  ModelSelector,
   selectedModelTurnMetrics,
   SuggestionPills,
   type ChatModelOption,
@@ -19,7 +14,7 @@ import {
 } from "@dbx-tools/ui-mastra/react";
 import { useMastraClient, useMastraModels } from "@dbx-tools/ui-mastra/support";
 import { PlusIcon, RouteIcon, SparklesIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   PANES_STORAGE_KEY,
   readStoredPanes,
@@ -30,6 +25,11 @@ import {
 /** Default AI Decide tier model; the picker offers every `ai-decide-<tier>` id the gateway lists. */
 const AI_DECIDE_DEFAULT_MODEL = "ai-decide-economy";
 const GENIE_VALUE = "__genie__";
+const GENIE_OPTION: ChatModelOption = {
+  name: GENIE_VALUE,
+  displayName: "Genie only",
+  family: "genie",
+};
 const COMPOSER_ICON_ACTION_CLASS =
   "size-7 shrink-0 rounded-full border border-input bg-background p-0 shadow-xs hover:bg-accent hover:text-accent-foreground";
 const FALLBACK_SUGGESTIONS = [
@@ -206,6 +206,10 @@ const Models = () => {
     setSuggestions([]);
     for (const pane of panes) controllers.current.get(pane.id)?.send(text);
   };
+  const paneOptions = useMemo(
+    () => (genieAvailable ? [GENIE_OPTION, ...models] : models),
+    [genieAvailable, models],
+  );
   const addPane = (value: string) => {
     if (value === GENIE_VALUE) {
       setPanes((current) => [...current, createPane({ kind: "genie", title: "Genie only" })]);
@@ -311,23 +315,24 @@ const Models = () => {
           modelSelectorActions={undefined}
           composerLeadingActions={
             <>
-              <Select value="" onValueChange={addPane}>
-                <SelectTrigger
-                  className={`${COMPOSER_ICON_ACTION_CLASS} justify-center gap-0 data-[size=default]:h-7 [&>svg:last-child]:hidden [&_svg]:size-3`}
-                  aria-label="Add model comparison"
-                  title="Add model comparison"
-                >
-                  <PlusIcon className="size-3" aria-hidden />
-                </SelectTrigger>
-                <SelectContent>
-                  {genieAvailable ? <SelectItem value={GENIE_VALUE}>Genie only</SelectItem> : null}
-                  {models.map((model) => (
-                    <SelectItem key={model.name} value={model.name}>
-                      {model.displayName ?? model.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ModelSelector
+                models={paneOptions}
+                onModelChange={addPane}
+                showDefault={false}
+                align="start"
+                trigger={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className={`${COMPOSER_ICON_ACTION_CLASS} [&_svg]:size-3`}
+                    aria-label="Add model comparison"
+                    title="Add model comparison"
+                  >
+                    <PlusIcon aria-hidden />
+                  </Button>
+                }
+              />
               <Button
                 type="button"
                 variant={clearArmed ? "destructive" : "outline"}

@@ -173,6 +173,7 @@
             "./test/mcp-app-host.test.ts",
             "./test/message-text.test.ts",
             "./test/model-selection.test.ts",
+            "./test/model-selector.test.ts",
             "./test/raw-events.test.ts",
             "./test/reconnect.test.ts",
             "./test/request-context.test.ts",

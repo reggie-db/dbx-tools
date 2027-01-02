@@ -102,7 +102,12 @@ export const ModelTargetSchema = z
     id: z.string().min(1).describe("Canonical model id advertised by the gateway."),
     aliases: z.array(z.string().min(1)).describe("Additional names that resolve to this model."),
     displayName: z.string().min(1).describe("Human-readable label shown to clients."),
-    family: z.string().optional().describe("Detected model family used for grouping."),
+    family: z
+      .string()
+      .optional()
+      .describe(
+        "Model family used for grouping, from the model catalog or ai-decide for AI Decide models.",
+      ),
     modelServiceName: z
       .string()
       .optional()

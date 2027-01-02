@@ -26,6 +26,9 @@ import {
   type ModelTarget,
 } from "@dbx-tools/shared-model-gateway";
 
+/** Model family of every AI Decide virtual model. Concrete models take theirs from the model catalog. */
+export const AI_DECIDE_FAMILY = "ai-decide";
+
 /** A listed virtual model and the concrete models it can route to. */
 export interface VirtualModel {
   readonly target: ModelTarget;
@@ -127,6 +130,7 @@ export function aiDecideVirtualEndpoint(tier: AiDecideTier): ServingEndpointSumm
   return {
     name: aiDecideModelId(tier),
     displayName: `AI Decide - ${name}`,
+    family: AI_DECIDE_FAMILY,
     description:
       tier === AI_DECIDE_AUTO_TIER
         ? "Uses Databricks AI Decide to choose a model and reasoning effort across every eligible catalog tier."

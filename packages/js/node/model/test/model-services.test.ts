@@ -258,6 +258,62 @@ describe("gateway-only model summaries", () => {
     assert.equal(astra?.task, "llm/v1/chat");
   });
 
+  it("takes families from the catalog and groups variants under their main family", async () => {
+    const families = {
+      "system.ai.claude-opus-9": "claude-opus",
+      "system.ai.amazon-ergo-1-0": "ergo",
+      "system.ai.gpt-oss-20b": "gpt-oss",
+      "system.ai.gemma-3-12b": "gemma-3",
+      // The catalog decides, even when the name suggests another family.
+      "system.ai.claude-like-llama": "llama",
+      "system.ai.gpt-without-family": undefined,
+    };
+    const effective = await effectiveWithPublicModels(Object.keys(families));
+    for (const [id, family] of Object.entries(families)) {
+      effective.catalog.models[id]!.family = family;
+    }
+    const expected = {
+      "system.ai.claude-opus-9": "claude",
+      "system.ai.amazon-ergo-1-0": "ergo",
+      "system.ai.gpt-oss-20b": "gpt-oss",
+      "system.ai.gemma-3-12b": "gemma",
+      "system.ai.claude-like-llama": "llama",
+      "system.ai.gpt-without-family": undefined,
+    };
+    const gatewayOnly = servingEndpointSummaries(
+      effective,
+      undefined,
+      new Set(Object.keys(families)),
+    );
+    assert.deepEqual(
+      Object.fromEntries(gatewayOnly.map(({ catalog, family }) => [catalog!.id, family])),
+      expected,
+    );
+
+    const listed = (source: "foundation" | "custom") =>
+      servingEndpointSummaries({
+        ...effective,
+        endpoints: Object.fromEntries(
+          Object.keys(families).map((name) => [
+            name,
+            {
+              name,
+              kind: "serving_endpoint",
+              source,
+              identities: [],
+              capabilities: {},
+              fields: {},
+            },
+          ]),
+        ),
+      } as unknown as typeof effective);
+    assert.deepEqual(
+      Object.fromEntries(listed("foundation").map(({ name, family }) => [name, family])),
+      expected,
+    );
+    assert.ok(listed("custom").every(({ family }) => family === undefined));
+  });
+
   it("does not duplicate a service an endpoint already represents", async () => {
     const effective = await effectiveWithPublicModels(["system.ai.gpt-test"]);
     const withEndpoint = {

@@ -23,7 +23,7 @@ import {
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { autosizeComposerTextarea, observeComposerWidth } from "./_composer-autosize.ts";
 import { imageFileToUIPart, MAX_COMPOSER_IMAGES } from "./_image-attachments.ts";
-import { ModelSelector } from "./_model-selector.tsx";
+import { ModelSelector } from "./model-selector.tsx";
 import { ExportMenu } from "./export-menu.tsx";
 import { isActiveChatStatus, type ChatViewProps } from "./types.ts";
 

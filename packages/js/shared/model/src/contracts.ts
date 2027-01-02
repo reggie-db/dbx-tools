@@ -72,7 +72,9 @@ export const ServingEndpointSummarySchema = z
     family: z
       .string()
       .optional()
-      .describe("Detected model family used for grouping and sort order."),
+      .describe(
+        "Model family used for grouping and sort order, from the model catalog or ai-decide for AI Decide models.",
+      ),
     task: z.string().optional().describe("Databricks serving task reported for the endpoint."),
     state: z.string().optional().describe("Serving endpoint lifecycle state."),
     description: z.string().optional().describe("Workspace-provided endpoint description."),
