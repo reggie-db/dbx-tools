@@ -1011,16 +1011,6 @@ CLOUDFLARE_API_TOKEN=... scripts/configure-pages-dns.sh
 The script points `docs.dbx.tools` at `reggie-db.github.io` with Cloudflare
 proxying disabled for GitHub DNS and TLS verification.
 
-## Commit the lockfile
-
-Commit the root `bun.lock`; generated CI installs run
-`bun install --frozen-lockfile`. The engine does not rewrite the lockfile.
-
-When the active registry is not public npm, Bun 1.4.5 writes that registry's
-tarball URLs for existing packages each time it re-saves `bun.lock`. A machine
-that cannot reach the registry then fails to install. Check the lockfile diff
-for private registry URLs before committing it.
-
 ## Manage workspace versions
 
 `VERSION` is the language-neutral version seam. Real package manifests remain

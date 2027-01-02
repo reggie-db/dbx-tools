@@ -52,8 +52,7 @@ separate from the native component.
 For dependency changes in a Projen-managed project, update the owning version
 variables, catalogs, or dependency declarations in `.projenrc.ts` or its imported
 configuration first. Run the repository sync/synthesis task, such as
-`bun run sync --no-watch`, before installing. Then use `bun install` to refresh
-the lockfile and `bun install --frozen-lockfile` to verify it. Never use `bun add`
+`bun run sync --no-watch`, before running `bun install`. Never use `bun add`
 or another package-manager add command to update Projen-owned dependencies,
 including `@dbx-tools/projen` itself, or hand-edit generated manifests. Keep
 lockstep package versions derived from their shared variable.
