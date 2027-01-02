@@ -30,7 +30,7 @@ const NAMESPACE_SECOND_TOKENS: Record<string, string> = { system: "ai" };
  * force-cases `ai` -> `AI` via its {@link string.TokenizeOptions} `capitalize`
  * override, which `renderSegment` always passes.
  */
-const ACRONYMS = new Set(["gpt", "gte", "bge", "dbrx", "oss", "llm", "moe"]);
+const ACRONYMS = new Set(["gpt", "glm", "gte", "bge", "dbrx", "oss", "llm", "moe"]);
 
 /** Parameter-count unit letters glued to a preceding number (`120b` -> `120B`). */
 const SIZE_UNITS = new Set(["b", "m", "k"]);

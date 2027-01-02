@@ -12,7 +12,7 @@ import {
   Spinner,
 } from "@databricks/appkit-ui/react";
 import { toLabel } from "@dbx-tools/shared-core";
-import type { ReasoningEffort } from "@dbx-tools/shared-model";
+import { toModelDisplayName, type ReasoningEffort } from "@dbx-tools/shared-model";
 import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useMemo, useState, type ReactElement, type ReactNode } from "react";
 import type { ChatModelOption, ChatViewProps } from "./types.ts";
@@ -47,11 +47,6 @@ export interface ModelSelectorProps {
   trigger?: ReactElement;
   /** Menu alignment against the trigger. Defaults to `"end"`. */
   align?: "start" | "center" | "end";
-}
-
-/** Convert a normalized family token into a compact menu label. */
-function familyLabel(family: string): string {
-  return family.length <= 3 ? family.toUpperCase() : toLabel(family);
 }
 
 /** Resolve the label shown for a model endpoint. */
@@ -184,7 +179,7 @@ const FamilyPicker = ({
               onActiveFamilyChange(family);
             }}
           >
-            <span>{familyLabel(family)}</span>
+            <span>{toModelDisplayName(family)}</span>
             <span className="ml-auto tabular-nums text-muted-foreground">{options.length}</span>
             <ChevronRightIcon className="size-3 text-muted-foreground" />
           </DropdownMenuItem>

@@ -45,6 +45,10 @@ it("groups AI Decide as its own family and adds models from a custom trigger", a
     { name: "ai-decide-auto", displayName: "AI Decide - Auto", family: "ai-decide" },
     { name: "ai-decide-fast", displayName: "AI Decide - Fast", family: "ai-decide" },
     { name: "ergo", displayName: "Amazon Ergo", family: "ergo" },
+    { name: "gpt-oss-120b", displayName: "GPT OSS 120B", family: "gpt-oss" },
+    { name: "gpt-oss-20b", displayName: "GPT OSS 20B", family: "gpt-oss" },
+    { name: "glm-5-2", displayName: "GLM 5.2", family: "glm" },
+    { name: "glm-5-3", displayName: "GLM 5.3", family: "glm" },
     { name: "mystery-a" },
     { name: "mystery-b" },
   ];
@@ -79,6 +83,8 @@ it("groups AI Decide as its own family and adds models from a custom trigger", a
       "Default",
       "AI Decide2",
       "Amazon Ergo",
+      "GPT OSS2",
+      "GLM2",
       "Other2",
     ]);
 
@@ -87,7 +93,7 @@ it("groups AI Decide as its own family and adds models from a custom trigger", a
       trigger: createElement("button", { type: "button", "aria-label": "Add model" }),
     });
     assert.equal(button.getAttribute("aria-label"), "Add model");
-    assert.deepEqual(choices(menu), ["AI Decide2", "Amazon Ergo", "Other2"]);
+    assert.deepEqual(choices(menu), ["AI Decide2", "Amazon Ergo", "GPT OSS2", "GLM2", "Other2"]);
     await act(async () => menu.querySelector<HTMLElement>('[role="menuitem"]')?.click());
     assert.deepEqual(choices(menu), ["Models", "AI Decide - Auto", "AI Decide - Fast"]);
     await act(async () => menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]')[1]?.click());
