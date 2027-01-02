@@ -394,7 +394,12 @@ function buildSupportDefinition(
   };
 }
 const support = buildSupportDefinition();
-const modelComparison = buildSupportDefinition({ name: "Models" });
+// The Models page sends its own browser-held transcript, so the server keeps no threads.
+const modelComparison: MastraAgentDefinition<DemoRequestContext> = {
+  ...buildSupportDefinition({ name: "Models" }),
+  storage: false,
+  memory: false,
+};
 
 const host = process.env.HOST ?? "127.0.0.1";
 
@@ -441,6 +446,10 @@ const mastraPlugin = mastra({
   codeMode: "auto",
   feedbackMode: "auto",
   followUpSuggestions: true,
+  // Show routing at work: decide on every message and always take the top choice.
+  aiDecideAffinity: "turn",
+  aiDecideProbabilityMargin: 0,
+  aiDecideConfidenceThreshold: 0,
   agents: {
     [DEMO_AGENT_IDS.support]: support,
     [DEMO_AGENT_IDS.models]: modelComparison,

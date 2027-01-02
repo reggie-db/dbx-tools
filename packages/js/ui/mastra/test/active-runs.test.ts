@@ -76,6 +76,30 @@ describe("active background run persistence", () => {
     assert.deepEqual(await readStoredActiveRuns(key, filesystem, storage, 2_000), []);
   });
 
+  it("keeps every run when several chats start and finish together", async () => {
+    const storage = memoryStorage();
+    const filesystem = new MemoryFileSystem();
+    const key = "panes";
+    const run = (runId: string) => ({
+      threadId: `thread-${runId}`,
+      runId,
+      assistantId: `assistant-${runId}`,
+      userMessage: { id: `user-${runId}`, role: "user" as const, parts: [] },
+      startedAt: 1_000,
+    });
+    const stored = async () =>
+      (await readStoredActiveRuns(key, filesystem, storage, 2_000)).map(({ runId }) => runId);
+    const now = Date.now();
+    await Promise.all(
+      ["a", "b", "c"].map((id) =>
+        storeActiveRun(key, { ...run(id), startedAt: now }, filesystem, storage),
+      ),
+    );
+    assert.deepEqual(await stored(), ["a", "b", "c"]);
+    await Promise.all(["a", "c"].map((id) => removeStoredActiveRun(key, id, filesystem, storage)));
+    assert.deepEqual(await stored(), ["b"]);
+  });
+
   it("drops stale or malformed recovery metadata without throwing", async () => {
     const storage = memoryStorage();
     const filesystem = new MemoryFileSystem();

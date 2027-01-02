@@ -5,7 +5,7 @@ import {
   browserRecordPath,
   readBrowserRecord,
   scopedStorageKey,
-  writeBrowserRecord,
+  updateBrowserRecord,
   type StorageLike,
 } from "@dbx-tools/ui/react";
 import type { UIMessage } from "ai";
@@ -69,23 +69,11 @@ export async function readStoredActiveRuns(
   legacyStorage: StorageLike | undefined = browserStorage("local"),
   now = Date.now(),
 ): Promise<StoredActiveRun[]> {
-  const parsed = await readBrowserRecord({
-    filesystem,
-    path: browserRecordPath(key),
-    schema: StoredActiveRunFileSchema,
-    legacyKey: key,
-    legacyStorage,
-  });
-  if (!parsed) return [];
-  const parsedRuns: StoredActiveRun[] = parsed.runs.map((run) => ({
+  const parsed = await readBrowserRecord(activeRunRecord(key, filesystem, legacyStorage));
+  return currentRuns(parsed?.runs ?? [], now).map((run) => ({
     ...run,
     userMessage: run.userMessage as UIMessage,
   }));
-  const runs = parsedRuns.filter((run) => now - run.startedAt <= ACTIVE_RUN_MAX_AGE_MS);
-  if (runs.length !== parsed.runs.length) {
-    await writeStoredActiveRuns(key, runs, filesystem);
-  }
-  return runs;
 }
 
 /** Add or replace one reload-recoverable background run. */
@@ -95,10 +83,12 @@ export async function storeActiveRun(
   filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),
   legacyStorage: StorageLike | undefined = browserStorage("local"),
 ): Promise<void> {
-  const runs = (await readStoredActiveRuns(key, filesystem, legacyStorage)).filter(
-    (candidate) => candidate.runId !== run.runId,
-  );
-  await writeStoredActiveRuns(key, [...runs, run], filesystem);
+  const added = StoredActiveRunSchema.safeParse(run);
+  if (!added.success) return;
+  await updateStoredActiveRuns(key, filesystem, legacyStorage, (runs) => [
+    ...runs.filter((candidate) => candidate.runId !== run.runId),
+    added.data,
+  ]);
 }
 
 /** Remove one terminal or explicitly aborted background run. */
@@ -108,24 +98,40 @@ export async function removeStoredActiveRun(
   filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),
   legacyStorage: StorageLike | undefined = browserStorage("local"),
 ): Promise<void> {
-  const runs = (await readStoredActiveRuns(key, filesystem, legacyStorage)).filter(
-    (run) => run.runId !== runId,
+  await updateStoredActiveRuns(key, filesystem, legacyStorage, (runs) =>
+    runs.filter((run) => run.runId !== runId),
   );
-  await writeStoredActiveRuns(key, runs, filesystem);
 }
 
-async function writeStoredActiveRuns(
+type StoredRun = z.infer<typeof StoredActiveRunSchema>;
+
+const currentRuns = (runs: readonly StoredRun[], now: number): StoredRun[] =>
+  runs.filter((run) => now - run.startedAt <= ACTIVE_RUN_MAX_AGE_MS);
+
+const activeRunRecord = (
   key: string,
-  runs: StoredActiveRun[],
   filesystem: FileSystem | undefined,
+  legacyStorage: StorageLike | undefined,
+) => ({
+  filesystem,
+  path: browserRecordPath(key),
+  schema: StoredActiveRunFileSchema,
+  legacyKey: key,
+  legacyStorage,
+});
+
+// Chats for the same agent share one record, so changes must not overwrite each other.
+async function updateStoredActiveRuns(
+  key: string,
+  filesystem: FileSystem | undefined,
+  legacyStorage: StorageLike | undefined,
+  change: (runs: StoredRun[]) => StoredRun[],
 ): Promise<void> {
-  const record =
-    runs.length > 0 ? StoredActiveRunFileSchema.safeParse({ version: 1, runs }) : undefined;
-  if (record && !record.success) return;
-  await writeBrowserRecord({
-    filesystem,
-    path: browserRecordPath(key),
-    schema: StoredActiveRunFileSchema,
-    value: record?.data,
+  await updateBrowserRecord({
+    ...activeRunRecord(key, filesystem, legacyStorage),
+    update: (current) => {
+      const runs = change(currentRuns(current?.runs ?? [], Date.now()));
+      return runs.length > 0 ? { version: 1 as const, runs } : undefined;
+    },
   });
 }

@@ -16,14 +16,15 @@ import { useMastraClient, useMastraModels } from "@dbx-tools/ui-mastra/support";
 import { PlusIcon, RouteIcon, SparklesIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  orderPanes,
   PANES_STORAGE_KEY,
   readStoredPanes,
   storePanes,
   type PaneDescriptor,
 } from "./model-panes.ts";
 
-/** Default AI Decide tier model; the picker offers every `ai-decide-<tier>` id the gateway lists. */
-const AI_DECIDE_DEFAULT_MODEL = "ai-decide-economy";
+/** Default AI Decide model; the picker offers every `ai-decide-<tier>` id the gateway lists. */
+const AI_DECIDE_DEFAULT_MODEL = "ai-decide-auto";
 const GENIE_VALUE = "__genie__";
 const GENIE_OPTION: ChatModelOption = {
   name: GENIE_VALUE,
@@ -156,7 +157,7 @@ const Models = () => {
           ? genieAvailable
           : Boolean(pane.initialModel && modelNames.has(pane.initialModel)),
       );
-      setPanes(stored ?? defaultPanes(models, genieAvailable, rankedModels));
+      setPanes(orderPanes(stored ?? defaultPanes(models, genieAvailable, rankedModels), models));
       setPanesInitialized(true);
     });
     return () => {
@@ -217,14 +218,16 @@ const Models = () => {
     }
     const initialModel = value;
     const model = models.find((candidate) => candidate.name === initialModel);
-    setPanes((current) => [
-      ...current,
-      createPane({
-        kind: "mastra",
-        title: model?.displayName ?? model?.name ?? "Mastra default",
-        initialModel,
-      }),
-    ]);
+    const pane = createPane({
+      kind: "mastra",
+      title: model?.displayName ?? model?.name ?? "Mastra default",
+      initialModel,
+    });
+    setPanes((current) => orderPanes([...current, pane], models));
+  };
+  // Genie names the conversation on its first turn; the transcript is stored under that id.
+  const updatePaneThread = (id: string, threadId: string) => {
+    setPanes((current) => current.map((pane) => (pane.id === id ? { ...pane, threadId } : pane)));
   };
   const closePane = (id: string) => {
     controllers.current.delete(id);
@@ -272,6 +275,7 @@ const Models = () => {
               onRegister={registerPane}
               onStatusChange={reportStatus}
               onContextRestored={refreshRestoredSuggestions}
+              onThreadIdChange={updatePaneThread}
             />
           ))}
         </div>
@@ -368,12 +372,14 @@ const ModelChatPane = ({
   onRegister,
   onStatusChange,
   onContextRestored,
+  onThreadIdChange,
 }: {
   pane: PaneDescriptor;
   onClose: () => void;
   onRegister: (id: string, controller?: PaneController) => void;
   onStatusChange: (id: string, status?: ChatStatus) => void;
   onContextRestored: () => void;
+  onThreadIdChange: (id: string, threadId: string) => void;
 }) => {
   const chat = useMastraChat({
     ...(pane.kind === "genie"
@@ -381,8 +387,8 @@ const ModelChatPane = ({
       : {
           agentId: "models",
           model: pane.initialModel,
-          conversationHistory: "browser",
         }),
+    conversationHistory: "browser",
     showSelectedModel: true,
     metrics: ["time", "usd"],
     enableClear: true,
@@ -393,6 +399,7 @@ const ModelChatPane = ({
     suggestions: [],
     followUpSuggestions: "none",
     threadId: pane.threadId,
+    onThreadIdChange: (threadId) => onThreadIdChange(pane.id, threadId),
     threadPlacement: "disabled",
     requestContext: { route: "/models", surface: pane.title },
   });

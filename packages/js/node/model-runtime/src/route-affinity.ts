@@ -271,8 +271,8 @@ export async function routingSession(
   protocol: ClientProtocol,
   body: Readonly<Record<string, unknown>>,
   headers: Headers,
+  messages: readonly ModelMessage[] = decodedMessages(protocol, body),
 ): Promise<RoutingSession> {
-  const messages = decodedMessages(protocol, body);
   const context = await normalizeModelContext(messages);
   const turn = sha256(context.logicalTurn);
   const identity = clientSessionIdentity(protocol, body, headers);

@@ -21,6 +21,15 @@ export interface WriteBrowserRecordOptions<T> {
   value: T | undefined;
 }
 
+/** Options for changing one structured browser record in place. */
+export interface UpdateBrowserRecordOptions<T> extends ReadBrowserRecordOptions<T> {
+  /** Derive the next value; `undefined` removes the record. */
+  update: (current: T | undefined) => T | undefined;
+}
+
+// Several components on one page can change the same record at the same time.
+const pendingUpdates = new WeakMap<FileSystem, Map<string, Promise<unknown>>>();
+
 /** Stable filesystem path derived from an existing browser storage key. */
 export function browserRecordPath(key: string): string {
   return `/records/${encodeURIComponent(key)}.json`;
@@ -34,10 +43,39 @@ async function removeInvalidFile(filesystem: FileSystem, path: string): Promise<
   }
 }
 
-/** Read, validate, and one-time migrate one structured browser record. */
+/** Read one structured browser record after this page's pending updates to it. */
 export async function readBrowserRecord<T>(
   options: ReadBrowserRecordOptions<T>,
 ): Promise<T | undefined> {
+  if (options.filesystem) await pendingUpdates.get(options.filesystem)?.get(options.path);
+  return loadBrowserRecord(options);
+}
+
+/** Apply one change after this page's earlier changes to the same record. */
+export async function updateBrowserRecord<T>(
+  options: UpdateBrowserRecordOptions<T>,
+): Promise<boolean> {
+  const { filesystem, path, schema, update } = options;
+  if (!filesystem) return false;
+  const pending = pendingUpdates.get(filesystem) ?? new Map<string, Promise<unknown>>();
+  pendingUpdates.set(filesystem, pending);
+  const previous = pending.get(path);
+  const next = (async () => {
+    await previous;
+    const value = update(await loadBrowserRecord(options));
+    return writeBrowserRecord({ filesystem, path, schema, value });
+  })();
+  const settled = next.catch(() => undefined);
+  pending.set(path, settled);
+  try {
+    return await next;
+  } finally {
+    if (pending.get(path) === settled) pending.delete(path);
+  }
+}
+
+/** Read, validate, and one-time migrate one structured browser record. */
+async function loadBrowserRecord<T>(options: ReadBrowserRecordOptions<T>): Promise<T | undefined> {
   const { filesystem, path, schema, legacyKey, legacyStorage } = options;
   if (filesystem) {
     let serialized: string | undefined;

@@ -29,8 +29,8 @@ export type { ActivityPresentation, ActivityStatus, ActivityItem, ActivityProgre
 export { useAuthGateStatus } from "./src/react/auth-gate-status.ts";
 export { BrandPicker } from "./src/react/brand-picker.tsx";
 export type { BrandPreset, BrandPickerProps } from "./src/react/brand-picker.tsx";
-export { browserRecordPath, readBrowserRecord, writeBrowserRecord } from "./src/react/browser-record.ts";
-export type { ReadBrowserRecordOptions, WriteBrowserRecordOptions } from "./src/react/browser-record.ts";
+export { browserRecordPath, readBrowserRecord, updateBrowserRecord, writeBrowserRecord } from "./src/react/browser-record.ts";
+export type { ReadBrowserRecordOptions, WriteBrowserRecordOptions, UpdateBrowserRecordOptions } from "./src/react/browser-record.ts";
 export { copyText } from "./src/react/clipboard.ts";
 export { ConfirmDialog } from "./src/react/confirm-dialog.tsx";
 export type { ConfirmDialogProps } from "./src/react/confirm-dialog.tsx";

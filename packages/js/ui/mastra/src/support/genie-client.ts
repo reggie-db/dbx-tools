@@ -18,7 +18,16 @@ import type {
 } from "@mastra/client-js";
 import { validateUIMessages, type UIMessage, type UIMessageChunk } from "ai";
 import { useEffect, useState } from "react";
+import type { GenieConversationStore } from "./genie-conversations.ts";
 import { MastraPluginClient, type MastraStreamResponse } from "./mastra-client.ts";
+
+/** Where a direct Genie chat keeps its history. */
+export interface GenieChatClientOptions {
+  /** Conversations held by browser-history chats; {@link GenieChatClient.threads} omits them. */
+  conversations?: GenieConversationStore;
+  /** Hold this chat's history in the browser: skip Mastra memory and the conversation list. */
+  browserHistory?: boolean;
+}
 
 /**
  * {@link MastraPluginClient} that talks to one Genie space directly through
@@ -44,13 +53,22 @@ export class GenieChatClient extends MastraPluginClient {
   override readonly followUpSuggestions: "none" | "genie";
   /** Renderer requested for direct Genie visualization markers. */
   readonly visualizationMode: GenieVisualizationMode | undefined;
+  readonly #conversations: GenieConversationStore | undefined;
+  readonly #browserHistory: boolean;
   /** Local and resolved thread ids mapped to their Genie conversation id. */
   readonly #conversationIds = new Map<string, string>();
   /** Transcript message id to Genie message id, for regenerate cleanup. */
   readonly #genieMessageIds = new Map<string, string>();
 
-  constructor(config: MastraClientConfig, alias: string, visualization?: GenieVisualizationMode) {
+  constructor(
+    config: MastraClientConfig,
+    alias: string,
+    visualization?: GenieVisualizationMode,
+    options: GenieChatClientOptions = {},
+  ) {
     super(config);
+    this.#conversations = options.conversations;
+    this.#browserHistory = options.browserHistory === true;
     this.alias = alias;
     this.visualizationMode = visualization;
     this.feedbackModes = config.feedbackModes?.includes("genie") ? ["genie"] : [];
@@ -64,6 +82,15 @@ export class GenieChatClient extends MastraPluginClient {
   #rememberConversation(threadId: string | undefined, conversationId: string): void {
     this.#conversationIds.set(conversationId, conversationId);
     if (threadId) this.#conversationIds.set(threadId, conversationId);
+  }
+
+  /** Conversation behind a thread, including a browser-held one restored after a reload. */
+  async #conversationFor(threadId: string): Promise<string | undefined> {
+    const known = this.#conversationIds.get(threadId);
+    if (known || !this.#browserHistory) return known;
+    if (!(await this.#conversations?.list())?.has(threadId)) return undefined;
+    this.#rememberConversation(threadId, threadId);
+    return threadId;
   }
 
   #forgetConversation(conversationId: string): void {
@@ -108,7 +135,9 @@ export class GenieChatClient extends MastraPluginClient {
       .map((part) => (part.type === "text" ? part.text : ""))
       .join("")
       .trim();
-    const conversationId = params.threadId ? this.#conversationIds.get(params.threadId) : undefined;
+    const conversationId = params.threadId
+      ? await this.#conversationFor(params.threadId)
+      : undefined;
     const response = await this.uiStream({
       path: this.#url(MASTRA_ROUTES.chat),
       chatId: params.threadId ?? params.runId,
@@ -118,6 +147,7 @@ export class GenieChatClient extends MastraPluginClient {
         ...(conversationId ? { conversationId } : {}),
         ...(params.requestContext ? { requestContext: params.requestContext } : {}),
         ...(this.visualizationMode ? { visualization: this.visualizationMode } : {}),
+        ...(this.#browserHistory ? { memory: false } : {}),
       },
       routing: {},
       signal: params.signal,
@@ -131,6 +161,7 @@ export class GenieChatClient extends MastraPluginClient {
             if (data.success) {
               resolved = data.data.conversationId;
               this.#rememberConversation(params.threadId, resolved);
+              if (this.#browserHistory) void this.#conversations?.add(resolved);
               if (userMessage && data.data.messageId) {
                 this.#genieMessageIds.set(userMessage.id, data.data.messageId);
               }
@@ -168,7 +199,7 @@ export class GenieChatClient extends MastraPluginClient {
     return payload.questions;
   }
 
-  /** List the caller's Genie conversations as chat threads. */
+  /** List the caller's Genie conversations as chat threads, without browser-held ones. */
   override async threads(
     options: { signal?: AbortSignal } = {},
   ): Promise<ListMemoryThreadsResponse> {
@@ -178,7 +209,9 @@ export class GenieChatClient extends MastraPluginClient {
       options.signal,
     );
     for (const thread of payload.threads) this.#rememberConversation(thread.id, thread.id);
-    const threads = payload.threads.map((thread) => ({
+    const browserHeld = await this.#conversations?.list();
+    const listed = payload.threads.filter((thread) => !browserHeld?.has(thread.id));
+    const threads = listed.map((thread) => ({
       id: thread.id,
       ...(thread.title ? { title: thread.title } : {}),
       resourceId: "",
@@ -237,10 +270,11 @@ export class GenieChatClient extends MastraPluginClient {
     threadId: string,
     options: { signal?: AbortSignal } = {},
   ): Promise<void> {
-    const conversationId = this.#conversationIds.get(threadId);
+    const conversationId = await this.#conversationFor(threadId);
     if (!conversationId) return;
     await this.#delete(this.#url(MASTRA_ROUTES.threads, conversationId), options.signal);
     this.#forgetConversation(conversationId);
+    await this.#conversations?.remove(conversationId);
   }
 
   /** Clearing a Genie thread deletes its conversation; the next turn starts a new one. */

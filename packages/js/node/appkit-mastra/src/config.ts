@@ -437,6 +437,21 @@ export interface MastraPluginConfig extends BasePluginConfig {
    */
   aiDecideSubagentScope?: ResolvedModelGatewayOptions["aiDecideSubagentScope"];
   /**
+   * How long AI Decide keeps a model: `"session"` (default) for the whole conversation,
+   * `"turn"` until the next user message, or `"request"` for one request.
+   */
+  aiDecideAffinity?: ResolvedModelGatewayOptions["aiDecideAffinity"];
+  /**
+   * Largest probability gap between the top two models at which AI Decide takes the
+   * stronger one. Defaults to `0.1`; `0` turns the rule off.
+   */
+  aiDecideProbabilityMargin?: ResolvedModelGatewayOptions["aiDecideProbabilityMargin"];
+  /**
+   * Confidence below which AI Decide takes the stronger of the top two models.
+   * Defaults to `0.6`; `0` turns the rule off.
+   */
+  aiDecideConfidenceThreshold?: ResolvedModelGatewayOptions["aiDecideConfidenceThreshold"];
+  /**
    * Fuzzy-match loose model names (`"claude sonnet"`) against the workspace's
    * Model Serving endpoints. Defaults to `true`; no env fallback.
    *

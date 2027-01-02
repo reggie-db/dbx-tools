@@ -529,6 +529,15 @@
   }
 }
 
+/* Streamdown frames the block; Typography would draw a second dark box inside it. */
+[data-streamdown="code-block-body"] pre {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+
 [data-streamdown="code-block-body"] code span,
 [data-dbx-highlighted-code] span {
   color: var(--sdm-c, inherit);

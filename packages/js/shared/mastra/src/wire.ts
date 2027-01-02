@@ -887,6 +887,10 @@ export const GenieChatRequestSchema = z
     visualization: GenieVisualizationModeSchema.optional().describe(
       "Direct Genie chart renderer for this turn.",
     ),
+    memory: z
+      .boolean()
+      .optional()
+      .describe("Set false to neither recall nor save Mastra memory for this turn."),
   })
   .describe("One direct Genie chat turn.");
 

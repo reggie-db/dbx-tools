@@ -43,6 +43,10 @@ import {
 } from "../support/browser-transcript.ts";
 import { GenieChatClient, useGenieDiagnosticLink } from "../support/genie-client.ts";
 import {
+  browserGenieConversations,
+  genieConversationsStorageKey,
+} from "../support/genie-conversations.ts";
+import {
   useMastraClient,
   useMastraConfig,
   useMastraDefaultModel,
@@ -220,6 +224,8 @@ export interface UseMastraChatOptions<
    * Conversation context source. `"memory"` sends only the newest message and
    * lets Mastra's stored thread remain authoritative. `"browser"` sends the
    * full browser-held transcript, as Mastra recommends for agents without memory.
+   * With {@link genieSpace}, `"browser"` skips Mastra memory and leaves the
+   * conversation out of this browser's Genie conversation lists.
    * Defaults to `"memory"` for backward compatibility.
    */
   conversationHistory?: ConversationHistorySource;
@@ -339,11 +345,30 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   const mastraConfig = useMastraConfig();
   const genieSpace = options.genieSpace?.trim() || undefined;
   const genieVisualization = options.genieVisualization;
+  const conversationHistory = options.conversationHistory ?? "memory";
+  const { storageKey, loading: identityLoading } = useAuthGateStatus();
+  const genieConversationsKey = genieSpace
+    ? storageKey(genieConversationsStorageKey(mastraConfig.basePath, genieSpace))
+    : undefined;
   const genieClient = useMemo(
     () =>
-      genieSpace ? new GenieChatClient(mastraConfig, genieSpace, genieVisualization) : undefined,
+      genieSpace
+        ? new GenieChatClient(mastraConfig, genieSpace, genieVisualization, {
+            browserHistory: conversationHistory === "browser",
+            ...(genieConversationsKey
+              ? { conversations: browserGenieConversations(genieConversationsKey) }
+              : {}),
+          })
+        : undefined,
     // Same scalars `useMastraClient` keys on; `mastraConfig` identity churns.
-    [genieSpace, genieVisualization, mastraConfig.basePath, mastraConfig.defaultAgent],
+    [
+      conversationHistory,
+      genieConversationsKey,
+      genieSpace,
+      genieVisualization,
+      mastraConfig.basePath,
+      mastraConfig.defaultAgent,
+    ],
   );
   const mastraClient = genieClient ?? pluginClient;
   const followUpSuggestions = options.followUpSuggestions ?? mastraClient.followUpSuggestions;
@@ -357,14 +382,12 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
   );
   const controlledModel = options.model?.trim() || undefined;
   const queueMessages = options.queueMessages !== false;
-  const conversationHistory = options.conversationHistory ?? "memory";
   const browserPersistence =
     options.browserPersistence === true
       ? {}
       : options.browserPersistence === false
         ? undefined
         : options.browserPersistence;
-  const { storageKey, loading: identityLoading } = useAuthGateStatus();
   const modelKey = storageKey(modelStorageKey(mastraClient.basePath, agentId));
   const [model, setModel] = useState(() =>
     showModelPicker && modelKey ? readStoredModel(modelKey) : "",
@@ -1090,17 +1113,36 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
         },
       }));
       const threadId = run.threadId === DEFAULT_THREAD_SESSION_KEY ? undefined : run.threadId;
-      void driveStream(run.threadId, run.assistantId, (signal) =>
-        mastraClient.observeAgentStream({ agentId, runId: run.runId, threadId, signal }),
-      ).then(async () => {
-        if (!threadId) return;
+      void driveStream(run.threadId, run.assistantId, async (signal) => {
+        const stream = await mastraClient.observeAgentStream({
+          agentId,
+          runId: run.runId,
+          threadId,
+          signal,
+        });
+        // The run replays from its start, so it replaces a partial answer saved before the reload.
+        writeMessages(
+          run.threadId,
+          getSession(run.threadId).messages.filter((message) => message.id !== run.assistantId),
+        );
+        return stream;
+      }).then(async () => {
+        if (!threadId || conversationHistory === "browser") return;
         const history = await mastraClient
           .history({ agentId, threadId, page: 0, perPage: 20 })
           .catch(() => undefined);
         if (history) writeMessages(run.threadId, toChronologicalUiMessages(history));
       });
     },
-    [agentId, driveStream, getSession, mastraClient, updateSession, writeMessages],
+    [
+      agentId,
+      conversationHistory,
+      driveStream,
+      getSession,
+      mastraClient,
+      updateSession,
+      writeMessages,
+    ],
   );
 
   const recoveredRunsKeyRef = useRef<string | undefined>(undefined);
@@ -1121,7 +1163,9 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     if (
       !activeRunsKey ||
       !mastraClient.backgroundTurns ||
-      recoveredRunsKeyRef.current === activeRunsKey
+      recoveredRunsKeyRef.current === activeRunsKey ||
+      // A recovered run must join the saved transcript, not stand in for it.
+      hydratedBrowserTranscriptKey !== browserTranscriptKey
     ) {
       return;
     }
@@ -1137,7 +1181,14 @@ export const useMastraChat = <TValues extends Record<string, unknown> = Record<s
     return () => {
       cancelled = true;
     };
-  }, [activeRunsKey, mastraClient, recoverRun, requestedThreadId]);
+  }, [
+    activeRunsKey,
+    browserTranscriptKey,
+    hydratedBrowserTranscriptKey,
+    mastraClient,
+    recoverRun,
+    requestedThreadId,
+  ]);
   // A run started in another tab or browser is known only from saved history.
   useEffect(() => {
     if (!mastraClient.backgroundTurns || !activeSession.historyLoaded) return;

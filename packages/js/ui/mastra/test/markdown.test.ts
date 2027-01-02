@@ -44,6 +44,23 @@ describe("Markdown layout", () => {
     }
   });
 
+  it("leaves fenced code without a second box and inline code without backticks", async () => {
+    const stylesheet = new URL("../src/styles.css", import.meta.url);
+    const compiler = await compile(await readFile(stylesheet, "utf8"), {
+      base: fileURLToPath(new URL(".", stylesheet)),
+      onDependency: () => undefined,
+    });
+    const css = compiler.build(["prose", "prose-code:before:content-none"]);
+    assert.match(
+      css,
+      /\[data-streamdown="code-block-body"\] pre \{[^}]*padding: 0;[^}]*background: transparent;/,
+    );
+    for (const Component of [AssistantMarkdown, ToolMarkdown]) {
+      const html = renderToStaticMarkup(createElement(Component, { children: "Edit `pom.xml`." }));
+      assert.match(html, /prose-code:before:content-none prose-code:after:content-none/);
+    }
+  });
+
   it("compiles paragraph and heading rhythm from the published stylesheet", async () => {
     const stylesheet = new URL("../src/styles.css", import.meta.url);
     const compiler = await compile(await readFile(stylesheet, "utf8"), {

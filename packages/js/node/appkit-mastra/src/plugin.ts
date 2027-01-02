@@ -1081,9 +1081,10 @@ export class MastraPlugin extends Plugin<MastraPluginConfig> {
     clearTrustedRequestContext(requestContext);
     const applicationContext = requestContext.toJSON();
     await stampRequestContextUser(requestContext);
-    const memory = await this.built?.agents[this.built.defaultAgentId]?.getMemory({
-      requestContext,
-    });
+    const memory =
+      request.memory === false
+        ? undefined
+        : await this.built?.agents[this.built.defaultAgentId]?.getMemory({ requestContext });
     await pipeUIMessageStreamToResponse({
       response: res,
       stream: genieChatStream({

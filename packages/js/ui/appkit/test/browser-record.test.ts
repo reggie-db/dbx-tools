@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   browserRecordPath,
   readBrowserRecord,
+  updateBrowserRecord,
   writeBrowserRecord,
 } from "../src/react/browser-record.ts";
 import type { StorageLike } from "../src/react/storage.ts";
@@ -40,6 +41,33 @@ describe("browser records", () => {
     });
     assert.equal(await writeBrowserRecord({ filesystem, path, schema, value: undefined }), true);
     assert.equal(await filesystem.exists(path), false);
+  });
+
+  it("applies overlapping updates in order and continues after a failed one", async () => {
+    const filesystem = new MemoryFileSystem();
+    const path = browserRecordPath("shared");
+    const append = (value: string) =>
+      updateBrowserRecord({
+        filesystem,
+        path,
+        schema,
+        update: (current) => ({ version: 1 as const, values: [...(current?.values ?? []), value] }),
+      });
+    const failed = updateBrowserRecord({
+      filesystem,
+      path,
+      schema,
+      update: () => {
+        throw new Error("update failed");
+      },
+    });
+    const updates = [append("one"), append("two")];
+    assert.deepEqual(await readBrowserRecord({ filesystem, path, schema }), {
+      version: 1,
+      values: ["one", "two"],
+    });
+    await assert.rejects(failed, /update failed/);
+    assert.deepEqual(await Promise.all(updates), [true, true]);
   });
 
   it("migrates valid legacy data only after a successful filesystem write", async () => {

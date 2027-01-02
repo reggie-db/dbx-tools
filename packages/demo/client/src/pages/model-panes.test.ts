@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MemoryFileSystem } from "@dbx-tools/shared-fs";
 import {
+  orderPanes,
   PaneDescriptorSchema,
   PANES_STORAGE_KEY,
   readStoredPanes,
@@ -29,6 +30,28 @@ void describe("Model comparison pane persistence", () => {
         extra: true,
       }).success,
       false,
+    );
+  });
+
+  void it("orders AI Decide, OpenAI, Anthropic, other models, then Genie", () => {
+    const models = [
+      { name: "opus", family: "claude-opus" },
+      { name: "llama", family: "llama" },
+      { name: "auto", family: "ai-decide" },
+      { name: "sol", family: "gpt-sol" },
+      { name: "gpt", family: "gpt" },
+    ];
+    const panes = ["genie", "llama", "opus", "sol", "auto", "gpt"].map((name) =>
+      PaneDescriptorSchema.parse({
+        id: name,
+        threadId: name,
+        title: name,
+        ...(name === "genie" ? { kind: "genie" } : { kind: "mastra", initialModel: name }),
+      }),
+    );
+    assert.deepEqual(
+      orderPanes(panes, models).map(({ id }) => id),
+      ["auto", "sol", "gpt", "opus", "llama", "genie"],
     );
   });
 

@@ -325,7 +325,9 @@ Configure the client with these options:
 - `conversationHistory="browser"` sends the complete browser-held transcript
   with each turn for agents without Mastra memory. The default `"memory"`
   sends only the newest message because the persisted Mastra thread is the
-  authoritative history.
+  authoritative history. With `genieSpace`, `"browser"` skips Mastra memory and
+  leaves the conversation out of Genie conversation lists in the same browser.
+  Genie still stores it, so other browsers list it.
 - `browserPersistence` stores that transcript by plugin mount, agent, and
   thread. On a gated host, the key also includes the signed-in email. If the
   gate cannot confirm an identity, the chat stays in memory. Ungated hosts

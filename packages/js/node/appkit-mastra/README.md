@@ -193,6 +193,24 @@ is routed. `agent`, the default, decides from the task the parent delegated and 
 that agent's decision and upgrades separate, at the cost of at least one more routing
 call per agent. `session` shares the parent conversation's decision.
 
+## Choose how often AI Decide switches models
+
+By default AI Decide picks a model on the first message and keeps it for the
+conversation. It also takes the stronger of its top two models when the choice is
+close or its confidence is low. To decide again on every message and always take the
+top choice:
+
+```ts
+mastra({
+  aiDecideAffinity: "turn",
+  aiDecideProbabilityMargin: 0,
+  aiDecideConfidenceThreshold: 0,
+});
+```
+
+Each new decision adds one routing call, and a model switch loses the previous
+model's prompt cache.
+
 ## Add a plugin-provided MCP service
 
 Implement the exported `MastraMcpProvider` interface on the plugin that owns the

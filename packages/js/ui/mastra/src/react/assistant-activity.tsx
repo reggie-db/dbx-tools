@@ -8,6 +8,7 @@ import {
 import { Settings2Icon, MessageSquareIcon, RouteIcon } from "lucide-react";
 import { useMemo } from "react";
 import { useActivityTiming } from "./_activity-timing.ts";
+import { AiDecideDetails } from "./_ai-decide-details.tsx";
 import type { AssistantActivityItem } from "./_assistant-activity.ts";
 import { thoughtActivityItem } from "./_thought-activity.tsx";
 import { ToolMarkdown } from "./markdown.tsx";
@@ -62,12 +63,16 @@ export function AssistantActivity({
     const duration = timing.duration(item.key);
     const timer = timing.elapsed(item.key);
     if (item.type === "model") {
+      const { aiDecide, model } = item.route;
       return {
         id: item.key,
         kind: "event",
-        title: `Selected ${toModelDisplayName(item.route.model)}`,
+        title: `Selected ${toModelDisplayName(model)}`,
         status: "complete",
         icon: <RouteIcon aria-hidden="true" />,
+        ...(aiDecide
+          ? { renderDetails: () => <AiDecideDetails decision={aiDecide} model={model} /> }
+          : {}),
       };
     }
     if (item.type === "thought") {

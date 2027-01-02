@@ -90,17 +90,38 @@ const parseModelTier = (value: unknown): Tier | null => {
   const parsed = TierSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 };
-type SubagentScope = ResolvedModelGatewayOptions["aiDecideSubagentScope"];
-/** AI Decide records shared by every caller's gateway, one service per subagent scope. */
-const aiDecideRouters = new Map<SubagentScope, AiDecideRouterService>();
+type AiDecideConfig = Pick<
+  ResolvedModelGatewayOptions,
+  | "aiDecideAffinity"
+  | "aiDecideSubagentScope"
+  | "aiDecideProbabilityMargin"
+  | "aiDecideConfidenceThreshold"
+>;
+/** AI Decide records shared by every caller's gateway, one service per routing policy. */
+const aiDecideRouters = new Map<string, AiDecideRouterService>();
+
+function aiDecideConfig(config: MastraPluginConfig): AiDecideConfig {
+  const {
+    aiDecideAffinity = MODEL_GATEWAY_DEFAULTS.aiDecideAffinity,
+    aiDecideSubagentScope = MODEL_GATEWAY_DEFAULTS.aiDecideSubagentScope,
+    aiDecideProbabilityMargin = MODEL_GATEWAY_DEFAULTS.aiDecideProbabilityMargin,
+    aiDecideConfidenceThreshold = MODEL_GATEWAY_DEFAULTS.aiDecideConfidenceThreshold,
+  } = config;
+  return {
+    aiDecideAffinity,
+    aiDecideSubagentScope,
+    aiDecideProbabilityMargin,
+    aiDecideConfidenceThreshold,
+  };
+}
 
 function aiDecideRouter(config: MastraPluginConfig): AiDecideRouterService {
-  const aiDecideSubagentScope =
-    config.aiDecideSubagentScope ?? MODEL_GATEWAY_DEFAULTS.aiDecideSubagentScope;
-  let router = aiDecideRouters.get(aiDecideSubagentScope);
+  const options = aiDecideConfig(config);
+  const key = JSON.stringify(options);
+  let router = aiDecideRouters.get(key);
   if (!router) {
-    router = new AiDecideRouterService({ aiDecideSubagentScope });
-    aiDecideRouters.set(aiDecideSubagentScope, router);
+    router = new AiDecideRouterService(options);
+    aiDecideRouters.set(key, router);
   }
   return router;
 }
@@ -475,7 +496,8 @@ function modelGateway(
   const workspace = new URL(host.toString()).origin;
   const aiDecideService = aiDecideRouter(config);
   const { ttlMs } = resolveServingConfig(config);
-  const key = JSON.stringify([workspace, identity, ttlMs, config.aiDecideSubagentScope]);
+  const aiDecideOptions = aiDecideConfig(config);
+  const key = JSON.stringify([workspace, identity, ttlMs, aiDecideOptions]);
   const existing = modelGateways.get(key);
   if (existing) {
     existing.client = client;
@@ -497,9 +519,7 @@ function modelGateway(
     profiles: [{ client: forwardingClient, identity, workspace }],
     cacheTtlMs: ttlMs,
     aiDecideService,
-    ...(config.aiDecideSubagentScope
-      ? { aiDecideSubagentScope: config.aiDecideSubagentScope }
-      : {}),
+    ...aiDecideOptions,
   });
   entry = { gateway, client };
   modelGateways.set(key, entry);
@@ -517,12 +537,14 @@ export function aiDecideSessionOf(context: RequestContext): MastraRoutingSession
 async function modelSession(
   context: RequestContext,
   body: Readonly<Record<string, unknown>>,
+  messages: readonly ModelMessage[],
 ): Promise<RoutingSession> {
   const known = aiDecideSessionOf(context);
   const session = await routingSession(
     "openai-chat",
     body,
     new Headers(known ? { "x-mastra-thread-id": known.key } : {}),
+    messages,
   );
   return known?.agent ? { ...session, agent: known.agent } : session;
 }
@@ -617,7 +639,7 @@ export async function resolveModelRoute(
           ...(overrides.requiresImageInput ? { requiresImageInput: true } : {}),
         },
         messages,
-        session: await modelSession(context, body),
+        session: await modelSession(context, body, messages),
         features: {
           ...features,
           imageInput:

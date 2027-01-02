@@ -5,9 +5,11 @@ import {
   genieRoutePath,
   MLFLOW_TRACE_PART_TYPE,
 } from "@dbx-tools/shared-mastra";
+import { MemoryFileSystem } from "@dbx-tools/shared-fs";
 import { RequestContext } from "@mastra/client-js";
 import type { UIMessage } from "ai";
 import { GenieChatClient } from "../src/support/genie-client.ts";
+import { browserGenieConversations } from "../src/support/genie-conversations.ts";
 import { MastraPluginClient } from "../src/support/mastra-client.ts";
 
 const CONFIG = { basePath: "/api/mastra", defaultAgent: "support", agents: ["support"] };
@@ -248,6 +250,79 @@ describe("GenieChatClient", () => {
     await reader.cancel();
 
     expect(bodies[1]).toMatchObject({ question: "And last year?", conversationId: "conv-1" });
+  });
+
+  test("keeps browser-history conversations out of memory and the conversation list", async () => {
+    const bodies: unknown[] = [];
+    const deleted: string[] = [];
+    globalThis.fetch = new Proxy(originalFetch, {
+      apply: async (_target, _receiver, [input, init]: Parameters<typeof originalFetch>) => {
+        const url = String(input);
+        if (init?.method === "DELETE") {
+          deleted.push(url);
+          return new Response(null, { status: 204 });
+        }
+        if (url.endsWith("/threads")) {
+          return Response.json({
+            threads: ["conv-1", "other"].map((id) => ({
+              id,
+              title: id,
+              createdAt: "2026-10-14T00:00:00Z",
+            })),
+          });
+        }
+        bodies.push(JSON.parse(String(init?.body)));
+        return sseResponse([
+          {
+            type: GENIE_CONVERSATION_PART_TYPE,
+            data: { conversationId: "conv-1", messageId: "msg-1" },
+            transient: true,
+          },
+          { type: "finish" },
+        ]);
+      },
+    });
+    const filesystem = new MemoryFileSystem();
+    const client = (browserHistory: boolean) =>
+      new GenieChatClient(CONFIG, "default", undefined, {
+        browserHistory,
+        conversations: browserGenieConversations("genie", filesystem),
+      });
+    const listed = async () => (await client(false).threads()).threads.map(({ id }) => id);
+    const send = async (chat: GenieChatClient, threadId: string) =>
+      drain(
+        (await chat.streamAgent({ messages: [question("Top stores?")], runId: "run", threadId }))
+          .stream,
+      );
+
+    await send(client(true), "local-1");
+    expect(bodies[0]).toMatchObject({ memory: false });
+    expect(bodies[0]).not.toHaveProperty("conversationId");
+    expect(await listed()).toEqual(["other"]);
+
+    // A reloaded pane knows only its stored thread id.
+    const reloaded = client(true);
+    await send(reloaded, "conv-1");
+    expect(bodies[1]).toMatchObject({ memory: false, conversationId: "conv-1" });
+    await client(true).clearHistory({ threadId: "conv-1" });
+    expect(deleted).toEqual(["/api/mastra/genie/default/threads/conv-1"]);
+    expect(await listed()).toEqual(["conv-1", "other"]);
+
+    await send(client(false), "local-2");
+    expect(bodies[2]).not.toHaveProperty("memory");
+    expect(await listed()).toEqual(["conv-1", "other"]);
+  });
+
+  test("records conversations started by several panes at once", async () => {
+    const filesystem = new MemoryFileSystem();
+    await Promise.all(
+      ["a", "b", "c"].map((id) => browserGenieConversations("panes", filesystem).add(id)),
+    );
+    expect([...(await browserGenieConversations("panes", filesystem).list())]).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 
   test("deletes only Genie messages it can map", async () => {

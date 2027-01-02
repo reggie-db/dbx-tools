@@ -41,7 +41,7 @@ completes. Reasoning-end events, tool activity, and answer text do not collapse
 it. Never open a closed parent because a child thought starts. Explicit false/true remain available; manual row and root choices
 take precedence over automatic disclosure. Use semantic icons with reduced-motion
 safe running indicators. Keep expanded activity and payload rendering lazy and bounded.
-Show the selected-model event only for routed selections (AI Decide); a directly chosen model is already known to the user. Keep Activity as the root label, with a concise subordinate operation summary
+Show the selected-model event only for routed selections (AI Decide); a directly chosen model is already known to the user. Its expanded row shows the decision: model probabilities, tier, confidence and how it was reached. Keep Activity as the root label, with a concise subordinate operation summary
 and a total timer only when reliable turn timing is available. Do not expose
 cumulative raw snapshot counts as semantic step counts. Genie uses the existing
 lamp glyph; its full question belongs in details. Reconcile native result

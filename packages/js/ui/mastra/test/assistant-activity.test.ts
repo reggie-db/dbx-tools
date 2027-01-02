@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AGENT_STATUS_PART_TYPE } from "@dbx-tools/shared-mastra";
+import type { AiDecideObservation } from "@dbx-tools/shared-model";
 import type { UIMessage } from "ai";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { AiDecideDetails } from "../src/react/_ai-decide-details.tsx";
 import { assistantActivityItems } from "../src/react/_assistant-activity.ts";
 import { AssistantActivity } from "../src/react/assistant-activity.tsx";
 import { assistantTurnActivities } from "../src/react/bubbles.tsx";
@@ -841,6 +843,54 @@ it("renders routed-model labels but omits them for directly selected models", ()
 
   assert.match(render("ai-decide"), /Selected GPT 5\.4/);
   assert.doesNotMatch(render("explicit"), /Selected GPT 5\.4/);
+});
+
+it("shows how AI Decide chose the model inside the selected-model row", () => {
+  const render = (aiDecide?: object) =>
+    renderToStaticMarkup(
+      createElement(AssistantActivity, {
+        items: assistantActivityItems(
+          [
+            {
+              type: "data-model-route",
+              data: {
+                model: "databricks-gpt-5-4",
+                selection: "ai-decide",
+                ...(aiDecide ? { aiDecide } : {}),
+              },
+            },
+          ] as UIMessage["parts"],
+          [],
+        ),
+        status: "complete",
+        presentation: "expanded",
+      }),
+    );
+  const expandable = (html: string) => /<button[^>]*data-slot="activity-row"/.test(html);
+  const decision: AiDecideObservation = {
+    selectedModel: "databricks-gpt-5-4",
+    route: "route",
+    tier: "auto",
+    source: "router",
+    confidence: 0.72,
+    probabilities: { "databricks-gpt-5-4": 0.61, "databricks-claude-sonnet-4-6": 0.39 },
+    decisionModel: "databricks-claude-haiku-4-5",
+    preparationMs: 3,
+    routerMs: 412,
+  };
+  assert.ok(expandable(render(decision)));
+  assert.ok(!expandable(render()));
+
+  const details = renderToStaticMarkup(
+    createElement(AiDecideDetails, {
+      decision,
+      model: "databricks-gpt-5-4",
+    }),
+  );
+  for (const text of ["New decision", "72%", "61%", "39%", "Claude Haiku 4.5 in 412 ms"]) {
+    assert.ok(details.includes(text), text);
+  }
+  assert.match(details, /<li aria-current="true" title="databricks-gpt-5-4"/);
 });
 
 it("reconciles persisted model-selection status and native route into one event without hiding unrelated setup", () => {

@@ -29,6 +29,7 @@ import {
   listModelEndpoints,
   requestAiDecideUpgrade,
   resolveDefaultModelId,
+  resolveModelRoute,
   resolveModelWorkspaceClient,
   RESPONSES_PROVIDER_OPTIONS,
 } from "../src/model.ts";
@@ -479,6 +480,100 @@ describe("Mastra serving API selection", () => {
       }
     });
   }
+
+  it("decides again on each message, without the uncertainty rules, when configured", async () => {
+    const ids = ["databricks-gpt-small", "databricks-gpt-large"];
+    const restoreCatalog = await useCatalog(
+      ids.map((id, level) =>
+        fixtureCatalogRecord(id, {
+          evidence: [
+            {
+              id,
+              source: "fixture",
+              source_model: id,
+              dataset: "artificial-analysis",
+              name: "intelligence_index",
+              score: 50,
+              usable: true,
+              sources: [],
+              fetched_at: "2026-12-01T00:00:00Z",
+              metadata: { capability_revision: 1, capability_level: level },
+            },
+          ],
+        }),
+      ),
+    );
+    const host = `https://${crypto.randomUUID()}.cloud.databricks.com`;
+    const client = {
+      ...(workspaceClient(ids) as object),
+      getHost: () => Promise.resolve(new URL(host)),
+    } as unknown as WorkspaceClient;
+    let decisions = 0;
+    mock.method(globalThis, "fetch", async (...[input, init]: Parameters<typeof fetch>) => {
+      const request = new Request(input as string, init);
+      if (request.method === "GET") return Response.json({ object: "list", data: [] });
+      const { questions } = AiDecideRequestSchema.parse(await request.json());
+      const { selection } = questions;
+      assert.ok(selection?.type === "choice");
+      decisions += 1;
+      const choices = Object.entries(selection.criteria);
+      const keyOf = (id: string) => choices.find(([, text]) => text.includes(id))![0];
+      const [small, large] = ids.map(keyOf);
+      return Response.json({
+        response: {
+          answers: {
+            selection: {
+              type: "choice",
+              choice: small,
+              confidence: 0.3,
+              probabilities: Object.fromEntries(
+                choices.map(([key]) => [key, key === small ? 0.52 : key === large ? 0.48 : 0]),
+              ),
+            },
+          },
+        },
+        metadata: { version: "2.0" },
+        error_message: null,
+      });
+    });
+    const route = async (config: MastraPluginConfig, threadId: string, texts: string[]) => {
+      const requestContext = new RequestContext();
+      requestContext.set(MASTRA_THREAD_ID_KEY, threadId);
+      requestContext.set(MASTRA_MODEL_ROUTING_INPUT_KEY, {
+        messages: texts.map((text) => ({
+          id: text,
+          role: "user",
+          parts: [{ type: "text", text }],
+        })),
+      });
+      const resolved = await resolveModelRoute(
+        { modelWorkspaceClient: client, ...config },
+        requestContext,
+        { modelId: "ai-decide-auto" },
+      );
+      return resolved.native.current.target.id;
+    };
+    try {
+      const everyMessage: MastraPluginConfig = {
+        aiDecideAffinity: "turn",
+        aiDecideProbabilityMargin: 0,
+        aiDecideConfidenceThreshold: 0,
+      };
+      assert.equal(await route(everyMessage, "turns", ["First"]), ids[0]);
+      assert.equal(await route(everyMessage, "turns", ["First"]), ids[0]);
+      assert.equal(decisions, 1);
+      await route(everyMessage, "turns", ["First", "Second"]);
+      assert.equal(decisions, 2);
+
+      assert.equal(await route({}, "defaults", ["First"]), ids[1]);
+      await route({}, "defaults", ["First", "Second"]);
+      assert.equal(decisions, 3);
+    } finally {
+      mock.restoreAll();
+      await closeModelCatalogs();
+      await restoreCatalog();
+    }
+  });
 
   it("keeps internal model tiers independent from the request model override", async () => {
     const previousEndpoint = process.env.DATABRICKS_SERVING_ENDPOINT_NAME;

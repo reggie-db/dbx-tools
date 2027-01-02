@@ -32,6 +32,24 @@ const StoredPanesSchema = z
 
 export const PANES_STORAGE_KEY = "dbx-demo-model-panes";
 
+/** Left-to-right order: AI Decide, OpenAI, Anthropic, other models, then Genie. */
+const FAMILY_ORDER = [/^ai-decide/, /^gpt/, /^claude/];
+
+/** Order comparison panes by model family, keeping the given order within a family. */
+export function orderPanes(
+  panes: readonly PaneDescriptor[],
+  models: readonly { name: string; family?: string | undefined }[],
+): PaneDescriptor[] {
+  const families = new Map(models.map(({ name, family }) => [name, family ?? ""]));
+  const rank = (pane: PaneDescriptor): number => {
+    if (pane.kind === "genie") return FAMILY_ORDER.length + 1;
+    const family = families.get(pane.initialModel ?? "") ?? "";
+    const index = FAMILY_ORDER.findIndex((pattern) => pattern.test(family));
+    return index === -1 ? FAMILY_ORDER.length : index;
+  };
+  return [...panes].sort((left, right) => rank(left) - rank(right));
+}
+
 export async function readStoredPanes(
   key: string | undefined,
   filesystem: FileSystem | undefined = browserStorageFileSystem("auto"),

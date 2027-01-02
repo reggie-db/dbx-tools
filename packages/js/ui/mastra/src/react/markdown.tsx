@@ -183,6 +183,7 @@ const MARKDOWN_LINK_CLASSES = cn(
 // directly on pre so uncolored code inherits it and Shiki still owns its spans.
 const MARKDOWN_THEME_CLASSES = cn(
   "prose-headings:text-foreground prose-code:text-foreground prose-pre:text-[var(--foreground)]",
+  "prose-code:before:content-none prose-code:after:content-none",
   "prose-blockquote:text-muted-foreground prose-blockquote:border-border prose-hr:border-border",
   "prose-ul:list-outside prose-ol:list-outside",
 );
