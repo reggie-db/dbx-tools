@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2027-01-02T18:41:58Z'
-updated_date: '2027-01-02T19:44:12Z'
+updated_date: '2027-01-02T20:16:08Z'
 labels:
   - release
   - projen
@@ -166,4 +166,10 @@ Shared contract (settled before splitting):
 - AC 9 depends on AC 2. To close both, rerun the release-assets job after npm serves every package and confirm that its log has no "not served" or "differs" warning.
 - The rerun on the published release skipped 58 matching assets and changed nothing.
 - v0.11.130 and v0.11.129 have no GitHub release. The local proxy no longer serves 0.11.129, so its backfill needs --allow-unserved; its 58 artifacts matched the registry digests in the dry run earlier that day, and that run had only one attempt.
+
+2027-01-02 backfill and recheck:
+- The user approved the backfill. v0.11.129 and v0.11.130 now have published releases with 58 assets each, made from the artifacts of runs 53282685625 and 53342865579 without rebuilding. Before upload, every npm SHA-1 and Python SHA-256 matched the publish logs; after upload, every GitHub digest matched the local file.
+- GitHub moved the Latest label to v0.11.130 during the backfill. It was set back to v0.11.131.
+- release-assets was rerun on v0.11.131 (run 53346915584, last attempt 7 at 20:15 UTC): 53 of 54 npm archives match dist.integrity with no difference. Public npm still does not serve @dbx-tools/lakebase@0.11.131, which it accepted at 19:36 UTC, so AC 2 and AC 9 stay open for that one file. Its SHA-1 matches the publish log.
+- The local package proxy lists 0.11.129, 0.11.130 and 0.11.131 for the packages checked.
 <!-- SECTION:NOTES:END -->
