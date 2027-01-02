@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2027-01-02T18:41:58Z'
-updated_date: '2027-01-02T19:27:59Z'
+updated_date: '2027-01-02T19:44:12Z'
 labels:
   - release
   - projen
@@ -108,11 +108,11 @@ Disabled on the repository on 2027-01-02. The draft-then-publish order works wit
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A tagged release produces one published GitHub release v<version> whose npm assets are exactly dbx-tools-<name>-<version>.tgz for every non-private workspace member, and whose Python assets are the wheel and sdist of every non-private Python package, with no other assets
+- [x] #1 A tagged release produces one published GitHub release v<version> whose npm assets are exactly dbx-tools-<name>-<version>.tgz for every non-private workspace member, and whose Python assets are the wheel and sdist of every non-private Python package, with no other assets
 - [ ] #2 For every .tgz asset downloaded from the release, its sha512 in base64 equals npm dist.integrity for the name and version in its package.json
-- [ ] #3 For every wheel and sdist asset downloaded from the release, its sha256 equals the PyPI digest for the same file name
+- [x] #3 For every wheel and sdist asset downloaded from the release, its sha256 equals the PyPI digest for the same file name
 - [x] #4 The generated release job downloads build artifacts and contains no compile, pack, uv build, checkout or dependency install step
-- [ ] #5 The release stays a draft until all expected files are uploaded with matching digests, and no release is published when a selected build or registry publication job fails or is skipped
+- [x] #5 The release stays a draft until all expected files are uploaded with matching digests, and no release is published when a selected build or registry publication job fails or is skipped
 - [x] #6 Re-running for a tag with a published release uploads nothing when digests match and fails without replacing or deleting anything when a digest differs, as covered by tests
 - [x] #7 Only the release job has contents: write, and the release workflow no longer cancels a run that is in progress
 - [x] #8 The releaseAssets option is off by default in @dbx-tools/projen and on in this repository, with generator tests for both
@@ -123,8 +123,8 @@ Disabled on the repository on 2027-01-02. The draft-then-publish order works wit
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 Acceptance criteria verified with recorded evidence.
-- [ ] #2 Affected current documentation updated.
-- [ ] #3 Validation results and remaining acceptance gates recorded.
+- [x] #2 Affected current documentation updated.
+- [x] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -157,4 +157,13 @@ Shared contract (settled before splitting):
 2027-01-02 release v0.11.130 (run 53342865579): both registries accepted every package, but release-assets failed after 20 minutes because npm still did not serve @dbx-tools/core@0.11.130. No GitHub release was created.
 - The user then required that workflows never wait for npm. This replaces the "wait for registry visibility" requirement above: the tool asks each registry once. The job attaches a file that a registry does not serve yet only from a first-attempt build (--allow-unserved), because those are the bytes the publisher uploaded. A rebuilt artifact fails at once.
 - Tests after the change: 66 passed in 6 release files; tsc, typecheck:tests, lint, format:check, docs checks and version:check passed. A dry run of the bundled tool with unserved files took 4 seconds.
+
+2027-01-02 release v0.11.131 (run 53346915584): every job succeeded; release-assets took 20 seconds and published the release with 58 assets.
+- AC 1: the asset names equal the 54 non-private workspace packages plus the wheel and sdist of graphiti and node-runtime. All assets equal the build artifacts byte for byte.
+- AC 3: PyPI served all 4 files when the job ran and no digest differed. The 4 SHA-256 values also appear in the PyPI publish logs.
+- AC 5: the job log shows create draft, upload 58, publish. Tests cover an asset mismatch that leaves the draft unpublished, and the generated condition that requires success from every selected publisher. No live run with a failed publisher was made.
+- AC 2 is open. The SHA-1 that npm logged at upload equals the asset for 54 of 54 archives, and the shortened SHA-512 in the same log also matches. A rerun of release-assets compared the 23 archives that public npm served by then with dist.integrity and found no difference; 31 were not served yet. The local proxy is not independent evidence: its 0.11.131 entries carry the GitHub release time and no npm signatures, so it probably serves the release assets.
+- AC 9 depends on AC 2. To close both, rerun the release-assets job after npm serves every package and confirm that its log has no "not served" or "differs" warning.
+- The rerun on the published release skipped 58 matching assets and changed nothing.
+- v0.11.130 and v0.11.129 have no GitHub release. The local proxy no longer serves 0.11.129, so its backfill needs --allow-unserved; its 58 artifacts matched the registry digests in the dry run earlier that day, and that run had only one attempt.
 <!-- SECTION:NOTES:END -->
