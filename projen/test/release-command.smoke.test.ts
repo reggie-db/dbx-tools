@@ -380,7 +380,6 @@ describe("direct release tags", () => {
         ciValidation: false,
         validationTasks: ["missing-task"],
         install: "never",
-        localPublish: false,
         releaseNotes: false,
       });
       const annotation = git(remote, "for-each-ref", "--format=%(contents)", "refs/tags/v1.0.1");
@@ -423,7 +422,6 @@ describe("direct release tags", () => {
           branch: "main",
           prefix: "v",
           remote: "origin",
-          localPublish: false,
           releaseNotes: false,
           githubActionsWatcher: async () =>
             assert.fail("watcher should be skipped without account"),
@@ -477,7 +475,6 @@ describe("direct release tags", () => {
         branch: "main",
         prefix: "v",
         remote: "origin",
-        localPublish: false,
         demoDeploy: true,
         demoProfile: "FEVM-REGGIE-PIERCE-AWS",
         validation: false,
@@ -524,7 +521,6 @@ describe("direct release tags", () => {
         branch: "main",
         prefix: "v",
         remote: "origin",
-        localPublish: false,
         demoDeploy: true,
         releaseNotes: false,
         resolveGithubAccount: () => ({
@@ -576,7 +572,6 @@ describe("direct release tags", () => {
         branch: "main",
         prefix: "v",
         remote: "origin",
-        localPublish: false,
         validationTasks: ["lint"],
         writeReleaseNotes: ({ root: notesRoot, version }) => {
           writeFileSync(join(notesRoot, "notes-started"), "");
@@ -622,7 +617,6 @@ describe("direct release tags", () => {
             branch: "main",
             prefix: "v",
             remote: "origin",
-            localPublish: false,
             releaseNotes: false,
             validationTasks: ["validate"],
           }),
@@ -655,7 +649,6 @@ describe("direct release tags", () => {
           bump: false,
           prefix: "v",
           remote: "origin",
-          localPublish: false,
           releaseNotes: false,
         }),
         "v1.0.1",
@@ -676,7 +669,6 @@ describe("direct release tags", () => {
         branch: "main",
         prefix: "v",
         remote: "origin",
-        localPublish: false,
         releaseNotesInstructions: "Focus on operator-visible changes.",
         watchGithubActions: false,
         resolveGithubAccount: () => ({
@@ -720,7 +712,6 @@ describe("direct release tags", () => {
           branch: "main",
           prefix: "v",
           remote: "origin",
-          localPublish: false,
           releaseNotes: false,
         }),
         "v1.0.1",
@@ -749,7 +740,6 @@ describe("direct release tags", () => {
           branch: "main",
           prefix: "v",
           remote: "origin",
-          localPublish: false,
           releaseNotes: false,
         }),
         "v1.0.1",
@@ -862,7 +852,6 @@ describe("direct release tags", () => {
             branch: "main",
             prefix: "v",
             remote: "origin",
-            localPublish: false,
             releaseNotes: false,
           }),
         /fast-forward/,

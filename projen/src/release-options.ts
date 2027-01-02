@@ -2,8 +2,8 @@
  * Per-run release policy shared by the Projen task and tag-triggered workflow.
  *
  * This module owns defaults and the annotated-tag contract. Reuse these values
- * when adding release steps so local flags and CI cannot drift. Registry URLs
- * and local installation choices never belong in the public tag annotation.
+ * when adding release steps so local flags and CI cannot drift. Local
+ * installation choices never belong in the public tag annotation.
  *
  * @module
  */
@@ -11,7 +11,7 @@ import { parseRecord } from "@dbx-tools/shared-core";
 import { z } from "zod";
 
 /** Publication scopes accepted by the release task; auto preserves normal publication. */
-export const RELEASE_PUBLISH_TARGETS = ["auto", "npm", "pypi", "local", "none"] as const;
+export const RELEASE_PUBLISH_TARGETS = ["auto", "npm", "pypi", "none"] as const;
 
 /** One publication scope accepted by the release task. */
 export type ReleasePublishTarget = (typeof RELEASE_PUBLISH_TARGETS)[number];
@@ -51,7 +51,7 @@ export function releaseStepSelection(options: ReleaseSelectionOptions = {}): Rel
   return {
     npm: (target === "auto" || target === "npm") && options.npm !== false,
     pypi: (target === "auto" || target === "pypi") && options.pypi !== false,
-    docs: options.docs ?? (target !== "local" && target !== "none"),
+    docs: options.docs ?? target !== "none",
     validation: options.ciValidation ?? false,
   };
 }
@@ -71,9 +71,4 @@ export function parseReleaseTagAnnotation(annotation: string): ReleaseStepSelect
   const parsed = ReleaseStepSelectionSchema.safeParse(value);
   if (!parsed.success) throw new Error("Invalid release tag step selection");
   return parsed.data;
-}
-
-/** Whether the selected release should inspect and publish configured local registries. */
-export function releasePublishesLocally(target: ReleasePublishTarget = "auto"): boolean {
-  return target === "auto" || target === "local";
 }

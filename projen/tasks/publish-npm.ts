@@ -68,7 +68,6 @@ export async function publishNpmArchives(options: {
   readonly concurrency?: number;
   readonly directory: string;
   readonly dryRun?: boolean;
-  readonly registry?: string;
   readonly version?: string;
 }): Promise<void> {
   const directory = resolve(options.directory);
@@ -91,7 +90,6 @@ export async function publishNpmArchives(options: {
           archive,
           identity: local,
           dryRun: options.dryRun,
-          registry: options.registry,
         });
         if (outcome === "skipped") {
           logger.info(`skip published ${local.name}@${local.version}`);
@@ -110,13 +108,6 @@ export const PublishNpmOptionsSchema = z
   .object({
     directory: z.string().trim().min(1).describe("Directory containing npm archives"),
     version: z.string().trim().min(1).optional().describe("Expected npm release version"),
-    registry: z
-      .string()
-      .trim()
-      .min(1)
-      .optional()
-      .describe("npm registry URL")
-      .meta({ env: "NPM_CONFIG_REGISTRY" }),
     dryRun: z.boolean().default(false).describe("Validate artifacts without publishing them"),
     concurrency: z.coerce
       .number()

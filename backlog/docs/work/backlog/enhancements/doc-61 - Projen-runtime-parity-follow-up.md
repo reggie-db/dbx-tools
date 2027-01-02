@@ -3,7 +3,7 @@ id: doc-61
 title: Projen runtime parity follow-up
 type: other
 created_date: '2026-12-11T22:43:47Z'
-updated_date: '2026-12-11T22:58:27Z'
+updated_date: '2027-01-02T05:30:19Z'
 ---
 > Imported supporting material for [TASK-79](../../../../tasks/task-79%20-%20Projen-runtime-parity-follow-up.md). The task owns current progress and acceptance. Apply the repository's current Backlog.md workflow when executing this material. Original dates, evidence, and historical outcomes follow.
 
@@ -34,8 +34,9 @@ This plan tracks the work intentionally deferred from the completed
 - Decide whether UI bundle-size and shared-core diagnostics belong in the
   published Projen package or repository scripts.
 - Review continued use of dependency-aware `test:focused` and `test:changed`.
-- Review local npm/devpi publication, generated release notes, the GitHub
-  Actions watcher, per-release tag selections, and optional demo deployment.
+- Review generated release notes, the GitHub Actions watcher, per-release tag
+  selections, and optional demo deployment. TASK-162 removed local npm/devpi
+  publication.
 
 Retain each capability until its replacement has runtime parity or an explicit
 removal decision records the accepted behavior change.

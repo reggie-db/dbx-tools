@@ -450,8 +450,8 @@ function defaultProjectOptions(options: DBXToolsJavaScriptProjectOptions) {
     // the block to render, giving the root a `publishConfig` it does not have
     // today. Provenance is never written to a manifest here (projen only reads it
     // in its own `Publisher`, and `release: false` means none exists). The release
-    // workflow opts in per run through `npm_config_provenance`, so local publishes
-    // to Verdaccio still work without a CI OIDC provider. See
+    // workflow opts in per run through `npm_config_provenance`, so packing
+    // outside CI needs no OIDC provider. See
     // {@link DBXToolsRelease}.
     ...(isRoot || options.publishable === false ? {} : { npmAccess: javascript.NpmAccess.PUBLIC }),
     workflowPackageCache: false,
@@ -693,8 +693,6 @@ export type DBXToolsJavaScriptProjectOptions = CommonProjectOptions &
     readonly appBundle?: false | AppKitBundleOptions;
     /** GitHub Pages documentation included in the unified release workflow. */
     readonly releaseDocs?: ReleaseDocsOptions;
-    /** Python package root passed to local release preparation when configured. */
-    readonly releasePythonRoot?: string;
     /** Repository task names run during local release preparation before publication. */
     readonly releaseValidationTasks?: readonly string[];
     /** Root-relative tests run serially after the parallel-safe group in their tier. */
@@ -1823,7 +1821,6 @@ function initProject(
       tagPrefix: options.releaseTagPrefix,
       nodeRelease: options.nodeRelease,
       docs: options.releaseDocs,
-      pythonRoot: options.releasePythonRoot,
       validationTasks: options.releaseValidationTasks,
       setupSteps: options.releaseSetupSteps,
     });

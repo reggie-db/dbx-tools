@@ -1,4 +1,5 @@
 ---
+updated_date: '2027-01-02T05:30:19Z'
 id: decision-4
 title: Keep the current development and release entrypoints
 date: '2026-12-28T23:53:31Z'
@@ -13,7 +14,9 @@ TASK-79 and doc-61 asked whether native Projen and Bun could replace the existin
 ## Decision
 
 <!-- SECTION:DECISION:BEGIN -->
-Keep the @dbx-tools/dev Commander program as the owner of direct and forwarded command syntax. Projen invokes it; dbx forwards to it. Keep dependency-aware test:focused and test:changed. Keep the existing diagnostics implementations available in @dbx-tools/projen with repository-specific task registration in projenrc/tasks.ts. Retain the current release task for lockstep versioning, annotated tags, per-release package selection, release notes, local npm/devpi, optional demo deployment, publication verification and the Actions watcher.
+Keep the @dbx-tools/dev Commander program as the owner of direct and forwarded command syntax. Projen invokes it; dbx forwards to it. Keep dependency-aware test:focused and test:changed. Keep the existing diagnostics implementations available in @dbx-tools/projen with repository-specific task registration in projenrc/tasks.ts. Retain the current release task for lockstep versioning, annotated tags, per-release package selection, release notes, optional demo deployment, publication verification and the Actions watcher.
+
+Amended 2027-01-02 by TASK-162: local npm/devpi publication was removed. Public npm and PyPI, published by the tag-triggered workflow, are the only release targets.
 <!-- SECTION:DECISION:END -->
 
 ## Consequences

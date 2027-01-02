@@ -1,7 +1,7 @@
 /** Root Projen entry point; repository-specific configuration lives under `projenrc/`. */
 import { projectJs } from "@dbx-tools/projen";
 import { ALLOW_BUILDS, CATALOG, PNPM_OVERRIDES } from "./projenrc/catalog.ts";
-import { PYTHON_ROOT, SCOPE } from "./projenrc/constants.ts";
+import { SCOPE } from "./projenrc/constants.ts";
 import { configureLint } from "./projenrc/lint.ts";
 import { applyPackageSpecs, type PackageSpec } from "./projenrc/package-spec.ts";
 import { CLI_UI_PACKAGE_SPECS } from "./projenrc/packages/cli-ui.ts";
@@ -49,7 +49,6 @@ const root = new projectJs.DBXToolsNodeProject({
   autoMerge: false,
   buildWorkflow: false,
   releaseDocs: RELEASE_DOCS,
-  releasePythonRoot: PYTHON_ROOT,
   releaseValidationTasks: [...RELEASE_VALIDATION_TASKS],
   serialTestFiles: [
     "packages/js/cli/args/test/args.test.ts",

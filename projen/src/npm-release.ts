@@ -10,13 +10,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { npmRegistry, spawn, spawnSync, temporaryDirectorySync } from "@dbx-tools/core";
-import { combineAbortSignals, isLoopbackHost, log, toError } from "@dbx-tools/shared-core";
-import {
-  LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS,
-  PUBLIC_NPM_REGISTRY_URL,
-  PUBLICATION_REQUEST_TIMEOUT_SECONDS,
-} from "./release-context.ts";
+import { spawn, spawnSync, temporaryDirectorySync } from "@dbx-tools/core";
+import { combineAbortSignals, log, toError } from "@dbx-tools/shared-core";
+import { PUBLIC_NPM_REGISTRY_URL, PUBLICATION_REQUEST_TIMEOUT_SECONDS } from "./release-context.ts";
 
 const logger = log.logger("projen:npm-release");
 
@@ -39,15 +35,6 @@ export interface NpmArchiveManifest {
   readonly publishConfig?: { readonly access?: unknown };
   readonly repository?: unknown;
   readonly version?: string;
-}
-
-/** Default registry request budget, allowing loopback proxies to finish slow uplink reads. */
-export function npmPublicationRequestTimeoutMs(registry: string): number {
-  return (
-    (isLoopbackHost(registry)
-      ? LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS
-      : PUBLICATION_REQUEST_TIMEOUT_SECONDS) * 1_000
-  );
 }
 
 /** Verify that registry metadata represents the exact locally packed release. */
@@ -81,19 +68,17 @@ export function npmReleaseMatches(
   return true;
 }
 
-/** Read one published npm release identity, or `undefined` when it is absent. */
+/** Read one release identity from public npm, or `undefined` when it is absent. */
 export async function publishedNpmRelease(
   name: string,
   version: string,
-  registry?: string,
   signal?: AbortSignal,
   options: { readonly content?: boolean; readonly timeoutMs?: number } = {},
 ): Promise<NpmReleaseIdentity | undefined> {
-  const selectedRegistry = npmReleaseRegistry(registry);
-  const timeoutMs = options.timeoutMs ?? npmPublicationRequestTimeoutMs(selectedRegistry);
+  const timeoutMs = options.timeoutMs ?? PUBLICATION_REQUEST_TIMEOUT_SECONDS * 1_000;
   const requestSignal = (): AbortSignal | undefined =>
     combineAbortSignals(signal, AbortSignal.timeout(timeoutMs));
-  const response = await fetch(registryUrl(selectedRegistry, name, version), {
+  const response = await fetch(registryUrl(name, version), {
     headers: { accept: "application/json" },
     signal: requestSignal(),
   });
@@ -141,25 +126,20 @@ export function isNpmStagedVersionConflict(error: unknown): boolean {
   return /409\b/.test(message) && /previously staged version/i.test(message);
 }
 
-function npmReleaseRegistry(registry?: string): string {
-  return registry ?? npmRegistry()?.href ?? PUBLIC_NPM_REGISTRY_URL;
-}
-
 /** Outcome of one idempotent npm archive publication. */
 export type NpmPublishOutcome = "published" | "skipped" | "staged";
 
-/** Publish one archive without waiting for the registry to serve it. */
+/** Publish one archive to public npm without waiting for the registry to serve it. */
 export async function publishNpmArchive(options: {
   readonly archive: string;
   readonly identity: NpmReleaseIdentity;
   readonly cwd?: string;
   readonly dryRun?: boolean;
   readonly env?: NodeJS.ProcessEnv;
-  readonly registry?: string;
 }): Promise<NpmPublishOutcome> {
   const { archive, identity } = options;
   if (!options.dryRun) {
-    const published = await publishedNpmRelease(identity.name, identity.version, options.registry);
+    const published = await publishedNpmRelease(identity.name, identity.version);
     if (npmReleaseMatches(identity, published)) return "skipped";
   }
   const result = await spawn(
@@ -169,7 +149,8 @@ export async function publishNpmArchive(options: {
       archive,
       "--ignore-scripts",
       ...(identity.access ? ["--access", identity.access] : []),
-      ...(options.registry ? ["--registry", options.registry] : []),
+      "--registry",
+      PUBLIC_NPM_REGISTRY_URL,
       ...(options.dryRun ? ["--dry-run"] : []),
     ],
     {
@@ -189,7 +170,7 @@ export async function publishNpmArchive(options: {
     `npm publish failed (exit ${result.exitCode})${result.stderr ? `: ${result.stderr}` : ""}`,
   );
   if (options.dryRun) throw error;
-  const published = await publishedNpmRelease(identity.name, identity.version, options.registry);
+  const published = await publishedNpmRelease(identity.name, identity.version);
   if (npmReleaseMatches(identity, published)) return "skipped";
   if (!isNpmStagedVersionConflict(error)) throw error;
   logger.info(
@@ -318,6 +299,6 @@ function normalizedRepository(value: unknown): string | undefined {
     .replace(/\/$/, "");
 }
 
-function registryUrl(registry: string, name: string, version: string): string {
-  return `${registry.replace(/\/$/, "")}/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
+function registryUrl(name: string, version: string): string {
+  return `${PUBLIC_NPM_REGISTRY_URL}/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
 }

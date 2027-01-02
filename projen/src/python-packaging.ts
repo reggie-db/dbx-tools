@@ -13,7 +13,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { projectUtils, temporaryDirectorySync } from "@dbx-tools/core";
 import { parse, stringify } from "smol-toml";
 import { assertPackagingOutput, removeTemporaryTree } from "./_packaging-output.ts";
-import { devpiUpload, pythonDistributionName } from "./_python-upload.ts";
+import { pythonDistributionName } from "./_python-distribution.ts";
 import { runTaskCommand } from "./_task-command.ts";
 import { preparePythonProjectForPublication, pythonProjectInfo } from "./python-release.ts";
 
@@ -52,23 +52,6 @@ function pythonProjects(root: string): PythonProjectFile[] {
   return allProjects;
 }
 
-/** Build and upload every selected public Python workspace distribution. */
-export function publishPythonProjects(options: {
-  readonly dryRun?: boolean;
-  readonly indexUrl: string;
-  readonly publishUrl: string;
-  readonly root: string;
-  readonly version: string;
-}): void {
-  const output = temporaryDirectorySync("projen-python-publish-");
-  try {
-    buildPythonProjectsInternal({ ...options, output }, true);
-    runTaskCommand(process.cwd(), ...devpiUpload(options, output));
-  } finally {
-    removeTemporaryTree(output);
-  }
-}
-
 /** Build the exact Python release distributions without publishing them. */
 export function buildPythonProjects(options: {
   readonly allowEmpty?: boolean;
@@ -79,13 +62,6 @@ export function buildPythonProjects(options: {
   readonly root: string;
   readonly version: string;
 }): void {
-  buildPythonProjectsInternal(options, false);
-}
-
-function buildPythonProjectsInternal(
-  options: Parameters<typeof buildPythonProjects>[0],
-  allowOutputOutsideWorkspace: boolean,
-): void {
   const root = resolve(options.root);
   const output = resolve(options.output);
   const workspace = projectUtils.root(root) ?? dirname(root);
@@ -109,13 +85,11 @@ function buildPythonProjectsInternal(
       version: options.version,
     }),
   }));
-  if (!allowOutputOutsideWorkspace) {
-    assertPackagingOutput(
-      workspace,
-      output,
-      allProjects.map((project) => dirname(project.path)),
-    );
-  }
+  assertPackagingOutput(
+    workspace,
+    output,
+    allProjects.map((project) => dirname(project.path)),
+  );
   rmSync(output, { recursive: true, force: true });
   if (projects.length === 0) {
     mkdirSync(output, { recursive: true });

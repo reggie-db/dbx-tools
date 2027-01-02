@@ -65,7 +65,7 @@ export { moduleStatements, moduleExports, publicFunctionExports, publicNamespace
 export type { ModuleStatement, ModuleExport, PublicFunctionExport, PublicNamespaceExport } from "./src/module-exports.ts";
 export { applyPublishConfig, packNpmPackage } from "./src/npm-packaging.ts";
 export type { NpmArchiveManifestTransform } from "./src/npm-packaging.ts";
-export { npmPublicationRequestTimeoutMs, npmReleaseMatches, publishedNpmRelease, isNpmStagedVersionConflict, publishNpmArchive, readNpmArchiveManifest, readNpmArchiveIdentity, verifyNpmArchiveRelativeImports, npmArchiveContentDigest } from "./src/npm-release.ts";
+export { npmReleaseMatches, publishedNpmRelease, isNpmStagedVersionConflict, publishNpmArchive, readNpmArchiveManifest, readNpmArchiveIdentity, verifyNpmArchiveRelativeImports, npmArchiveContentDigest } from "./src/npm-release.ts";
 export type { NpmReleaseIdentity, NpmArchiveManifest, NpmPublishOutcome } from "./src/npm-release.ts";
 export { OXLINT_CONFIG_FILE, OXLINT_PLUGIN_SPECIFIER, OXLINT_PLUGIN_NAME, OXLINT_DEV_DEPS, Oxlint } from "./src/oxlint.ts";
 export type { OxlintRuleSetting, OxlintOverride, OxlintOptions } from "./src/oxlint.ts";
@@ -88,10 +88,10 @@ export { generatePythonNodeBindings, resolvePythonNodeBindingModules, pythonNode
 export type { ResolvedPythonNodeFunctionOverride, ResolvedPythonNodeBindings, GeneratePythonNodeBindingsOptions } from "./src/python-node-bindings.ts";
 export { PYTHON_NODE_RUNTIME_DISTRIBUTION, PYTHON_NODE_RUNTIME_MODULE, PYTHON_NODE_RUNTIME_TASK, PYTHON_NODE_RUNTIME_CHECK_TASK, PythonNodeRuntime } from "./src/python-node-runtime.ts";
 export type { PythonNodeRuntimeOptions } from "./src/python-node-runtime.ts";
-export { pythonDistributionPaths, publishPythonProjects, buildPythonProjects } from "./src/python-packaging.ts";
+export { pythonDistributionPaths, buildPythonProjects } from "./src/python-packaging.ts";
 export { pythonProjectInfo, preparePythonProjectForPublication } from "./src/python-release.ts";
-export { RELEASE_WORKFLOW_FILE, RELEASE_INSTALL_ENV, PUBLIC_NPM_REGISTRY_URL, PUBLIC_PYPI_REGISTRY_URL, PUBLICATION_WAIT_TIMEOUT_SECONDS, PUBLICATION_WAIT_INTERVAL_SECONDS, PUBLICATION_REQUEST_TIMEOUT_SECONDS, LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS } from "./src/release-context.ts";
-export { RELEASE_PUBLISH_TARGETS, RELEASE_INSTALL_MODES, ReleaseStepSelectionSchema, releaseStepSelection, releaseTagAnnotation, parseReleaseTagAnnotation, releasePublishesLocally } from "./src/release-options.ts";
+export { RELEASE_WORKFLOW_FILE, RELEASE_INSTALL_ENV, PUBLIC_NPM_REGISTRY_URL, PUBLIC_PYPI_REGISTRY_URL, PUBLICATION_WAIT_TIMEOUT_SECONDS, PUBLICATION_WAIT_INTERVAL_SECONDS, PUBLICATION_REQUEST_TIMEOUT_SECONDS } from "./src/release-context.ts";
+export { RELEASE_PUBLISH_TARGETS, RELEASE_INSTALL_MODES, ReleaseStepSelectionSchema, releaseStepSelection, releaseTagAnnotation, parseReleaseTagAnnotation } from "./src/release-options.ts";
 export type { ReleasePublishTarget, ReleaseInstallMode, ReleaseStepSelection, ReleaseSelectionOptions } from "./src/release-options.ts";
 export { NODE_VERSION, UV_VERSION, RELEASE_VALIDATION_JOB, NPM_BUILD_JOB, PYTHON_BUILD_JOB, DOCS_BUILD_JOB, tryReleaseWorkflow, tryDocsWorkflow, releaseTagPattern, releaseCondition, releaseValidationSteps, nodeReleaseSetupSteps, uvSetupStep, refreshReleaseDocsDependencies, DBXToolsRelease } from "./src/release.ts";
 export type { ReleaseDocsOptions, DBXToolsReleaseOptions } from "./src/release.ts";

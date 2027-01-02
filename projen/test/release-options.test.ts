@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   parseReleaseTagAnnotation,
-  releasePublishesLocally,
   releaseStepSelection,
   releaseTagAnnotation,
   type ReleaseSelectionOptions,
@@ -13,7 +12,6 @@ import { createReleaseCommand, shouldWatchReleaseGithubActions } from "../tasks/
 async function flags(args: string[]): Promise<
   ReleaseSelectionOptions & {
     install: string;
-    localPublish: boolean;
     validation: boolean;
     demoDeploy?: boolean;
     releaseNotes?: boolean;
@@ -39,16 +37,14 @@ describe("per-run release selection", () => {
     });
     assert.equal(options.validation, true);
     assert.equal(options.install, "auto");
-    assert.equal(options.localPublish, true);
     assert.equal(options.demoDeploy, undefined);
     assert.equal(options.releaseNotes, true);
     assert.equal(options.watchGithubActions, false);
     assert.equal(shouldWatchReleaseGithubActions(options, releaseStepSelection(options)), false);
     assert.equal(releaseTagAnnotation("v1.2.3", releaseStepSelection(options)), "v1.2.3");
-    assert.equal(releasePublishesLocally(options.publish), true);
   });
 
-  it("selects PyPI alone without local registry publication or documentation", async () => {
+  it("selects PyPI alone without documentation", async () => {
     const options = await flags(["--publish", "pypi", "--no-docs"]);
     assert.deepEqual(releaseStepSelection(options), {
       npm: false,
@@ -56,11 +52,10 @@ describe("per-run release selection", () => {
       docs: false,
       validation: false,
     });
-    assert.equal(releasePublishesLocally(options.publish), false);
   });
 
-  it("selects local publication without remote artifacts and can opt back into docs", async () => {
-    const options = await flags(["--publish", "local", "--install", "never"]);
+  it("publishes nothing with none and can opt back into docs", async () => {
+    const options = await flags(["--publish", "none", "--install", "never"]);
     assert.deepEqual(releaseStepSelection(options), {
       npm: false,
       pypi: false,
@@ -68,8 +63,17 @@ describe("per-run release selection", () => {
       validation: false,
     });
     assert.equal(options.install, "never");
-    assert.equal(releasePublishesLocally(options.publish), true);
-    assert.equal(releaseStepSelection(await flags(["--publish", "local", "--docs"])).docs, true);
+    assert.equal(releaseStepSelection(await flags(["--publish", "none", "--docs"])).docs, true);
+  });
+
+  it("has no local registry publication options", () => {
+    const command = createReleaseCommand();
+    const publish = command.options.find((option) => option.long === "--publish");
+    assert.deepEqual(publish?.argChoices, ["auto", "npm", "pypi", "none"]);
+    assert.deepEqual(
+      command.options.filter((option) => /local-|python-root/.test(option.long ?? "")),
+      [],
+    );
   });
 
   it("supports individual switches without changing following releases", async () => {
@@ -79,7 +83,6 @@ describe("per-run release selection", () => {
       "--no-docs",
       "--no-validation",
       "--ci-validation",
-      "--no-local-publish",
     ]);
     assert.deepEqual(releaseStepSelection(options), {
       npm: false,
@@ -88,7 +91,6 @@ describe("per-run release selection", () => {
       validation: true,
     });
     assert.equal(options.validation, false);
-    assert.equal(options.localPublish, false);
     assert.deepEqual(releaseStepSelection(await flags([])), {
       npm: true,
       pypi: true,
@@ -97,18 +99,15 @@ describe("per-run release selection", () => {
     });
   });
 
-  it("can enable GitHub Actions watching and skips local-only releases", async () => {
+  it("can enable GitHub Actions watching and skips releases without remote work", async () => {
     const enabled = await flags(["--watch-github-actions"]);
     assert.equal(enabled.watchGithubActions, true);
     assert.equal(shouldWatchReleaseGithubActions(enabled, releaseStepSelection(enabled)), true);
 
-    const local = await flags(["--publish", "local", "--watch-github-actions"]);
-    assert.equal(shouldWatchReleaseGithubActions(local, releaseStepSelection(local)), false);
-    const localWithDocs = await flags(["--publish", "local", "--docs", "--watch-github-actions"]);
-    assert.equal(
-      shouldWatchReleaseGithubActions(localWithDocs, releaseStepSelection(localWithDocs)),
-      true,
-    );
+    const none = await flags(["--publish", "none", "--watch-github-actions"]);
+    assert.equal(shouldWatchReleaseGithubActions(none, releaseStepSelection(none)), false);
+    const docs = await flags(["--publish", "none", "--docs", "--watch-github-actions"]);
+    assert.equal(shouldWatchReleaseGithubActions(docs, releaseStepSelection(docs)), true);
   });
 
   it("round-trips CI selections through the annotated tag without leaking local configuration", () => {

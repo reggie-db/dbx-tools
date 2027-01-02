@@ -185,6 +185,8 @@ writeFileSync(join(root, \`done-\${name}\`), "");
             "--ignore-scripts",
             "--access",
             "public",
+            "--registry",
+            "https://registry.npmjs.org",
             "--dry-run",
           ],
         );

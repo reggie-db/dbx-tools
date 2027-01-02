@@ -172,7 +172,7 @@ describe("Python release packaging", () => {
     }
   });
 
-  it("removes read-only publication output after a build failure", () => {
+  it("removes the read-only staging copy after a build failure", () => {
     const root = mkdtempSync(join(tmpdir(), "python-publish-cleanup-"));
     try {
       const bin = join(root, "bin");
@@ -190,29 +190,28 @@ describe("Python release packaging", () => {
         join(bin, "uv"),
         [
           "#!/bin/sh",
-          'mkdir -p "$3/generated"',
-          'touch "$3/generated/output.py"',
-          'chmod 444 "$3/generated/output.py"',
-          'chmod 555 "$3/generated"',
+          'mkdir -p "$4/generated"',
+          'touch "$4/generated/output.py"',
+          'chmod 444 "$4/generated/output.py"',
+          'chmod 555 "$4/generated"',
           "exit 7",
         ].join("\n"),
       );
       chmodSync(join(bin, "uv"), 0o755);
       const owner = resolve(import.meta.dirname, "../src/python-packaging.ts");
       const script = [
-        `import { publishPythonProjects } from ${JSON.stringify(owner)};`,
+        `import { buildPythonProjects } from ${JSON.stringify(owner)};`,
         "let failed = false;",
         "try {",
-        `  publishPythonProjects(${JSON.stringify({
-          indexUrl: "https://packages.example/simple",
-          publishUrl: "https://packages.example/repository",
+        `  buildPythonProjects(${JSON.stringify({
+          output: join(root, "dist"),
           root: packages,
           version: "1.2.3",
         })});`,
         "} catch {",
         "  failed = true;",
         "}",
-        'if (!failed) throw new Error("expected publication to fail");',
+        'if (!failed) throw new Error("expected the build to fail");',
       ].join("\n");
       const result = Bun.spawnSync([process.execPath, "-e", script], {
         cwd: root,
@@ -228,7 +227,7 @@ describe("Python release packaging", () => {
       assert.equal(result.exitCode, 0);
       assert.deepEqual(
         readdirSync(temporaryDirectory).filter((entry) =>
-          entry.startsWith("projen-python-publish-"),
+          entry.startsWith("projen-python-release-"),
         ),
         [],
       );

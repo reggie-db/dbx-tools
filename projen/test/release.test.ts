@@ -47,7 +47,6 @@ before(() => {
       ],
       artifactPath: "custom-site/dist",
     },
-    releasePythonRoot: "python/packages",
     releaseValidationTasks: ["docs:check-source", "docs:check-readmes"],
   });
   project.synth();
@@ -268,7 +267,7 @@ describe("unified release workflow", () => {
 });
 
 describe("release task contracts", () => {
-  it("exposes pure bump, version check, local publication verification, and direct release tasks", () => {
+  it("exposes pure bump, version check, publication verification, and direct release tasks", () => {
     const tasks = JSON.parse(readFileSync(join(outdir, ".projen/tasks.json"), "utf8")) as {
       tasks: Record<string, { steps?: Array<{ execArgs?: string[] }> }>;
     };
@@ -296,21 +295,12 @@ describe("release task contracts", () => {
 
   it("compiles before projecting publish configuration into archives", () => {
     const driver = readFileSync(join(import.meta.dirname, "..", "tasks", "publish.ts"), "utf8");
-    const compiler = readFileSync(
-      join(import.meta.dirname, "..", "src", "_workspace-compile.ts"),
-      "utf8",
-    );
-    assert.ok(driver.indexOf("await compilePublishOutput(") > 0);
-    assert.ok(
-      driver.indexOf("await compilePublishOutput(") <
-        driver.indexOf("const archive = packNpmPackage("),
-    );
+    const compile = driver.indexOf('["run", "compile"]');
+    assert.ok(compile > driver.indexOf("clearCompiledPublishOutput(\n"));
+    assert.ok(compile < driver.indexOf("const archive = packNpmPackage("));
     assert.doesNotMatch(driver, /applyPublishConfig\(manifestPath\)/);
-    assert.match(compiler, /import \{ delimiter,/);
     assert.doesNotMatch(driver, /split\(":"\)/);
-    assert.doesNotMatch(compiler, /split\(":"\)/);
-    assert.match(driver, /publishNpmArchives\(/);
-    assert.match(compiler, /\["bun", "run", "compile"\]/);
+    assert.doesNotMatch(driver, /publishNpmArchives\(/);
     assert.doesNotMatch(driver, /compiled\.flatMap\(\(pkg\) => \["--filter", pkg\.name\]\)/);
     assert.doesNotMatch(driver, /runAsync\(dir, "bun", \["publish", \.\.\.publishArgs\]/);
     assert.doesNotMatch(driver, /restoreManifestMode|chmodSync|lstatSync/);

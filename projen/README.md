@@ -56,8 +56,6 @@ Repository policy stays in the consuming `.projenrc.ts`:
 - `releaseDocs` supplies repository-defined preparation and build steps plus
   the Pages artifact path. The engine adds release checkout, artifact upload,
   and deployment without naming a docs script or output tree.
-- `releasePythonRoot` passes the configured Python package root to local release
-  preparation. Omit it when the workspace has no standard Python packages.
 - `releaseValidationTasks` names repository tasks that must pass in tag CI
   before release artifacts are built and published.
 - `releaseSetupSteps` installs any extra validation/build prerequisites in the
@@ -829,11 +827,7 @@ runs the configured `releaseValidationTasks` once on that candidate before any
 remote push, version bump, release commit, tag, publication, or deployment. In
 this repository `test` runs before `compile`. The deterministic validation
 lanes in `test` run concurrently unless
-`DBX_TOOLS_SEQUENTIAL_VALIDATION=1` is set. When the release will publish npm
-packages to a local registry, the `compile` validation task first runs the clean
-publication compile described under
-[Local registry publication](#local-registry-publication), so the release
-compiles from scratch once.
+`DBX_TOOLS_SEQUENTIAL_VALIDATION=1` is set.
 
 Run `bun run release` from any branch. When a non-`main` source branch and
 `origin/main` have diverged, the command creates a local merge candidate with
@@ -848,13 +842,13 @@ generated version changes, pushes `main`, and pushes the matching annotated
 Pass `--no-bump` only to release an existing synchronized local bump. The tag
 workflow verifies that the tag points at the exact `origin/main` commit. A newer
 tag cancels the previous release run, including leftover publish and docs jobs.
-The local task completes local publication and demo deployment first, then
-prints the tag-triggered workflow URL and returns without waiting for remote jobs.
+The local task completes the optional demo deployment first, then prints the
+tag-triggered workflow URL and returns without waiting for remote jobs.
 Pass `--watch-github-actions` to block through `gh run watch --exit-status`; a
 failed remote run then fails the local command and prints failed-step logs.
-Local-only releases and repositories without a resolved authenticated GitHub
-account cannot print or watch the run. Stopping an opt-in local watcher does not
-cancel the remote run.
+Releases without remote work and repositories without a resolved authenticated
+GitHub account cannot print or watch the run. Stopping an opt-in local watcher
+does not cancel the remote run.
 
 `validate-release` verifies the tag context and optionally repeats validation.
 After it succeeds, `build-npm`, `build-python`, and `build-docs` run
@@ -872,68 +866,16 @@ version that is not public yet, the publisher logs that and continues without
 comparing its content; use `release:verify-publications` to check it later. Documentation deployment waits for its
 build artifact and the selected publishers.
 
-### Local registry publication
+### Publication source
 
-Local npm and Python archives build concurrently into a private directory under
-`.tmp/`. Uploads start only after every selected ecosystem has built and checked
-its archives, the checkout is still clean at the tagged commit, and the archives
-are unchanged since their build finished. A build or check failure therefore
-leaves both registries untouched. Editing the checkout while local archives build
-also stops the attempt.
-
-- **Compilation:** the npm build deletes the published packages' `lib/` output and
-  incremental state, then compiles only published projects in two `tsc --build`
-  processes. It uses one process when fewer than two CPUs or less than 12 GiB of
-  memory is available, or when `DBX_TOOLS_SEQUENTIAL_VALIDATION=1` is set. A
-  customized root `compile` task, or projects that use references or share output
-  state, run through `bun run compile` instead. During a release whose validation
-  includes `compile`, that clean compile runs before the push, and the npm build
-  passes `--reuse-compile` to keep its output and compile incrementally.
-- **Packing:** packages are packed one at a time from private copies, so an
-  interrupted pack cannot leave manifest or file-mode edits in the checkout.
-- **Uploads:** npm uploads up to four packages at a time within each dependency
-  layer while the Python upload runs beside it. Local publication does not wait
-  for registry propagation.
-- **Reuse:** archives are used only by the attempt that built them. A retry
-  compiles from scratch and repacks. `--skip-compile` requires `--output` inside GitHub
-  Actions, where the archive job compiles in the same fresh checkout just before
-  packing. It checks only that the compiled targets exist.
-
-A failure or release termination stops every live child process. An upload failure
-names the ecosystems that completed and those that may be partially published. To
-finish it, check out the tagged commit and rerun only local publication; do not
-bump or tag again:
-
-```bash
-bun node_modules/@dbx-tools/projen/tasks/local-publish.ts
-```
-
-The retry requires a clean checkout whose `HEAD` is the commit tagged with the
-current `VERSION`. npm packages whose registry content already matches are
-skipped, and different content under the same version fails. Python files are sent
-to devpi again, and devpi applies the index's own overwrite policy.
-
-Measurements on December 28, 2026 used 55 npm packages (50 compiled), an Apple M4
-Pro with 14 CPUs and 48 GiB of memory, Bun 1.4.5, and TypeScript 5.9.3. Memory is
-the sampled peak of the process tree. Other work was running on the machine, so
-treat small differences as noise.
-
-| Phase                                  | Before           | Current          |
-| -------------------------------------- | ---------------- | ---------------- |
-| Compile, no previous output            | 92 s, 3.2 GiB    | 42 s, 5.4 GiB    |
-| Compile, retry after a full compile    | 66 s, 3.3 GiB    | 43 s, 5.0 GiB    |
-| Pack and check 55 archives             | 16 s, 0.2 GiB    | 7-8 s, 0.2 GiB   |
-| Compile and pack                       | 91-93 s, 3.4 GiB | 48-52 s, 5.3 GiB |
-| Compile and pack, then vendor the demo | 131-132 s        | 79-81 s          |
-
-Compiling with one process per package, the layout used before the single root
-compile, took 35-37 s and peaked at 12.6 GiB of summed process memory. Release
-publication does not use it because the process count grows with the workspace.
-Compile and pack with a single compiler took 81 s at 3.0 GiB. A packing
-prototype with two or four workers saved about one second over serial packing, so
-packing stays serial. Demo vendoring still runs the full root compile and is
-slower on its own after the narrower release compile (28-30 s against 15 s); the
-combined time is lower. Upload time to a real registry was not measured.
+Public npm and PyPI are the only publication targets, and only the tag-triggered
+GitHub Actions workflow uploads to them. The release command does not read local
+registry configuration or publish from the developer's machine. If an upload
+fails, rerun the failed workflow jobs for the same tag; do not bump or tag again.
+npm packages whose published content already matches are skipped, and different
+content under the same version fails.
+PyPI uploads have no equivalent skip: rerunning a job after only some of that
+package's files were accepted fails on the files PyPI already has.
 
 To verify exact npm archives or Python distributions against the public
 registries after a release, run the local task explicitly:
@@ -945,14 +887,14 @@ bun run release:verify-publications -- \
   --pypi-directory .release/python
 ```
 
-The default release publishes npm, Python, and docs, then publishes to
-configured local registries. Use `bun run release --help` or the generated
-[command reference](#release) for the complete option set. Common workflows:
+The default release publishes npm, Python, and docs. Use `bun run release --help`
+or the generated [command reference](#release) for the complete option set.
+Common workflows:
 
 ```bash
 bun run release
 bun run release --publish pypi --no-docs
-bun run release --publish local --install never
+bun run release --publish none --install never
 bun run release --demo-deploy --profile <profile>
 ```
 
@@ -991,7 +933,7 @@ generated-source fingerprints.
 
 Scopes select artifacts, not the normal commit and tag-push transaction.
 The annotated tag records CI step selections, so publishing a selected scope does
-not change the next release's defaults. Local registry URLs stay local.
+not change the next release's defaults.
 
 Members keep only tasks that repository automation invokes, so there is no
 second place for a contributor to run the same operation:
@@ -1137,11 +1079,10 @@ release [options]
 | `--branch <value>`                     | Release branch (default: "main", env: PROJEN_RELEASE_BRANCH)                                                                                                      |
 | `--prefix <value>`                     | Release tag prefix (default: "v", env: PROJEN_RELEASE_PREFIX)                                                                                                     |
 | `--remote <value>`                     | Git remote (default: "origin", env: PROJEN_RELEASE_REMOTE)                                                                                                        |
-| `--python-root <value>`                | Python package root for local publish (default: "packages/py", env: PROJEN_RELEASE_PYTHON_ROOT)                                                                   |
 | `--validate <value>`                   | Repeatable task to run on the merged candidate before remote release side effects (default: [], env: PROJEN_RELEASE_VALIDATE)                                     |
 | `--bump`                               | Create and synchronize a patch bump; disable only for an existing committed bump (default: true, env: PROJEN_RELEASE_BUMP)                                        |
 | `--no-bump`                            | Disable create and synchronize a patch bump; disable only for an existing committed bump                                                                          |
-| `--publish <value>`                    | Publication scope (choices: "auto", "npm", "pypi", "local", "none", default: "auto", env: PROJEN_RELEASE_PUBLISH)                                                 |
+| `--publish <value>`                    | Publication scope (choices: "auto", "npm", "pypi", "none", default: "auto", env: PROJEN_RELEASE_PUBLISH)                                                          |
 | `-i, --install <value>`                | Dependency install mode: auto follows manifests, always installs, never reuses (choices: "auto", "always", "never", default: "auto", env: PROJEN_RELEASE_INSTALL) |
 | `-n, --npm`                            | Build and publish npm packages (default: true, env: PROJEN_RELEASE_NPM)                                                                                           |
 | `--no-npm`                             | Disable build and publish npm packages                                                                                                                            |
@@ -1160,12 +1101,8 @@ release [options]
 | `--release-notes-text <value>`         | Write supplied release-note Markdown without invoking Genie (env: PROJEN_RELEASE_RELEASE_NOTES_TEXT)                                                              |
 | `--release-notes-file <value>`         | Copy release-note Markdown from this file without invoking Genie (env: PROJEN_RELEASE_RELEASE_NOTES_FILE)                                                         |
 | `--release-notes-instructions <value>` | Append instructions to the Genie release-note prompt (env: PROJEN_RELEASE_RELEASE_NOTES_INSTRUCTIONS)                                                             |
-| `--demo-deploy`                        | Run the local-only AppKit demo deployment after tagging and publication (env: PROJEN_RELEASE_DEMO_DEPLOY)                                                         |
-| `--no-demo-deploy`                     | Disable run the local-only appkit demo deployment after tagging and publication                                                                                   |
+| `--demo-deploy`                        | Run the local-only AppKit demo deployment after tagging (env: PROJEN_RELEASE_DEMO_DEPLOY)                                                                         |
+| `--no-demo-deploy`                     | Disable run the local-only appkit demo deployment after tagging                                                                                                   |
 | `--profile <value>`                    | Optional Databricks CLI profile passed to the demo deployment (env: PROJEN_RELEASE_PROFILE)                                                                       |
-| `--local-publish`                      | Publish to configured local registries (default: true, env: PROJEN_RELEASE_LOCAL_PUBLISH)                                                                         |
-| `--no-local-publish`                   | Disable publish to configured local registries                                                                                                                    |
-| `--local-registry <value>`             | Local npm registry selection: auto, false, or URL (default: "auto", env: PROJEN_RELEASE_LOCAL_REGISTRY)                                                           |
-| `--local-pypi <value>`                 | Local devpi registry selection: auto, false, or URL (default: "auto", env: PROJEN_RELEASE_LOCAL_PYPI)                                                             |
 
 <!-- cli-reference:end -->

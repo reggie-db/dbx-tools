@@ -3,7 +3,7 @@ id: doc-271
 title: Specification - release-pipeline
 type: specification
 created_date: '2026-12-11T22:46:20Z'
-updated_date: '2026-12-11T22:48:40Z'
+updated_date: '2027-01-02T05:30:19Z'
 ---
 # release-pipeline Specification
 
@@ -69,6 +69,14 @@ The remote release workflow SHALL build npm package artifacts, Python distributi
 #### Scenario: Python build independent of docs build
 - **WHEN** the tag-triggered release workflow starts
 - **THEN** the Python distribution build does not wait for the docs site build, and the docs site build does not wait for it
+
+### Requirement: Public registries are the only publication targets
+Releases SHALL publish npm packages only to public npm and Python distributions only to PyPI, and only from the tag-triggered workflow. The local release command MUST NOT detect, configure, or upload to another registry.
+
+#### Scenario: Local registry configured
+- **GIVEN** a developer machine whose npm or uv configuration points at a loopback registry
+- **WHEN** `bun run release` succeeds
+- **THEN** no package is uploaded from that machine, and the tag-triggered workflow publishes the release
 
 ### Requirement: Release safety invariants are preserved
 Speed changes SHALL preserve the existing release guarantees: fast-forward-only `main`, a synchronized annotated tag, idempotent staged publication with content-digest checks, npm provenance, and the `--no-validation` and `--ci-validation` semantics.

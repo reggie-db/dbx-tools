@@ -8,11 +8,6 @@ import { log, parse, sleep, toError } from "@dbx-tools/shared-core";
 import type { Command } from "commander";
 import { z } from "zod";
 import { parsedTaskOptions, runTaskMain, taskCommand } from "./cli.ts";
-import {
-  LocalPublishOptionsSchema,
-  publishLocalRelease,
-  resolveLocalRegistry,
-} from "./local-publish.ts";
 import { writeReleaseNotes } from "./release-notes.ts";
 import { assertReleaseVersion } from "./release-version.ts";
 import {
@@ -21,18 +16,11 @@ import {
   taskCommandSucceeds,
   tryTaskCommand,
 } from "../src/_task-command.ts";
-import {
-  compiledPublishDirectories,
-  compilePublishOutput,
-  withPublishBuildLock,
-} from "../src/_workspace-compile.ts";
-import { COMPILED_DIR } from "../src/publish.ts";
 import { RELEASE_INSTALL_ENV, RELEASE_WORKFLOW_FILE } from "../src/release-context.ts";
 import {
   RELEASE_INSTALL_MODES,
   RELEASE_PUBLISH_TARGETS,
   ReleaseStepSelectionSchema,
-  releasePublishesLocally,
   releaseStepSelection,
   releaseTagAnnotation,
   type ReleaseInstallMode,
@@ -169,14 +157,10 @@ export function resolveSuccessfulReleaseTag(
 
 /** Whether this release selection has remote work worth watching. */
 export function shouldWatchReleaseGithubActions(
-  options: Pick<ReleaseSelectionOptions, "publish"> & { readonly watchGithubActions?: boolean },
+  options: { readonly watchGithubActions?: boolean },
   selection: ReturnType<typeof releaseStepSelection>,
 ): boolean {
-  if (options.watchGithubActions !== true) return false;
-  if (options.publish === "local" && !selection.npm && !selection.pypi && !selection.docs) {
-    return false;
-  }
-  return Object.values(selection).some(Boolean);
+  return options.watchGithubActions === true && Object.values(selection).some(Boolean);
 }
 
 /** Print a tag-triggered workflow URL and optionally wait for it through GitHub CLI. */
@@ -594,11 +578,7 @@ export async function runRelease(
     readonly bump?: boolean;
     readonly prefix: string;
     readonly remote: string;
-    readonly localPublish?: boolean;
-    readonly localRegistry?: string;
-    readonly localPypi?: string;
     readonly install?: ReleaseInstallMode;
-    readonly pythonRoot?: string;
     readonly validation?: boolean;
     readonly validationTasks?: readonly string[];
     /** After tagging, stage and deploy the AppKit demo app. Off by default. */
@@ -656,35 +636,12 @@ export async function runRelease(
       env: { ...process.env, ...RELEASE_INSTALL_ENV },
     });
   }
-  const localPublish = (options.localPublish ?? true) && releasePublishesLocally(options.publish);
-  const localRegistry = options.npm === false ? "false" : (options.localRegistry ?? "auto");
-  // Local npm publication needs a clean compile. When validation compiles anyway, make
-  // that compile the clean one so publication only has to confirm it is current.
-  const cleanValidationCompile =
-    localValidation &&
-    localPublish &&
-    (options.validationTasks ?? []).includes("compile") &&
-    resolveLocalRegistry(localRegistry) !== undefined;
-  let reuseCompile = false;
   await prepareReleaseBranch({
     branch,
     remote,
     root,
     beforePush: async () => {
       for (const task of localValidation ? (options.validationTasks ?? []) : []) {
-        if (task === "compile" && cleanValidationCompile) {
-          await withPublishBuildLock(root, () =>
-            compilePublishOutput({
-              root,
-              directories: compiledPublishDirectories(root, COMPILED_DIR),
-              outDir: COMPILED_DIR,
-              clean: true,
-              fallback: false,
-              log: (message) => logger.info(message),
-            }),
-          );
-          reuseCompile = true;
-        }
         runTaskCommand(root, "bun", ["run", task]);
       }
     },
@@ -805,21 +762,6 @@ export async function runRelease(
   }
   logger.success(`released ${tag}`, { sha: head });
 
-  // Restore local deploys: when a non-standard (loopback) npm or uv registry is
-  // configured, publish the freshly tagged version to it directly. Detection and
-  // publishing are owned by local-publish.ts; this no-ops on standard registries.
-  if (localPublish) {
-    await publishLocalRelease({
-      head,
-      localPypi: options.pypi === false ? "false" : (options.localPypi ?? "auto"),
-      localRegistry,
-      pythonRoot: options.pythonRoot ?? "packages/py",
-      reuseCompile,
-      root,
-      version,
-    });
-  }
-
   if (options.demoDeploy) {
     // The release already validated this commit locally or delegated it to CI, so the
     // deployment only rebuilds its post-compile artifacts.
@@ -834,10 +776,7 @@ export async function runRelease(
     ]);
   }
 
-  const hasRemoteReleaseWork =
-    Object.values(selection).some(Boolean) &&
-    !(options.publish === "local" && !selection.npm && !selection.pypi && !selection.docs);
-  if (hasRemoteReleaseWork) {
+  if (Object.values(selection).some(Boolean)) {
     const account = getGithubAccount();
     if (account) {
       await (options.githubActionsWatcher ?? watchReleaseGithubActions)({
@@ -858,15 +797,13 @@ export async function runRelease(
   return tag;
 }
 
-const localPublishFields = LocalPublishOptionsSchema.shape;
 const releaseStepFields = ReleaseStepSelectionSchema.unwrap().shape;
 
 export const ReleaseOptionsSchema = z.object({
-  root: localPublishFields.root,
+  root: z.string().trim().min(1).optional().describe("Repository or workspace root"),
   branch: z.string().trim().min(1).default("main").describe("Release branch"),
-  prefix: localPublishFields.prefix,
+  prefix: z.string().default("v").describe("Release tag prefix"),
   remote: z.string().trim().min(1).default("origin").describe("Git remote"),
-  pythonRoot: localPublishFields.pythonRoot,
   validate: z
     .array(z.string().trim().min(1))
     .default([])
@@ -914,16 +851,13 @@ export const ReleaseOptionsSchema = z.object({
   demoDeploy: z
     .boolean()
     .optional()
-    .describe("Run the local-only AppKit demo deployment after tagging and publication"),
+    .describe("Run the local-only AppKit demo deployment after tagging"),
   profile: z
     .string()
     .trim()
     .min(1)
     .optional()
     .describe("Optional Databricks CLI profile passed to the demo deployment"),
-  localPublish: z.boolean().default(true).describe("Publish to configured local registries"),
-  localRegistry: localPublishFields.localRegistry,
-  localPypi: localPublishFields.localPypi,
 });
 
 /** Build the release task's schema-driven parser without executing release operations. */
@@ -940,10 +874,6 @@ export function createReleaseCommand(): Command {
       bump: options.bump,
       prefix: options.prefix,
       remote: options.remote,
-      pythonRoot: options.pythonRoot,
-      localPublish: options.localPublish,
-      localRegistry: options.localRegistry,
-      localPypi: options.localPypi,
       install: options.install,
       publish: options.publish,
       npm: options.npm,

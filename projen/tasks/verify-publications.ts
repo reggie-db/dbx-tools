@@ -6,14 +6,13 @@ import { basename, join, resolve } from "node:path";
 import { log, poll, mapConcurrent, toError } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { runTaskMain } from "./cli.ts";
-import { pythonDistributionName } from "../src/_python-upload.ts";
+import { pythonDistributionName } from "../src/_python-distribution.ts";
 import {
   npmReleaseMatches,
   publishedNpmRelease,
   readNpmArchiveIdentity,
 } from "../src/npm-release.ts";
 import {
-  PUBLIC_NPM_REGISTRY_URL,
   PUBLIC_PYPI_REGISTRY_URL,
   PUBLICATION_REQUEST_TIMEOUT_SECONDS,
   PUBLICATION_WAIT_INTERVAL_SECONDS,
@@ -146,10 +145,7 @@ function npmPublicationProbes(directory: string, version: string): PublicationPr
       return {
         label: `${local.name}@${local.version}`,
         available: async (signal: AbortSignal) =>
-          npmReleaseMatches(
-            local,
-            await publishedNpmRelease(local.name, local.version, PUBLIC_NPM_REGISTRY_URL, signal),
-          ),
+          npmReleaseMatches(local, await publishedNpmRelease(local.name, local.version, signal)),
       };
     });
 }

@@ -61,8 +61,6 @@ export interface DBXToolsReleaseOptions {
   readonly nodeRelease?: boolean;
   /** Build and deploy generated documentation through GitHub Pages. */
   readonly docs?: ReleaseDocsOptions;
-  /** Python package root used by attached Python publication jobs. */
-  readonly pythonRoot?: string;
   /**
    * Repository task names run locally on the merged candidate before remote
    * release side effects, and optionally in tag CI after VERSION verification.
@@ -492,7 +490,6 @@ export class DBXToolsRelease extends Component {
           tagPrefix,
           "--branch",
           releaseBranch,
-          ...(options.pythonRoot ? ["--python-root", options.pythonRoot] : []),
           ...(options.validationTasks ?? []).flatMap((task) => ["--validate", task]),
         ),
         receiveArgs: true,

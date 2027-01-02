@@ -19,7 +19,6 @@ import { after, before, describe, it } from "node:test";
 import { packNpmPackage } from "../src/npm-packaging.ts";
 import {
   isNpmStagedVersionConflict,
-  npmPublicationRequestTimeoutMs,
   npmReleaseMatches,
   publishedNpmRelease,
   publishNpmArchive,
@@ -27,10 +26,6 @@ import {
   verifyNpmArchiveRelativeImports,
   type NpmReleaseIdentity,
 } from "../src/npm-release.ts";
-import {
-  LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS,
-  PUBLICATION_REQUEST_TIMEOUT_SECONDS,
-} from "../src/release-context.ts";
 import { materializeWorkspaceManifest } from "../src/workspace-manifest.ts";
 
 let outdir: string;
@@ -84,17 +79,6 @@ after(() => {
 });
 
 describe("npm release recovery", () => {
-  it("allows loopback registries to finish proxy uplink requests", () => {
-    assert.equal(
-      npmPublicationRequestTimeoutMs("http://127.0.0.1:4873/"),
-      LOCAL_PUBLICATION_REQUEST_TIMEOUT_SECONDS * 1_000,
-    );
-    assert.equal(
-      npmPublicationRequestTimeoutMs("https://registry.npmjs.org/"),
-      PUBLICATION_REQUEST_TIMEOUT_SECONDS * 1_000,
-    );
-  });
-
   it("materializes workspace protocols, catalog entries, and concrete overrides", () => {
     const resolved = materializeWorkspaceManifest(
       {
@@ -386,22 +370,19 @@ describe("npm release recovery", () => {
       { preconnect: originalFetch.preconnect },
     );
     try {
-      assert.equal(
-        await publishedNpmRelease(identity.name, identity.version, "https://registry.example"),
-        undefined,
-      );
+      assert.equal(await publishedNpmRelease(identity.name, identity.version), undefined);
     } finally {
       globalThis.fetch = originalFetch;
     }
   });
 
-  it("uses the configured npm registry when no override is passed", async () => {
+  it("reads public npm when another registry is configured", async () => {
     const originalFetch = globalThis.fetch;
     const originalLower = process.env.npm_config_registry;
     const originalUpper = process.env.NPM_CONFIG_REGISTRY;
     let requested: string | undefined;
-    process.env.npm_config_registry = "https://registry.configured.example/root";
-    process.env.NPM_CONFIG_REGISTRY = "https://registry.configured.example/root";
+    process.env.npm_config_registry = "http://127.0.0.1:4873/";
+    process.env.NPM_CONFIG_REGISTRY = "http://127.0.0.1:4873/";
     globalThis.fetch = Object.assign(
       async (input: Parameters<typeof globalThis.fetch>[0]) => {
         requested = String(input);
@@ -411,7 +392,7 @@ describe("npm release recovery", () => {
     );
     try {
       assert.equal(await publishedNpmRelease("@fixture/native", "1.2.3"), undefined);
-      assert.equal(requested, "https://registry.configured.example/root/%40fixture%2Fnative/1.2.3");
+      assert.equal(requested, "https://registry.npmjs.org/%40fixture%2Fnative/1.2.3");
     } finally {
       globalThis.fetch = originalFetch;
       if (originalLower === undefined) delete process.env.npm_config_registry;
