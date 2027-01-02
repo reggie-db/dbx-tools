@@ -1,11 +1,11 @@
 ---
 id: TASK-163
 title: Attach the published package files to GitHub releases
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2027-01-02T18:41:58Z'
-updated_date: '2027-01-02T20:16:08Z'
+updated_date: '2027-01-02T20:18:39Z'
 labels:
   - release
   - projen
@@ -172,4 +172,18 @@ Shared contract (settled before splitting):
 - GitHub moved the Latest label to v0.11.130 during the backfill. It was set back to v0.11.131.
 - release-assets was rerun on v0.11.131 (run 53346915584, last attempt 7 at 20:15 UTC): 53 of 54 npm archives match dist.integrity with no difference. Public npm still does not serve @dbx-tools/lakebase@0.11.131, which it accepted at 19:36 UTC, so AC 2 and AC 9 stay open for that one file. Its SHA-1 matches the publish log.
 - The local package proxy lists 0.11.129, 0.11.130 and 0.11.131 for the packages checked.
+
+2027-01-02: the user accepted the remaining npm gap, because installs here use the GitHub release files. AC 2 and AC 9 stay unchecked as a record: 53 of 54 v0.11.131 archives were compared with npm dist.integrity and match. @dbx-tools/lakebase was not served by public npm at the last check (20:15 UTC); its SHA-1 matches the publish log. No further check is planned.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+GitHub releases now hold the published package files. The releaseAssets option in @dbx-tools/projen (off by default, on here) adds a release-assets job that attaches the build artifacts without rebuilding or renaming them, and a release:assets task for recovery and backfill. The job asks each registry once and never waits for it.
+
+Released in v0.11.131 (58 assets). v0.11.129 and v0.11.130 were backfilled from their original run artifacts (58 assets each).
+
+Verification: 66 tests in 6 release test files, typecheck, lint, format and docs checks passed. All assets match the build artifacts and publish logs. PyPI digests match for v0.11.131; npm digests match for 53 of 54 archives, and the user accepted the last one unchecked.
+
+Optional follow-up for the user: enable immutable releases in the repository settings.
+<!-- SECTION:FINAL_SUMMARY:END -->
