@@ -7,7 +7,7 @@
  * default while retaining an explicit opt-out.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -71,7 +71,6 @@ describe("ROOT_INSTALL_ONLY_MIXIN", () => {
     assert.deepEqual(taskSteps(outdir, "install"), [
       { exec: "bun scripts/check-bun.ts" },
       { exec: "bun install" },
-      { spawn: "bun-lockfile" },
     ]);
     assert.deepEqual(taskSteps(outdir, "install:ci"), [
       { exec: "bun scripts/check-bun.ts" },
@@ -86,10 +85,7 @@ describe("ROOT_INSTALL_ONLY_MIXIN", () => {
       scripts?: Record<string, string>;
     };
     assert.equal(manifest.devDependencies?.bun, BUN_VERSION);
-    assert.equal(
-      manifest.scripts?.postinstall,
-      "bun node_modules/@dbx-tools/projen/tasks/bun-lockfile.ts",
-    );
+    assert.equal(manifest.scripts?.postinstall, undefined);
     const gitignore = readFileSync(join(outdir, ".gitignore"), "utf8").split("\n");
     assert.ok(gitignore.indexOf("!/bun.lock") > gitignore.indexOf("**/*.lock"));
     const check = readFileSync(join(outdir, "scripts/check-bun.ts"), "utf8");
@@ -120,5 +116,42 @@ describe("ROOT_INSTALL_ONLY_MIXIN", () => {
     assert.equal(steps.length, 2);
     assert.equal(steps[1]?.exec, "echo custom install");
     assert.equal(Object.hasOwn(child.package, "installDependencies"), false);
+  });
+
+  it("runs one root install when only child manifests change", () => {
+    const outdir = join(temp, "child-change");
+    const synth = (childDeps: string[]): number => {
+      const root = new DBXToolsNodeProject({
+        name: "child-change",
+        outdir,
+        defaultTagMixins: false,
+      });
+      for (const name of ["one", "two"]) {
+        new DBXToolsTypeScriptProject({
+          parent: root,
+          outdir: `packages/${name}`,
+          name: `@fixture/${name}`,
+          deps: childDeps,
+        });
+      }
+      let installs = 0;
+      Object.assign(root.package, { installDependencies: () => (installs += 1) });
+      delete process.env.PROJEN_DISABLE_POST;
+      try {
+        root.synth();
+      } finally {
+        process.env.PROJEN_DISABLE_POST = "1";
+      }
+      return installs;
+    };
+    // Projen resolves the root's `prettier: *` from the installed package.
+    const prettier = join(outdir, "node_modules/prettier");
+    mkdirSync(prettier, { recursive: true });
+    writeFileSync(join(prettier, "package.json"), '{"name":"prettier","version":"3.0.0"}');
+
+    synth([]);
+    assert.equal(synth([]), 0);
+    assert.equal(synth(["zod@^4.0.0"]), 1);
+    assert.equal(synth(["zod@^4.0.0"]), 0);
   });
 });

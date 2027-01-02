@@ -5,9 +5,6 @@
     "url": "git+https://github.com/reggie-db/dbx-tools.git",
     "directory": "projen"
   },
-  "bin": {
-    "dbx-tools-bun-lockfile": "./tasks/bun-lockfile.ts"
-  },
   "scripts": {
     "build": "projen build",
     "clobber": "projen clobber",

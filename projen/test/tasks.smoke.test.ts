@@ -340,7 +340,7 @@ describe("workspace validation tasks", () => {
     assert.match(tasks.attributes, /^\/tooling\/index\*\.ts linguist-generated$/m);
   });
 
-  it("ignores local lockfiles except the registry-neutral root bun.lock", () => {
+  it("ignores local lockfiles except the root bun.lock", () => {
     assert.match(tasks.gitignore, /^\*\*\/\*\.lock$/m);
     assert.match(tasks.gitignore, /^!\/bun\.lock$/m);
     assert.match(tasks.gitignore, /^\.npmrc$/m);

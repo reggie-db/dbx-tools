@@ -14,7 +14,6 @@
 import { fileURLToPath } from "node:url";
 import { DependencyType, javascript, typescript } from "projen";
 import { NodePackageManager } from "projen/lib/javascript";
-import { BUN_LOCKFILE_BIN } from "./src/bun-lockfile.ts";
 import { BUN_VERSION } from "./src/bun-workflow.ts";
 import { PROJEN_VERSION } from "./src/projen-version.ts";
 import { BUN_CORRECTNESS_ARGS } from "./src/workspace-validation.ts";
@@ -117,9 +116,6 @@ project.package.addVersion(PACKAGE_VERSION);
 // This package is consumed as TS source; publish the source subpaths, not a
 // compiled `lib/`.
 project.package.addField("type", "module");
-project.package.addBin({
-  [BUN_LOCKFILE_BIN]: "./tasks/bun-lockfile.ts",
-});
 project.package.addField("exports", {
   ".": "./index.ts",
   "./pypi-trusted-publisher-instructions":

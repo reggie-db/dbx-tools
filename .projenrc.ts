@@ -116,16 +116,6 @@ const bunfig = root.tryFindObjectFile("bunfig.toml")!;
 bunfig.addOverride("install.linker", "isolated");
 bunfig.addOverride("install.globalStore", true);
 
-// Trial: Bun omits registry URLs from bun.lock when the registry serves tarballs
-// under its own URL, so automatic cleanup is off here. The `bun-lockfile` task
-// stays available for `--check`. Delete this block to restore the cleanup.
-const lockfileCleanupStep = root.package.installTask.steps.findIndex(
-  ({ spawn }) => spawn === "bun-lockfile",
-);
-if (lockfileCleanupStep < 0) throw new Error("Root install task has no bun-lockfile step");
-root.package.installTask.removeStep(lockfileCleanupStep);
-root.package.removeScript("postinstall");
-
 root.rootTsconfig?.config?.addInclude("projenrc/**/*.ts");
 applyPackageSpecs(root, PACKAGE_SPECS);
 configureLint(root);

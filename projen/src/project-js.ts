@@ -44,7 +44,6 @@ import {
 import { folderBarrelFile, generateBarrels } from "./barrels.ts";
 
 import { BUN_APP_OVERRIDES } from "./bun-app.ts";
-import { BUN_LOCKFILE, BunLockfile } from "./bun-lockfile.ts";
 import { BUN_VERSION, BUN_VERSION_CHECK_SCRIPT, MINIMUM_BUN_VERSION } from "./bun-workflow.ts";
 import { codegenModulePaths, generateCodegen } from "./codegen.ts";
 import { DBXToolsConfig, type DBXToolsConfigOptions } from "./dbx-tools-config.ts";
@@ -548,20 +547,6 @@ const DEV_DEPS_ROOT: string[] = [
   "@types/node@^24.6.0",
 ];
 
-/**
- * Commit `bun.lock` without leaking the installing machine's registry.
- *
- * Bun writes each resolved tarball URL into the lockfile. The generated
- * `bun-lockfile` task detects the active npm registry (resolved like a package
- * manager does, never hard-coded) and, when it is not public npm, rewrites every
- * tarball URL under it; all other URLs stay as they are. It runs after every
- * root install and as the root `postinstall` script, so `bun add`, `bun remove`,
- * and `bun update` normalize too. CI installs with `--frozen-lockfile`.
- */
-function configureRootLockfile(project: DBXToolsJavaScriptProject): void {
-  new BunLockfile(project);
-}
-
 function configureRootBunRuntime(project: DBXToolsJavaScriptProject): void {
   new TextFile(project, BUN_VERSION_CHECK_SCRIPT, {
     lines: dedent(// ============================================================================
@@ -804,7 +789,8 @@ export class DBXToolsNodeProject
  * runs the install task against the same root workspace once per package. Clear
  * the public child install tasks and suppress Projen's protected install hook,
  * while leaving the rest of `NodePackage.postSynthesize` (including dependency
- * resolution) and the root's real install/install:ci tasks intact. A child can
+ * resolution) and the root's real install/install:ci tasks intact.
+ * {@link RootWorkspaceInstall} runs the root install for a changed child. A child can
  * set `rootInstallOnly: false` when it owns a package-local dependency tree.
  * Applied in root `preSynthesize` so manually attached late children are
  * included and repeated synths remain idempotent.
@@ -845,6 +831,39 @@ class RootInstallOnlyChild extends Component {
     this.child.package.installCiTask.reset();
     nodePackage.installDependencies = () => {};
     this.suppressed = true;
+  }
+
+  /** Whether synthesis changed this child's manifest without running its own install. */
+  get needsRootInstall(): boolean {
+    return this.suppressed && this.child.package.file.changed === true;
+  }
+}
+
+/**
+ * Run the root install when synthesis changed only child manifests.
+ *
+ * Projen installs when a project's own `package.json` changes, so a dependency
+ * added to one member would otherwise leave `bun.lock` stale. Child installs
+ * cannot run natively: they start before the root manifest and its catalog are
+ * written. This runs after every manifest exists, and only when the root's
+ * native hook did not already install.
+ */
+class RootWorkspaceInstall extends Component {
+  private readonly root: DBXToolsJavaScriptProject;
+
+  constructor(root: DBXToolsJavaScriptProject) {
+    super(root, "RootWorkspaceInstall");
+    this.root = root;
+  }
+
+  public override postSynthesize(): void {
+    if (this.root.package.file.changed) return;
+    const changed = this.root.node
+      .findAll()
+      .some((node) => node instanceof RootInstallOnlyChild && node.needsRootInstall);
+    if (!changed) return;
+    const nodePackage = this.root.package as unknown as { installDependencies(): void };
+    nodePackage.installDependencies();
   }
 }
 
@@ -1602,7 +1621,6 @@ function initProject(
   if (devDep) project.addDevDeps(devDep);
   project.addDevDeps(...DEV_DEPS_ROOT);
   configureRootPackage(project);
-  configureRootLockfile(project);
   configureRootBunRuntime(project);
   const roots =
     options.packageRoots ??
@@ -1637,9 +1655,9 @@ function initProject(
   project.gitignore.addPatterns(
     ...[...ignore.ignorePatterns({ test: false, dot: false, lock: true })],
   );
-  // The custom ignore groups are attached after the component, so repeat the
-  // inclusion here to keep the root lockfile tracked.
-  project.gitignore.include(`/${BUN_LOCKFILE}`);
+  // CI installs are frozen, so the root lockfile stays tracked despite `**/*.lock`.
+  project.gitignore.include("/bun.lock");
+  project.annotateGenerated("/bun.lock");
   // The generic compiled-output pattern `**/lib/**` must not hide authored
   // modules beneath a package's `src/lib/`.
   project.gitignore.include("**/src/lib/**");
@@ -1812,6 +1830,8 @@ function initProject(
 
   new WorkspaceValidationTasks(project);
   new PrettierIgnoreGenerated(project);
+  // Install before generated source reads dependency files.
+  new RootWorkspaceInstall(project);
   new GeneratedSource(project);
 
   // Version mutation, reviewed release preparation, and public publication are

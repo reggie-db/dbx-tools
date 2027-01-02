@@ -1368,9 +1368,6 @@
     "projen": {
       "name": "@dbx-tools/projen",
       "version": "0.11.127",
-      "bin": {
-        "dbx-tools-bun-lockfile": "./tasks/bun-lockfile.ts",
-      },
       "dependencies": {
         "@clack/prompts": "^1.7.0",
         "@dbx-tools/auth": "workspace:*",

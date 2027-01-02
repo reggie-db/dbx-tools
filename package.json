@@ -11,7 +11,6 @@
     "barrels": "projen barrels",
     "build": "projen build",
     "bump": "projen bump",
-    "bun-lockfile": "projen bun-lockfile",
     "check": "projen check",
     "clean": "projen clean",
     "clobber": "projen clobber",

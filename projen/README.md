@@ -68,7 +68,9 @@ Repository policy stays in the consuming `.projenrc.ts`:
 
 Dependency installation runs once from this root. The default-on
 `ROOT_INSTALL_ONLY_MIXIN` clears child `install` / `install:ci` task steps during
-root pre-synthesis, including packages attached after root construction. Set
+root pre-synthesis, including packages attached after root construction. When
+synthesis changes any member's `package.json`, the root install runs once after
+all manifests are written, which keeps `bun.lock` current. Set
 `rootInstallOnly: false` only when a repository intentionally wants projen's
 per-project installation behavior.
 
@@ -1009,48 +1011,15 @@ CLOUDFLARE_API_TOKEN=... scripts/configure-pages-dns.sh
 The script points `docs.dbx.tools` at `reggie-db.github.io` with Cloudflare
 proxying disabled for GitHub DNS and TLS verification.
 
-## Commit a registry-neutral lockfile
+## Commit the lockfile
 
-The root `bun.lock` is committed, and generated CI installs run
-`bun install --frozen-lockfile`. A private npm mirror would otherwise appear in
-every resolved tarball URL, so the generated `bun-lockfile` task runs after each
-root install and as the root `postinstall` script, which also covers `bun add`,
-`bun remove`, and `bun update`. It detects the active registry from the same
-environment, `.npmrc`, `bunfig.toml`, and pnpm configuration a package manager
-reads. When that registry is not public npm, it rewrites every tarball URL under
-it and leaves all other URLs unchanged. Bun 1.4.5 has no native setting that
-omits registry URLs from `bun.lock`.
+Commit the root `bun.lock`; generated CI installs run
+`bun install --frozen-lockfile`. The engine does not rewrite the lockfile.
 
-The default replacement is an empty tarball field, which Bun resolves through
-the installing machine's registry; integrity hashes still pin the content.
-Run `bun run bun-lockfile -- --check` to confirm a lockfile is clean without
-writing it. Options can also come from `PROJEN_BUN_LOCKFILE_*` environment
-variables or `.env`.
-
-Existing Projen projects can add the same ownership without adopting the
-dbx-tools project classes:
-
-```ts
-import { BunLockfile } from "@dbx-tools/projen";
-
-new BunLockfile(project);
-```
-
-Repositories that do not use Projen can invoke the packaged executable from
-their existing scripts:
-
-```json
-{
-  "scripts": {
-    "bun-lockfile": "dbx-tools-bun-lockfile",
-    "bun-lockfile:check": "dbx-tools-bun-lockfile --check",
-    "postinstall": "bun run bun-lockfile"
-  }
-}
-```
-
-Commit `bun.lock` and use `bun install --frozen-lockfile` in CI. The executable
-and component use the same normalizer as the generated dbx-tools workspace.
+When the active registry is not public npm, Bun 1.4.5 writes that registry's
+tarball URLs for existing packages each time it re-saves `bun.lock`. A machine
+that cannot reach the registry then fails to install. Check the lockfile diff
+for private registry URLs before committing it.
 
 ## Manage workspace versions
 

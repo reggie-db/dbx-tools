@@ -7,7 +7,6 @@ export const PACKAGE_VERSION = "0.11.127";
 export * as appkitWorkspace from "./src/appkit-workspace.ts";
 export * as barrels from "./src/barrels.ts";
 export * as bunApp from "./src/bun-app.ts";
-export * as bunLockfile from "./src/bun-lockfile.ts";
 export * as bunWorkflow from "./src/bun-workflow.ts";
 export * as clean from "./src/clean.ts";
 export * as codegen from "./src/codegen.ts";
@@ -50,8 +49,6 @@ export type { AppKitWorkspaceMode, AppKitBundleOptions, AppKitWorkspaceOptions }
 export { isGeneratedBarrel, folderBarrelFile, generateBarrels } from "./src/barrels.ts";
 export { BUN_DEV_OVERRIDE, BUN_BUILD_OVERRIDE, BUN_APP_OVERRIDES, BunfigFile, BunDevServerFile, BunBuildFile } from "./src/bun-app.ts";
 export type { BunBuildFileOptions } from "./src/bun-app.ts";
-export { BUN_LOCKFILE, BUN_LOCKFILE_TASK, BUN_LOCKFILE_BIN, BUN_LOCKFILE_COMMAND, BunLockfileReplacementSchema, BunLockfileOptionsSchema, bunLockfileRegistries, normalizeBunLockfile, normalizeBunLockfileAt, BunLockfile } from "./src/bun-lockfile.ts";
-export type { BunLockfileOptions, BunLockfileOptionsInput, NormalizedBunLockfile, BunLockfileNormalization } from "./src/bun-lockfile.ts";
 export { BUN_VERSION, MINIMUM_BUN_VERSION, BUN_VERSION_CHECK_SCRIPT } from "./src/bun-workflow.ts";
 export { listGeneratedFiles, listNodeModulesDirs, removePaths } from "./src/clean.ts";
 export { codegenModulePaths, generateCodegen } from "./src/codegen.ts";
