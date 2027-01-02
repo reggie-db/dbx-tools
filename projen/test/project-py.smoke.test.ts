@@ -616,7 +616,7 @@ describe("optional Python release stages", () => {
       const workflow = readWorkflow(directOutdir);
       assert.deepEqual(workflow.concurrency, {
         group: "release",
-        "cancel-in-progress": true,
+        "cancel-in-progress": false,
       });
       assert.ok(workflow.jobs["build-python"]);
       assert.ok(workflow.jobs["publish-pypi-core"]);

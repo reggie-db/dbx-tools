@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
-  main,
   publicationWaitMessage,
   waitForPublications,
   type PublicationProbe,
-} from "../tasks/verify-publications.ts";
+} from "../src/publications.ts";
+import { main } from "../tasks/verify-publications.ts";
 
 describe("public release availability", () => {
   it("lists unresolved publications in stable sorted order", () => {

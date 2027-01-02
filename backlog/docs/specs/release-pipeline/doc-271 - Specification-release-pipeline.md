@@ -3,7 +3,7 @@ id: doc-271
 title: Specification - release-pipeline
 type: specification
 created_date: '2026-12-11T22:46:20Z'
-updated_date: '2027-01-02T05:30:19Z'
+updated_date: '2027-01-02T18:48:09Z'
 ---
 # release-pipeline Specification
 
@@ -71,12 +71,35 @@ The remote release workflow SHALL build npm package artifacts, Python distributi
 - **THEN** the Python distribution build does not wait for the docs site build, and the docs site build does not wait for it
 
 ### Requirement: Public registries are the only publication targets
-Releases SHALL publish npm packages only to public npm and Python distributions only to PyPI, and only from the tag-triggered workflow. The local release command MUST NOT detect, configure, or upload to another registry.
+Releases SHALL publish npm packages only to public npm and Python distributions only to PyPI, and only from the tag-triggered workflow. The local release command MUST NOT detect, configure, or upload to another registry. GitHub release assets are copies of the published registry files.
 
 #### Scenario: Local registry configured
 - **GIVEN** a developer machine whose npm or uv configuration points at a loopback registry
 - **WHEN** `bun run release` succeeds
 - **THEN** no package is uploaded from that machine, and the tag-triggered workflow publishes the release
+
+### Requirement: GitHub release assets match the published files
+With `releaseAssets` enabled, `release-assets` SHALL run only after every selected publisher succeeds. It SHALL attach every public package file from the selected ecosystems and no other assets, preserving the original names and the exact bytes served by npm or PyPI. The release SHALL remain a draft until all asset names and digests match. The workflow MUST NOT replace or delete published assets.
+
+#### Scenario: Publication is incomplete or disabled
+- **GIVEN** a tag with `--publish none` or a failed or skipped build or publisher for a selected ecosystem
+- **WHEN** the workflow evaluates `release-assets`
+- **THEN** it creates no GitHub release
+
+#### Scenario: A build artifact differs from the registry file
+- **GIVEN** every selected publisher succeeded and a build artifact differs from the npm `dist.integrity` SHA-512 or PyPI SHA-256 digest
+- **WHEN** the job prepares the draft
+- **THEN** it downloads and verifies the registry file before uploading it instead of the build artifact
+
+#### Scenario: Recovery or backfill for an existing tag
+- **GIVEN** the original build artifacts or, after expiry, the registry files
+- **WHEN** `release:assets` creates or resumes a draft without rebuilding
+- **THEN** it uploads missing files, replaces differing files, and verifies the full asset set before publishing
+
+#### Scenario: Rerun on a published release
+- **GIVEN** a published GitHub release for the tag
+- **WHEN** `release:assets` runs again
+- **THEN** it skips matching files, adds missing files if permitted, and fails on an unexpected name or different digest without replacing or deleting any asset
 
 ### Requirement: Release safety invariants are preserved
 Speed changes SHALL preserve the existing release guarantees: fast-forward-only `main`, a synchronized annotated tag, idempotent staged publication with content-digest checks, npm provenance, and the `--no-validation` and `--ci-validation` semantics.

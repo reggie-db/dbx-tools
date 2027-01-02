@@ -1,9 +1,11 @@
 ---
 id: TASK-163
 title: Attach the published package files to GitHub releases
-status: Backlog
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2027-01-02T18:41:58Z'
+updated_date: '2027-01-02T18:55:13Z'
 labels:
   - release
   - projen
@@ -109,13 +111,13 @@ Disabled on the repository on 2027-01-02. The draft-then-publish order works wit
 - [ ] #1 A tagged release produces one published GitHub release v<version> whose npm assets are exactly dbx-tools-<name>-<version>.tgz for every non-private workspace member, and whose Python assets are the wheel and sdist of every non-private Python package, with no other assets
 - [ ] #2 For every .tgz asset downloaded from the release, its sha512 in base64 equals npm dist.integrity for the name and version in its package.json
 - [ ] #3 For every wheel and sdist asset downloaded from the release, its sha256 equals the PyPI digest for the same file name
-- [ ] #4 The generated release job downloads build artifacts and contains no compile, pack, uv build, checkout or dependency install step
+- [x] #4 The generated release job downloads build artifacts and contains no compile, pack, uv build, checkout or dependency install step
 - [ ] #5 The release stays a draft until all expected files are uploaded with matching digests, and no release is published when a selected build or registry publication job fails or is skipped
-- [ ] #6 Re-running for a tag with a published release uploads nothing when digests match and fails without replacing or deleting anything when a digest differs, as covered by tests
-- [ ] #7 Only the release job has contents: write, and the release workflow no longer cancels a run that is in progress
-- [ ] #8 The releaseAssets option is off by default in @dbx-tools/projen and on in this repository, with generator tests for both
+- [x] #6 Re-running for a tag with a published release uploads nothing when digests match and fails without replacing or deleting anything when a digest differs, as covered by tests
+- [x] #7 Only the release job has contents: write, and the release workflow no longer cancels a run that is in progress
+- [x] #8 The releaseAssets option is off by default in @dbx-tools/projen and on in this repository, with generator tests for both
 - [ ] #9 The latest published version has a GitHub release that passes the name and hash criteria above, created without rebuilding
-- [ ] #10 projen/README.md, specification doc-271 and decision-4 describe the release assets, recovery and backfill
+- [x] #10 projen/README.md, specification doc-271 and decision-4 describe the release assets, recovery and backfill
 <!-- AC:END -->
 
 ## Definition of Done
@@ -124,3 +126,31 @@ Disabled on the repository on 2027-01-02. The draft-then-publish order works wit
 - [ ] #2 Affected current documentation updated.
 - [ ] #3 Validation results and remaining acceptance gates recorded.
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Shared contract (settled before splitting):
+- Tool: projen/tasks/release-assets.ts, root task release:assets, options --version, --tag, --npm-directory, --pypi-directory, --npm-registry, --pypi-index, --dry-run. At least one directory is required and each supplied directory must contain files.
+- Expected set: every *.tgz in the npm directory and every *.whl and *.tar.gz below the Python directory, under the names the build produced. Other files are ignored. Private manifests, wrong versions, unexpected names, duplicates and more than 1000 files fail before any GitHub write.
+- Registry records come from the npm packument and the PyPI simple JSON index, because the local package proxy serves only those two forms. A local file that differs from the registry is replaced by the verified registry file under the expected name.
+- waitForPublications moves from tasks/verify-publications.ts to src/publications.ts: a bundled task module runs its own main, so importing the task into another bundle would run both.
+- Generator: releaseAssets option (default false), job release-assets, artifact release-tools holding release-assets.mjs, refreshReleaseDocsDependencies renamed refreshReleaseDependencies.
+
+1. Tool, moved wait helper and tests (sub-agent 1).
+2. Workflow generator, option and generator tests (sub-agent 2).
+3. README, doc-271 and decision-4 (sub-agent 3).
+4. Lead: review the combined diff, synthesize, validate, commit and push.
+5. Lead: dry-run the v0.11.129 backfill with the run 53282685625 artifacts. The backfill itself waits for the user.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2027-01-02 implementation evidence:
+- Synthesis: two consecutive bunx projen runs gave the same diff. The generated release-assets job has only artifact downloads, Setup Bun and the tool call, and is the only job with contents: write; cancel-in-progress is false.
+- Tests: 79 passed in release, release-assets, release-assets smoke, verify-publications smoke, project-js, project-py smoke, release-command smoke, repository-policy and test-tier-policy. tsc for projen, typecheck:tests, lint, format:check, docs:link-check, docs:check-readme-policy, docs:check-source and version:check passed.
+- Dry run for v0.11.129 with the artifacts of run 53282685625, through the local package proxy: 54 npm archives and 4 Python files match the registry digests; it would create a draft, upload 58 files and publish. Nothing was written.
+- waitForPublications moved to projen/src/publications.ts, because importing the verify-publications task into a bundle also runs that task's main.
+- The user then allowed a patch release, which verifies the remaining criteria on a real tag.
+<!-- SECTION:NOTES:END -->

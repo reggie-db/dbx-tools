@@ -53,6 +53,8 @@ workflow.
 
 Repository policy stays in the consuming `.projenrc.ts`:
 
+- `releaseAssets: true` adds the `release-assets` workflow job and the root
+  `release:assets` task. It defaults to `false` and is enabled in this repository.
 - `releaseDocs` supplies repository-defined preparation and build steps plus
   the Pages artifact path. The engine adds release checkout, artifact upload,
   and deployment without naming a docs script or output tree.
@@ -815,6 +817,7 @@ or separate interpretation of the report is required.
 | `bun run bump`                                  | increment `VERSION` and regenerate version surfaces                |
 | `bun run version:check`                         | verify every generated version against `VERSION`                   |
 | `bun run release`                               | run the configured release transaction                             |
+| `bun run release:assets -- <args>`              | attach verified package files to a GitHub release                  |
 | `bun run release:verify-publications -- <args>` | verify exact release artifacts against public registries on demand |
 
 In this repository, `bun run docs:check-readme-policy` checks published package
@@ -842,8 +845,10 @@ validated candidate, the command calls the existing `bump` task, commits the
 generated version changes, pushes `main`, and pushes the matching annotated
 `vX.Y.Z` tag.
 Pass `--no-bump` only to release an existing synchronized local bump. The tag
-workflow verifies that the tag points at the exact `origin/main` commit. A newer
-tag cancels the previous release run, including leftover publish and docs jobs.
+workflow verifies that the tag points at the exact `origin/main` commit. A new
+tag waits for the active release run to finish. GitHub keeps only one pending
+run per concurrency group, so a third tag replaces the waiting second run
+before it publishes anything.
 The local task completes the optional demo deployment first, then prints the
 tag-triggered workflow URL and returns without waiting for remote jobs.
 Pass `--watch-github-actions` to block through `gh run watch --exit-status`; a
@@ -862,11 +867,11 @@ Install validation prerequisites through `releaseSetupSteps`.
 Publication jobs download the matching artifact rather than rebuilding the
 workspace. Each Python package retains its own publishing environment and waits
 for its package dependencies to publish. The npm job uses the bundled archive
-publisher without a checkout or workspace install. No job waits for a public
+publisher without a checkout or workspace install. No publisher waits for a public
 registry to serve what it published. If npm reports that it already accepted a
 version that is not public yet, the publisher logs that and continues without
-comparing its content; use `release:verify-publications` to check it later. Documentation deployment waits for its
-build artifact and the selected publishers.
+comparing its content; use `release:verify-publications` to check it later.
+Documentation deployment waits for its build artifact and the selected publishers.
 
 ### Publication source
 
@@ -888,6 +893,63 @@ bun run release:verify-publications -- \
   --npm-directory .release/npm \
   --pypi-directory .release/python
 ```
+
+### GitHub release assets
+
+With `releaseAssets` enabled, `release-assets` copies the selected registries'
+files to the GitHub release for the existing tag. It runs only after every
+selected publisher succeeds. `--publish npm` or `--publish pypi` includes only
+that ecosystem. `--publish none` creates no GitHub release.
+
+Only this job has `contents: write`. It downloads the build artifacts without
+checking out the repository, installing dependencies, building, or packing.
+It excludes private packages and fails before creating a release if there are
+more than 1,000 files. It keeps the names from `bun pm pack` and `uv build`:
+
+- `dbx-tools-<name>-<version>.tgz`
+- `dbx_tools_<name>-<version>-py3-none-any.whl`
+- `dbx_tools_<name>-<version>.tar.gz`
+
+The job waits for the registries to serve the version, then checks each npm
+archive's SHA-512 against `dist.integrity` and each Python file's SHA-256 against
+the PyPI digest. A full workflow rerun can rebuild an archive with different
+bytes. If a digest differs, the job downloads the registry file, verifies its
+digest, and uploads that copy instead.
+
+The job creates a draft, uploads the files, and publishes only after the asset
+names and digests match the expected set. A rerun fills gaps in a draft and
+replaces files whose digests differ. On a published release, it skips matching
+files and fails on any unexpected name or digest mismatch without replacing or
+deleting assets. It adds missing files unless the release is immutable, in
+which case GitHub rejects the upload.
+
+#### Recovery and backfill
+
+Rerun the failed jobs for the same tag. If a rerun is unavailable or the tag
+predates `release-assets`, download that tag's release run artifacts into an
+empty directory. Replace the placeholders below and omit the directory option
+for any ecosystem that the tag did not publish.
+
+```bash
+gh run download '<run-id>' --repo '<owner>/<repo>' --pattern 'release-*' --dir .release/backfill
+GH_REPO='<owner>/<repo>' bun run release:assets -- \
+  --version '<version>' \
+  --npm-directory .release/backfill/release-npm \
+  --pypi-directory .release/backfill \
+  --dry-run
+```
+
+After the artifacts expire (90 days), put the original registry files in the
+same directories under the names above. Never rebuild an old version: its bytes
+can differ from the published files.
+
+Use `--tag` if the tag differs from `v<version>`. If the public endpoints are
+unreachable, point `--npm-registry` (default `https://registry.npmjs.org`) and
+`--pypi-index` (default `https://pypi.org/simple`) at read-only mirrors.
+`--dry-run` runs all checks without writing to GitHub. Remove it to create or
+complete the release.
+
+### Release options
 
 The default release publishes npm, Python, and docs. Use `bun run release --help`
 or the generated [command reference](#release) for the complete option set.

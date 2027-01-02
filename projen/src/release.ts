@@ -4,10 +4,12 @@
  * Projen supports tag triggers, but its Release still runs a version bump and
  * Publisher uses Publib's ecosystem-specific artifact layout. This repository
  * instead creates one reviewed `VERSION` commit and annotated `v*` tag locally,
- * requires that tag to equal `origin/main`, omits GitHub Releases, and builds
- * npm, Python, and documentation artifacts once before isolated publication
- * jobs download them. `DBXToolsRelease` therefore remains separate while native
- * workflow and project primitives own the YAML model and setup steps.
+ * requires that tag to equal `origin/main`, and builds npm, Python, and
+ * documentation artifacts once before isolated publication jobs download them.
+ * Projen's GitHub Releases are omitted; the optional `releaseAssets` job attaches
+ * the already published package files to a GitHub release. `DBXToolsRelease`
+ * therefore remains separate while native workflow and project primitives own
+ * the YAML model and setup steps.
  */
 import { dedent } from "@dbx-tools/shared-core";
 import { Component, github } from "projen";
@@ -35,6 +37,11 @@ export const NPM_BUILD_JOB = "build-npm";
 export const PYTHON_BUILD_JOB = "build-python";
 /** Job that builds the documentation artifact. */
 export const DOCS_BUILD_JOB = "build-docs";
+const NODE_PUBLISH_JOB = "publish-node";
+const PYPI_PUBLISH_JOB_PREFIX = "publish-pypi-";
+const RELEASE_ASSETS_JOB = "release-assets";
+const RELEASE_ASSETS_TASK = "release-assets.ts";
+const releaseAssetWorkflows = new WeakSet<GithubWorkflow>();
 const releaseTagPrefixes = new WeakMap<DBXToolsJavaScriptProject, string>();
 const releaseWorkflows = new WeakMap<DBXToolsJavaScriptProject, GithubWorkflow>();
 const docsWorkflows = new WeakMap<DBXToolsJavaScriptProject, GithubWorkflow>();
@@ -59,6 +66,11 @@ export interface DBXToolsReleaseOptions {
   readonly tagPrefix?: string;
   /** Omit normal npm workspace publication while retaining other release jobs. */
   readonly nodeRelease?: boolean;
+  /**
+   * Attach the published package files to the GitHub release after every selected
+   * registry publisher succeeds. Defaults to `false`.
+   */
+  readonly releaseAssets?: boolean;
   /** Build and deploy generated documentation through GitHub Pages. */
   readonly docs?: ReleaseDocsOptions;
   /**
@@ -117,14 +129,18 @@ function bunInstallCacheStep(): JobStep {
   };
 }
 
+function bunSetupStep(): JobStep {
+  return {
+    name: "Setup Bun",
+    uses: github.ActionRefs.OVEN_SH_SETUP_BUN,
+    with: { "bun-version": BUN_VERSION },
+  };
+}
+
 /** Artifact-only publication runtime and npm authentication; no workspace installation. */
 export function nodeReleaseSetupSteps(): readonly JobStep[] {
   return [
-    {
-      name: "Setup Bun",
-      uses: github.ActionRefs.OVEN_SH_SETUP_BUN,
-      with: { "bun-version": BUN_VERSION },
-    },
+    bunSetupStep(),
     {
       name: "Setup Node.js",
       uses: github.ActionRefs.ACTIONS_SETUP_NODE,
@@ -198,7 +214,7 @@ function docsDeployJob(needs: readonly string[], condition?: string): Job {
 
 function publicationRegistryJobs(workflow: GithubWorkflow): string[] {
   return Object.keys(workflow.jobs).filter(
-    (name) => name === "publish-node" || name.startsWith("publish-pypi-"),
+    (name) => name === NODE_PUBLISH_JOB || name.startsWith(PYPI_PUBLISH_JOB_PREFIX),
   );
 }
 
@@ -208,7 +224,110 @@ function publisherPrerequisites(registryJobs: readonly string[]): string[] {
   );
 }
 
-/** Deploy docs after every selected publisher succeeds. */
+/** Bundle the asset tool while dependencies are installed, for the checkout-free release job. */
+function releaseAssetToolSteps(): JobStep[] {
+  return [
+    {
+      name: "Bundle release asset tool",
+      run: `bun build ${taskCommand(RELEASE_ASSETS_TASK)[1]} --target=bun --outfile=.release/tools/release-assets.mjs`,
+    },
+    {
+      name: "Upload release asset tool",
+      uses: github.ActionRefs.ACTIONS_UPLOAD_ARTIFACT,
+      with: { name: "release-tools", path: ".release/tools", "if-no-files-found": "error" },
+    },
+  ];
+}
+
+/**
+ * Attach the already published files to the GitHub release. An ecosystem that the
+ * run selects must have succeeded in every registry job, because a failed build
+ * leaves its publishers `skipped`.
+ */
+function releaseAssetsJob(registryJobs: readonly string[]): Job {
+  const pypiJobs = registryJobs.filter((name) => name.startsWith(PYPI_PUBLISH_JOB_PREFIX));
+  const ecosystems = [
+    {
+      flag: "npm",
+      variable: "PUBLISH_NPM",
+      buildJob: NPM_BUILD_JOB,
+      publishJobs: registryJobs.filter((name) => name === NODE_PUBLISH_JOB),
+      directoryOption: "--npm-directory .release/npm",
+      artifacts: [{ name: "release-npm", path: ".release/npm" }],
+    },
+    {
+      flag: "pypi",
+      variable: "PUBLISH_PYPI",
+      buildJob: PYTHON_BUILD_JOB,
+      publishJobs: pypiJobs,
+      directoryOption: "--pypi-directory .release/python",
+      // Explicit artifact names make a missing distribution fail the download.
+      artifacts: pypiJobs.map((name) => {
+        const directory = name.slice(PYPI_PUBLISH_JOB_PREFIX.length);
+        return { name: `release-python-${directory}`, path: `.release/python/${directory}` };
+      }),
+    },
+  ].filter((ecosystem) => ecosystem.publishJobs.length > 0);
+  const validation = `needs['${RELEASE_VALIDATION_JOB}']`;
+  const download = (name: string, path: string, condition?: string): JobStep => ({
+    name: `Download ${name}`,
+    ...(condition ? { if: condition } : {}),
+    uses: github.ActionRefs.ACTIONS_DOWNLOAD_ARTIFACT,
+    with: { name, path },
+  });
+  return {
+    if: releaseCondition([
+      `${validation}.result == 'success'`,
+      ecosystems.map(({ flag }) => `${validation}.outputs.${flag} == 'true'`).join(" || "),
+      ...ecosystems.flatMap(({ flag, publishJobs }) =>
+        publishJobs.map(
+          (name) =>
+            `${validation}.outputs.${flag} != 'true' || needs['${name}'].result == 'success'`,
+        ),
+      ),
+    ]),
+    needs: [RELEASE_VALIDATION_JOB, ...ecosystems.map(({ buildJob }) => buildJob), ...registryJobs],
+    runsOn: ["ubuntu-latest"],
+    permissions: { contents: JobPermission.WRITE },
+    timeoutMinutes: 30,
+    env: { CI: "true" },
+    steps: [
+      download("release-tools", ".release/tools"),
+      ...ecosystems.flatMap(({ flag, artifacts }) =>
+        artifacts.map(({ name, path }) =>
+          download(name, path, `\${{ ${validation}.outputs.${flag} == 'true' }}`),
+        ),
+      ),
+      bunSetupStep(),
+      {
+        name: "Attach release assets",
+        shell: "bash",
+        env: {
+          RELEASE_VERSION: `\${{ ${validation}.outputs.release_version }}`,
+          RELEASE_TAG: `\${{ ${validation}.outputs.release_tag }}`,
+          ...Object.fromEntries(
+            ecosystems.map(({ flag, variable }) => [
+              variable,
+              `\${{ ${validation}.outputs.${flag} }}`,
+            ]),
+          ),
+          GH_TOKEN: "${{ github.token }}",
+          GH_REPO: "${{ github.repository }}",
+        },
+        run: [
+          "directories=()",
+          ...ecosystems.map(
+            ({ variable, directoryOption }) =>
+              `if [ "$${variable}" = "true" ]; then directories+=(${directoryOption}); fi`,
+          ),
+          'bun .release/tools/release-assets.mjs --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" "${directories[@]}"',
+        ].join("\n"),
+      },
+    ],
+  };
+}
+
+/** Deploy docs and attach release assets after every selected publisher succeeds. */
 function refreshReleaseOrdering(workflow: GithubWorkflow): void {
   const registryJobs = publicationRegistryJobs(workflow);
   const docs = workflow.getJob(DOCS_JOB) as Job | undefined;
@@ -222,10 +341,13 @@ function refreshReleaseOrdering(workflow: GithubWorkflow): void {
       ]),
     });
   }
+  if (releaseAssetWorkflows.has(workflow) && registryJobs.length > 0) {
+    workflow.updateJob(RELEASE_ASSETS_JOB, releaseAssetsJob(registryJobs));
+  }
 }
 
-/** Keep documentation publication behind every configured package registry. */
-export function refreshReleaseDocsDependencies(project: DBXToolsJavaScriptProject): void {
+/** Keep documentation and release assets behind every configured package registry. */
+export function refreshReleaseDependencies(project: DBXToolsJavaScriptProject): void {
   const workflow = releaseWorkflows.get(project);
   if (workflow) {
     refreshReleaseOrdering(workflow);
@@ -309,6 +431,7 @@ function releaseValidationJob(
           run: `bun run ${task}`,
         })),
       ),
+      ...(options.releaseAssets ? releaseAssetToolSteps() : []),
     ],
   };
 }
@@ -482,6 +605,13 @@ export class DBXToolsRelease extends Component {
       receiveArgs: true,
       description: "Verify exact release artifacts against public registries on demand",
     });
+    if (options.releaseAssets) {
+      project.addTask("release:assets", {
+        execArgs: taskCommand(RELEASE_ASSETS_TASK),
+        receiveArgs: true,
+        description: "Attach published package files to the GitHub release of a tag",
+      });
+    }
     if (project.github) {
       project.addTask("release", {
         execArgs: taskCommand(
@@ -503,10 +633,12 @@ export class DBXToolsRelease extends Component {
       limitConcurrency: true,
       concurrencyOptions: {
         group: "release",
-        cancelInProgress: true,
+        // A newer tag must not stop a run between registry publication and the release job.
+        cancelInProgress: false,
       },
     });
     releaseWorkflows.set(project, workflow);
+    if (options.releaseAssets) releaseAssetWorkflows.add(workflow);
     workflow.runName = "release ${{ github.ref_name }}";
     workflow.on({
       push: { tags: [`${tagPrefix}*`] },
@@ -518,7 +650,7 @@ export class DBXToolsRelease extends Component {
     );
     if (options.nodeRelease !== false) {
       workflow.addJob(NPM_BUILD_JOB, releaseArtifactBuildJob(project, "npm", npmBuildSteps()));
-      workflow.addJob("publish-node", nodePublishJob());
+      workflow.addJob(NODE_PUBLISH_JOB, nodePublishJob());
     }
     workflow.addJob(
       PYTHON_BUILD_JOB,
@@ -537,6 +669,6 @@ export class DBXToolsRelease extends Component {
         addManualDocsWorkflow(project, releaseBranch, options.docs, options.setupSteps ?? []);
       }
     }
-    refreshReleaseDocsDependencies(project);
+    refreshReleaseDependencies(project);
   }
 }

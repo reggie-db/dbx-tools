@@ -22,7 +22,7 @@ import {
   DOCS_BUILD_JOB,
   PYTHON_BUILD_JOB,
   RELEASE_VALIDATION_JOB,
-  refreshReleaseDocsDependencies,
+  refreshReleaseDependencies,
   releaseCondition,
   releaseTagPattern,
   tryDocsWorkflow,
@@ -773,7 +773,7 @@ export class DBXToolsPythonWorkspace extends Component {
         ],
       });
     }
-    refreshReleaseDocsDependencies(project);
+    refreshReleaseDependencies(project);
   }
 
   private publications(): readonly PythonPublication[] {

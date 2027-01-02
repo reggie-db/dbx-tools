@@ -12,6 +12,7 @@ import {
 } from "./workflow.ts";
 import { BUN_VERSION } from "../src/bun-workflow.ts";
 import { DBXToolsNodeProject } from "../src/project-js.ts";
+import { DBXToolsPythonWorkspace } from "../src/project-py.ts";
 
 let outdir: string;
 let release: WorkflowDefinition;
@@ -67,7 +68,7 @@ describe("unified release workflow", () => {
     assert.equal("workflow_dispatch" in release.on, false);
     assert.deepEqual(release.concurrency, {
       group: "release",
-      "cancel-in-progress": true,
+      "cancel-in-progress": false,
     });
     for (const name of ["publish-node", "deploy-docs"] as const) {
       assert.match(release.jobs[name]?.if ?? "", /always\(\) && !cancelled\(\)/);
@@ -321,6 +322,213 @@ describe("release task contracts", () => {
   });
 });
 
+interface AssetFixtureOptions {
+  readonly releaseAssets?: boolean;
+  readonly nodeRelease?: boolean;
+  readonly python?: boolean;
+}
+
+/** Synthesize a release fixture and return its workflow and task manifest. */
+function assetFixture({ releaseAssets, nodeRelease, python }: AssetFixtureOptions) {
+  const directory = mkdtempSync(join(tmpdir(), "release-assets-"));
+  try {
+    const project = new DBXToolsNodeProject({
+      name: "fixture",
+      outdir: directory,
+      github: true,
+      defaultTagMixins: false,
+      repository: "https://github.com/example/fixture.git",
+      releaseAssets,
+      nodeRelease,
+      releaseValidationTasks: ["docs:check-source"],
+      releaseDocs: {
+        siteUrl: "https://docs.example.com",
+        prepareSteps: [],
+        buildSteps: [],
+        artifactPath: "site/dist",
+      },
+    });
+    if (python) {
+      new DBXToolsPythonWorkspace(project, {
+        packages: [
+          { directory: "core", description: "Fixture core" },
+          { directory: "app", description: "Fixture app", internalDependencies: ["core"] },
+        ],
+        release: true,
+      });
+    }
+    project.synth();
+    const manifest = JSON.parse(readFileSync(join(directory, ".projen/tasks.json"), "utf8")) as {
+      tasks: Record<
+        string,
+        { steps?: Array<{ execArgs?: string[]; receiveArgs?: boolean }> } | undefined
+      >;
+    };
+    return { workflow: readWorkflow(directory), tasks: manifest.tasks };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+const validated = "needs['validate-release']";
+const toolCall =
+  'bun .release/tools/release-assets.mjs --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" "${directories[@]}"';
+
+function writeScopes(workflow: WorkflowDefinition): string[] {
+  return Object.entries(workflow.jobs)
+    .filter(([, job]) => job.permissions?.contents === "write")
+    .map(([name]) => name);
+}
+
+describe("release assets", () => {
+  it("is off by default", () => {
+    const { workflow, tasks } = assetFixture({ python: true });
+    assert.equal(workflow.jobs["release-assets"], undefined);
+    assert.equal(tasks["release:assets"], undefined);
+    assert.deepEqual(writeScopes(workflow), []);
+    assert.doesNotMatch(JSON.stringify(workflow), /release-assets|release-tools/);
+  });
+
+  it("bundles the tool in validation and adds the release:assets task", () => {
+    const { workflow, tasks } = assetFixture({ releaseAssets: true, python: true });
+    const [bundle, upload] = workflow.jobs["validate-release"]!.steps.slice(-2);
+    assert.equal(bundle?.name, "Bundle release asset tool");
+    assert.equal(
+      bundle?.run,
+      "bun build node_modules/@dbx-tools/projen/tasks/release-assets.ts --target=bun --outfile=.release/tools/release-assets.mjs",
+    );
+    assert.deepEqual(upload?.with, {
+      name: "release-tools",
+      path: ".release/tools",
+      "if-no-files-found": "error",
+    });
+    assert.deepEqual(tasks["release:assets"]?.steps?.[0]?.execArgs, [
+      "bun",
+      "node_modules/@dbx-tools/projen/tasks/release-assets.ts",
+    ]);
+    assert.equal(tasks["release:assets"]?.steps?.[0]?.receiveArgs, true);
+  });
+
+  it("waits for every selected publisher of both ecosystems", () => {
+    const { workflow } = assetFixture({ releaseAssets: true, python: true });
+    const job = workflow.jobs["release-assets"]!;
+    assert.deepEqual(job.needs, [
+      "validate-release",
+      "build-npm",
+      "build-python",
+      "publish-node",
+      "publish-pypi-core",
+      "publish-pypi-app",
+    ]);
+    assert.equal(
+      job.if,
+      "${{ always() && !cancelled() && " +
+        [
+          `${validated}.result == 'success'`,
+          `${validated}.outputs.npm == 'true' || ${validated}.outputs.pypi == 'true'`,
+          `${validated}.outputs.npm != 'true' || needs['publish-node'].result == 'success'`,
+          `${validated}.outputs.pypi != 'true' || needs['publish-pypi-core'].result == 'success'`,
+          `${validated}.outputs.pypi != 'true' || needs['publish-pypi-app'].result == 'success'`,
+        ]
+          .map((condition) => `(${condition})`)
+          .join(" && ") +
+        " }}",
+    );
+    assert.deepEqual(job.permissions, { contents: "write" });
+    assert.deepEqual(workflow.permissions, { contents: "read" });
+    assert.deepEqual(writeScopes(workflow), ["release-assets"]);
+    assert.equal(job["timeout-minutes"], 30);
+    assert.deepEqual(job.env, { CI: "true" });
+  });
+
+  it("only downloads artifacts and runs the bundled tool", () => {
+    const { workflow } = assetFixture({ releaseAssets: true, python: true });
+    const job = workflow.jobs["release-assets"]!;
+    assert.deepEqual(
+      job.steps.map((candidate) => candidate.name),
+      [
+        "Download release-tools",
+        "Download release-npm",
+        "Download release-python-core",
+        "Download release-python-app",
+        "Setup Bun",
+        "Attach release assets",
+      ],
+    );
+    assert.doesNotMatch(
+      JSON.stringify(job.steps),
+      /checkout|bun install|compile|bun pm pack|publish\.ts|publish-python|uv build/,
+    );
+    assert.deepEqual(step(job, "Download release-tools").with, {
+      name: "release-tools",
+      path: ".release/tools",
+    });
+    assert.deepEqual(step(job, "Download release-npm").with, {
+      name: "release-npm",
+      path: ".release/npm",
+    });
+    assert.equal(
+      step(job, "Download release-npm").if,
+      `\${{ ${validated}.outputs.npm == 'true' }}`,
+    );
+    for (const directory of ["core", "app"]) {
+      const download = step(job, `Download release-python-${directory}`);
+      assert.deepEqual(download.with, {
+        name: `release-python-${directory}`,
+        path: `.release/python/${directory}`,
+      });
+      assert.equal(download.if, `\${{ ${validated}.outputs.pypi == 'true' }}`);
+    }
+    assert.deepEqual(step(job, "Setup Bun"), step(workflow.jobs["publish-node"]!, "Setup Bun"));
+    const attach = step(job, "Attach release assets");
+    assert.deepEqual(attach.env, {
+      RELEASE_VERSION: `\${{ ${validated}.outputs.release_version }}`,
+      RELEASE_TAG: `\${{ ${validated}.outputs.release_tag }}`,
+      PUBLISH_NPM: `\${{ ${validated}.outputs.npm }}`,
+      PUBLISH_PYPI: `\${{ ${validated}.outputs.pypi }}`,
+      GH_TOKEN: "${{ github.token }}",
+      GH_REPO: "${{ github.repository }}",
+    });
+    assert.deepEqual(attach.run?.split("\n"), [
+      "directories=()",
+      'if [ "$PUBLISH_NPM" = "true" ]; then directories+=(--npm-directory .release/npm); fi',
+      'if [ "$PUBLISH_PYPI" = "true" ]; then directories+=(--pypi-directory .release/python); fi',
+      toolCall,
+    ]);
+  });
+
+  it("leaves documentation deployment unchanged", () => {
+    const enabled = assetFixture({ releaseAssets: true, python: true });
+    const disabled = assetFixture({ python: true });
+    assert.deepEqual(enabled.workflow.jobs["deploy-docs"], disabled.workflow.jobs["deploy-docs"]);
+  });
+
+  it("covers only npm without Python publishers", () => {
+    const job = assetFixture({ releaseAssets: true }).workflow.jobs["release-assets"]!;
+    assert.deepEqual(job.needs, ["validate-release", "build-npm", "publish-node"]);
+    assert.match(job.if ?? "", /outputs\.npm == 'true'/);
+    assert.doesNotMatch(JSON.stringify(job), /pypi|python|PYPI/);
+  });
+
+  it("covers only Python without Node publication", () => {
+    const { workflow } = assetFixture({ releaseAssets: true, nodeRelease: false, python: true });
+    const job = workflow.jobs["release-assets"]!;
+    assert.deepEqual(job.needs, [
+      "validate-release",
+      "build-python",
+      "publish-pypi-core",
+      "publish-pypi-app",
+    ]);
+    assert.doesNotMatch(JSON.stringify(job), /npm|publish-node/);
+  });
+
+  it("generates no job without a registry publisher", () => {
+    const { workflow } = assetFixture({ releaseAssets: true, nodeRelease: false });
+    assert.equal(workflow.jobs["release-assets"], undefined);
+    assert.deepEqual(writeScopes(workflow), []);
+  });
+});
+
 describe("optional Node release stage", () => {
   it("rejects publication configuration when release mode is disabled", () => {
     const disabledOutdir = mkdtempSync(join(tmpdir(), "release-conflict-"));
@@ -332,6 +540,16 @@ describe("optional Node release stage", () => {
             outdir: disabledOutdir,
             releaseMode: "disabled",
             nodeRelease: false,
+          }),
+        /cannot be combined/,
+      );
+      assert.throws(
+        () =>
+          new DBXToolsNodeProject({
+            name: "release-conflict",
+            outdir: disabledOutdir,
+            releaseMode: "disabled",
+            releaseAssets: true,
           }),
         /cannot be combined/,
       );

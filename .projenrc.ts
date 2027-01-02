@@ -49,6 +49,7 @@ const root = new projectJs.DBXToolsNodeProject({
   autoMerge: false,
   buildWorkflow: false,
   releaseDocs: RELEASE_DOCS,
+  releaseAssets: true,
   releaseValidationTasks: [...RELEASE_VALIDATION_TASKS],
   serialTestFiles: [
     "packages/js/cli/args/test/args.test.ts",

@@ -54,6 +54,7 @@
     "python-node-runtime": "projen python-node-runtime",
     "python-node-runtime:check": "projen python-node-runtime:check",
     "release": "projen release",
+    "release:assets": "projen release:assets",
     "release:preflight": "projen release:preflight",
     "release:verify-publications": "projen release:verify-publications",
     "shared-core:usage": "projen shared-core:usage",

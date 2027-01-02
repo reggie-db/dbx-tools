@@ -3,7 +3,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { log, poll, mapConcurrent, toError } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { runTaskMain } from "./cli.ts";
 import { pythonDistributionName } from "../src/_python-distribution.ts";
@@ -13,17 +12,17 @@ import {
   readNpmArchiveIdentity,
 } from "../src/npm-release.ts";
 import {
+  DEFAULT_PUBLICATION_CONCURRENCY,
+  distributionFiles,
+  waitForPublications,
+  type PublicationProbe,
+} from "../src/publications.ts";
+import {
   PUBLIC_PYPI_REGISTRY_URL,
   PUBLICATION_REQUEST_TIMEOUT_SECONDS,
   PUBLICATION_WAIT_INTERVAL_SECONDS,
   PUBLICATION_WAIT_TIMEOUT_SECONDS,
 } from "../src/release-context.ts";
-
-const DEFAULT_CONCURRENCY = 8;
-const DEFAULT_INTERVAL_SECONDS = PUBLICATION_WAIT_INTERVAL_SECONDS;
-const DEFAULT_REQUEST_TIMEOUT_SECONDS = PUBLICATION_REQUEST_TIMEOUT_SECONDS;
-const DEFAULT_TIMEOUT_SECONDS = PUBLICATION_WAIT_TIMEOUT_SECONDS;
-const logger = log.logger("projen:verify-publications");
 
 const PypiReleaseSchema = z
   .object({
@@ -50,89 +49,6 @@ interface PypiReleaseIdentity {
   readonly version: string;
 }
 
-/** One public artifact group checked during on-demand verification. */
-export interface PublicationProbe {
-  /** Human-readable package identity used in progress and timeout messages. */
-  readonly label: string;
-  /** Return true only when the exact expected public artifact is available. */
-  available(signal: AbortSignal): boolean | PromiseLike<boolean>;
-}
-
-/** Timing and concurrency controls for on-demand publication verification. */
-export interface PublicationWaitOptions {
-  readonly concurrency?: number;
-  readonly intervalMs?: number;
-  readonly requestTimeoutMs?: number;
-  readonly timeoutMs?: number;
-}
-
-/** Human-readable state for one sorted set of unresolved publications. */
-export function publicationWaitMessage(probes: readonly PublicationProbe[]): string {
-  const labels = probes.map(({ label }) => label).sort((left, right) => left.localeCompare(right));
-  return `waiting for ${labels.length} public publication${labels.length === 1 ? "" : "s"} - ${labels.join(", ")}`;
-}
-
-/** Poll every unresolved publication concurrently and stop after one shared timeout. */
-export async function waitForPublications(
-  probes: readonly PublicationProbe[],
-  options: PublicationWaitOptions = {},
-): Promise<void> {
-  if (probes.length === 0) throw new Error("No public publications were provided");
-  const concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
-  const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_SECONDS * 1_000;
-  const errors = new Map<string, Error>();
-  let pending = [...probes].sort((left, right) => left.label.localeCompare(right.label));
-  let previousPending = "";
-  try {
-    for await (const unavailable of poll<PublicationProbe[]>(
-      async ({ signal }) => {
-        const results = await mapConcurrent(
-          pending,
-          async (probe) => {
-            try {
-              const available = await probe.available(
-                AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]),
-              );
-              if (available) errors.delete(probe.label);
-              return { available, probe };
-            } catch (error) {
-              errors.set(probe.label, toError(error));
-              return { available: false, probe };
-            }
-          },
-          { concurrency },
-        );
-        return results
-          .filter(({ available }) => !available)
-          .map(({ probe }) => probe)
-          .sort((left, right) => left.label.localeCompare(right.label));
-      },
-      {
-        intervalMs: options.intervalMs ?? DEFAULT_INTERVAL_SECONDS * 1_000,
-        timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_SECONDS * 1_000,
-        predicate: (unavailable) => unavailable.length > 0,
-      },
-    )) {
-      pending = unavailable;
-      const pendingKey = pending.map(({ label }) => label).join("\0");
-      if (pending.length > 0 && pendingKey !== previousPending) {
-        logger.info(publicationWaitMessage(pending));
-      }
-      previousPending = pendingKey;
-    }
-  } catch (error) {
-    if (pending.length === 0) throw error;
-    const details = pending
-      .map((probe) => {
-        const failure = errors.get(probe.label);
-        return failure ? `${probe.label}: ${failure.message}` : probe.label;
-      })
-      .join("\n");
-    throw new Error(`Publications did not become available:\n${details}`, { cause: error });
-  }
-  logger.info(`verified ${probes.length} public publication${probes.length === 1 ? "" : "s"}`);
-}
-
 function npmPublicationProbes(directory: string, version: string): PublicationProbe[] {
   return readdirSync(directory)
     .filter((file) => file.endsWith(".tgz"))
@@ -148,14 +64,6 @@ function npmPublicationProbes(directory: string, version: string): PublicationPr
           npmReleaseMatches(local, await publishedNpmRelease(local.name, local.version, signal)),
       };
     });
-}
-
-function distributionFiles(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) return distributionFiles(path);
-    return entry.name.endsWith(".whl") || entry.name.endsWith(".tar.gz") ? [path] : [];
-  });
 }
 
 function pypiReleaseIdentities(directory: string, version: string): PypiReleaseIdentity[] {
@@ -226,22 +134,22 @@ export const VerifyPublicationsOptionsSchema = z
       .number()
       .int()
       .positive()
-      .default(DEFAULT_CONCURRENCY)
+      .default(DEFAULT_PUBLICATION_CONCURRENCY)
       .describe("Maximum concurrent public registry checks"),
     intervalSeconds: z.coerce
       .number()
       .positive()
-      .default(DEFAULT_INTERVAL_SECONDS)
+      .default(PUBLICATION_WAIT_INTERVAL_SECONDS)
       .describe("Delay between shared publication checks"),
     timeoutSeconds: z.coerce
       .number()
       .positive()
-      .default(DEFAULT_TIMEOUT_SECONDS)
+      .default(PUBLICATION_WAIT_TIMEOUT_SECONDS)
       .describe("Maximum time to wait for the complete publication batch"),
     requestTimeoutSeconds: z.coerce
       .number()
       .positive()
-      .default(DEFAULT_REQUEST_TIMEOUT_SECONDS)
+      .default(PUBLICATION_REQUEST_TIMEOUT_SECONDS)
       .describe("Maximum duration of one public registry request"),
   })
   .refine((options) => options.npmDirectory || options.pypiDirectory, {

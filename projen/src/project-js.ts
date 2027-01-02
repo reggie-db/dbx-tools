@@ -587,9 +587,13 @@ function configureRootBunRuntime(project: DBXToolsJavaScriptProject): void {
 function validateReleaseOptions(options: DBXToolsJavaScriptProjectOptions): void {
   if (
     options.releaseMode === "disabled" &&
-    (options.releaseDocs !== undefined || options.nodeRelease !== undefined)
+    (options.releaseDocs !== undefined ||
+      options.nodeRelease !== undefined ||
+      options.releaseAssets !== undefined)
   ) {
-    throw new Error("releaseMode disabled cannot be combined with releaseDocs or nodeRelease");
+    throw new Error(
+      "releaseMode disabled cannot be combined with releaseDocs, nodeRelease, or releaseAssets",
+    );
   }
 }
 
@@ -678,6 +682,8 @@ export type DBXToolsJavaScriptProjectOptions = CommonProjectOptions &
     readonly appBundle?: false | AppKitBundleOptions;
     /** GitHub Pages documentation included in the unified release workflow. */
     readonly releaseDocs?: ReleaseDocsOptions;
+    /** Attach the published package files to each GitHub release. Defaults to `false`. */
+    readonly releaseAssets?: boolean;
     /** Repository task names run during local release preparation before publication. */
     readonly releaseValidationTasks?: readonly string[];
     /** Root-relative tests run serially after the parallel-safe group in their tier. */
@@ -1841,6 +1847,7 @@ function initProject(
       tagPrefix: options.releaseTagPrefix,
       nodeRelease: options.nodeRelease,
       docs: options.releaseDocs,
+      releaseAssets: options.releaseAssets,
       validationTasks: options.releaseValidationTasks,
       setupSteps: options.releaseSetupSteps,
     });
