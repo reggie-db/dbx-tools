@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/model-transport";
-export const PACKAGE_VERSION = "0.11.130";
+export const PACKAGE_VERSION = "0.11.131";
 export * as gatewayDecode from "./src/gateway-decode.ts";
 export * as gatewayEncode from "./src/gateway-encode.ts";
 export * as gatewayGeneration from "./src/gateway-generation.ts";
