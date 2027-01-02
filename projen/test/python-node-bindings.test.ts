@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import {
   generatePythonNodeBindings,
+  pythonNodeBindingInputFingerprint,
   resolvePythonNodeBindingModule,
 } from "../src/python-node-bindings.ts";
 
@@ -45,6 +46,52 @@ describe("generatePythonNodeBindings", () => {
     generatePythonNodeBindings(root);
     assert.equal(existsSync(stale), false);
     assert.equal(existsSync(join(agentOwned, "keep.py")), true);
+  });
+});
+
+describe("pythonNodeBindingInputFingerprint", () => {
+  const clean = {
+    lockfileVersion: 3,
+    packages: {
+      "@fixture/local": ["@fixture/local@workspace:packages/local"],
+      external: ["external@1.0.0", "", { dependencies: { nested: "^1.0.0" } }, "sha512-first"],
+    },
+  };
+
+  function fingerprint(lockfile: string): string {
+    const root = mkdtempSync(join(tmpdir(), "python-node-binding-fingerprint-"));
+    temporaryDirectories.push(root);
+    writeFileSync(join(root, "bun.lock"), lockfile);
+    return pythonNodeBindingInputFingerprint(root, []);
+  }
+
+  function withExternal(entry: readonly unknown[]): string {
+    return JSON.stringify({ ...clean, packages: { ...clean.packages, external: entry } });
+  }
+
+  const [id, , metadata, integrity] = clean.packages.external;
+
+  it("ignores registry URLs and formatting in bun.lock", () => {
+    const expected = fingerprint(JSON.stringify(clean));
+    const url = "http://127.0.0.1:4874/npm/external/-/external-1.0.0.tgz";
+    assert.equal(fingerprint(withExternal([id, url, metadata, integrity])), expected);
+    assert.equal(fingerprint(JSON.stringify(clean, null, 2).replace(/\n}$/, ",\n}\n")), expected);
+  });
+
+  it("changes with locked versions, metadata, integrity hashes, and package sources", () => {
+    const expected = fingerprint(JSON.stringify(clean));
+    for (const entry of [
+      ["external@1.0.1", "", metadata, integrity],
+      [id, "", { dependencies: { nested: "^2.0.0" } }, integrity],
+      [id, "", metadata, "sha512-second"],
+      ["external@https://example.test/external.tgz", metadata, integrity],
+    ]) {
+      assert.notEqual(fingerprint(withExternal(entry)), expected);
+    }
+  });
+
+  it("uses raw contents when bun.lock does not parse", () => {
+    assert.notEqual(fingerprint("<<<<<<< ours\n"), fingerprint("<<<<<<< theirs\n"));
   });
 });
 

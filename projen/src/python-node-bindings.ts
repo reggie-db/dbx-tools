@@ -14,7 +14,7 @@ import { makeReadonly } from "./generated.ts";
 import { publicFunctionExports, publicNamespaceExports } from "./module-exports.ts";
 import { resolveRepoRoot, workspaceDependencyDirectories } from "./packages.ts";
 
-const FINGERPRINT_VERSION = 6;
+const FINGERPRINT_VERSION = 7;
 const INPUT_FINGERPRINT_LABEL = "dbx-tools binding inputs sha256";
 const CONTENT_FINGERPRINT_LABEL = "dbx-tools binding content sha256";
 const PYTHON_KEYWORDS = new Set([
@@ -186,7 +186,8 @@ export function pythonNodeBindingInputFingerprint(
   const versionFile = join(root, "VERSION");
   if (existsSync(versionFile)) files.add(canonicalPath(versionFile));
   const lockfile = join(root, "bun.lock");
-  if (existsSync(lockfile)) files.add(canonicalPath(lockfile));
+  const lockfilePath = canonicalPath(lockfile);
+  if (existsSync(lockfile)) files.add(lockfilePath);
   for (const config of configs) {
     for (const input of config.sourceInputs) files.add(canonicalPath(resolve(root, input)));
     for (const { handlerFile } of config.functionOverrides) files.add(canonicalPath(handlerFile));
@@ -229,9 +230,36 @@ export function pythonNodeBindingInputFingerprint(
     hash.update("\0file\0");
     hash.update(path);
     hash.update("\0");
-    hash.update(existsSync(file) ? readFileSync(file) : "<missing>");
+    if (!existsSync(file)) hash.update("<missing>");
+    else if (file === lockfilePath) hash.update(lockfileFingerprintContents(file));
+    else hash.update(readFileSync(file));
   }
   return hash.digest("hex");
+}
+
+/**
+ * Lockfile contents without the registry URL each package was fetched from.
+ *
+ * Bun records the configured registry for npm packages, so the same dependencies
+ * serialize differently on each machine. Versions and integrity hashes remain.
+ * A lockfile that does not parse, such as one with merge conflicts, is hashed as is.
+ */
+function lockfileFingerprintContents(file: string): string {
+  const contents = readFileSync(file, "utf8");
+  let lockfile: unknown;
+  try {
+    lockfile = Bun.JSONC.parse(contents);
+  } catch {
+    return contents;
+  }
+  if (!isRecord(lockfile) || !isRecord(lockfile.packages)) return contents;
+  const packages = Object.entries(lockfile.packages).map(([name, entry]) => {
+    // Only npm entries have four fields: [name@version, registry URL, metadata, integrity].
+    if (!Array.isArray(entry) || entry.length !== 4) return [name, entry];
+    const [id, , metadata, integrity] = entry;
+    return [name, [id, "", metadata, integrity]];
+  });
+  return JSON.stringify({ ...lockfile, packages });
 }
 
 /** Complete generated output set for one Python project's Node bindings. */
