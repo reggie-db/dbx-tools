@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-31T19:24:05Z'
-updated_date: '2026-12-31T22:09:36Z'
+updated_date: '2027-01-02T08:10:29Z'
 labels:
   - backend
 dependencies: []
@@ -67,6 +67,8 @@ The expected benefit is cheaper or faster models for simple subagents and strong
 
 <!-- SECTION:NOTES:BEGIN -->
 Validation, December 31, 2026: bun run test exited 0 in every lane. Criteria 1 and 2 are met only with aiDecideSubagentScope set to agent; the default is still session, which shares the lead's records. Tests cover separate decisions, upgrades, encrypted tasks and guardian reviews. Correction on guardian reviews: Codex 0.175.0 sends the lead's session-id, its own thread-id and x-openai-subagent: guardian, so reviews route separately under agent scope and share the lead's routing under session scope. Local demo check with the default session scope: a support agent delegated to the brand generator, the delegated run reused the lead's decision (source affinity) and its record had subagent: true. Remaining gate: criterion 8. No real-run comparison of routing calls, prompt-cache reuse and cost has been made, so the default was not changed.
+
+January 2, 2027: aiDecideSubagentScope now defaults to agent, at the user's direction. The model-gateway, model-runtime and appkit-mastra defaults all come from ModelGatewayOptionsSchema. Criterion 8 stays open: routing calls, prompt-cache reuse and cost have not been compared on real subagent runs, so the default changed before that comparison. The installed local gateway (0.11.126) was reinstalled with --ai-decide-subagent-scope agent.
 <!-- SECTION:NOTES:END -->
 
 ## Comments

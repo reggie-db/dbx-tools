@@ -225,7 +225,7 @@ const ModelGatewayRuntimeOptionsShape = {
     "AI Decide mode: auto advertises ai-decide-* when available or when aiDecideFailOpen can serve them, true requires it, and false disables it.",
   ),
   aiDecideAffinity: AiDecideAffinitySchema.default("session"),
-  aiDecideSubagentScope: AiDecideSubagentScopeSchema.default("session"),
+  aiDecideSubagentScope: AiDecideSubagentScopeSchema.default("agent"),
   aiDecideTimeoutMs,
   aiDecideMaxCandidates,
   aiDecideMaxDecisions: positiveIntSchema

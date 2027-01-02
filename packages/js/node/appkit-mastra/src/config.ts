@@ -432,8 +432,8 @@ export interface MastraPluginConfig extends BasePluginConfig {
    */
   modelWorkspaceClient?: WorkspaceClient;
   /**
-   * Which AI Decide records a delegated agent uses. `"session"` (default) shares the
-   * delegating agent's model and upgrades; `"agent"` routes each delegation on its own task.
+   * Which AI Decide records a delegated agent uses. `"agent"` (default) routes
+   * each delegation on its own task; `"session"` shares the delegating agent's model and upgrades.
    */
   aiDecideSubagentScope?: ResolvedModelGatewayOptions["aiDecideSubagentScope"];
   /**

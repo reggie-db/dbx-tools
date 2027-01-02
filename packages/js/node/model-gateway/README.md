@@ -20,14 +20,14 @@ For in-process calls from applications such as Mastra, use [`@dbx-tools/model-ru
 
 `aiDecideSubagentScope` selects which records a subagent uses:
 
-| Value               | Affinity, replans and decisions         | Upgrades                                               |
-| ------------------- | --------------------------------------- | ------------------------------------------------------ |
-| `session` (default) | Shared by the lead and every subagent   | Apply to the whole session                             |
-| `agent`             | Separate for the lead and each subagent | Apply only to the lead or subagent that requested them |
+| Value             | Affinity, replans and decisions         | Upgrades                                               |
+| ----------------- | --------------------------------------- | ------------------------------------------------------ |
+| `agent` (default) | Separate for the lead and each subagent | Apply only to the lead or subagent that requested them |
+| `session`         | Shared by the lead and every subagent   | Apply to the whole session                             |
 
-`session` remains the default until routing calls, prompt-cache reuse and estimated cost have been compared on real runs. `agent` scope adds at least one routing call per new subagent.
+`agent` scope adds at least one routing call per new subagent, and a subagent that moves to another model cannot reuse the lead's prompt cache. Set `session` to keep every subagent on the lead's model.
 
-Codex auto-review (`guardian_review`) requests carry the lead's `session-id` and their own `thread-id` (observed with Codex 0.175.0), so they are subagents: they share the lead's routing under `session` scope and get their own under `agent` scope.
+Codex auto-review (`guardian_review`) requests carry the lead's `session-id` and their own `thread-id` (observed with Codex 0.175.0), so they are subagents: they get their own routing under `agent` scope and share the lead's under `session` scope.
 
 Under either scope, AI Decide is told when a request comes from a subagent, and the decision record has `subagent: true`. When a task arrives as encrypted agent messages, the gateway offers only models that have been probed to read them. AI Decide is told it has not seen the task, and the record has `unreadableAgentMessages: true`.
 

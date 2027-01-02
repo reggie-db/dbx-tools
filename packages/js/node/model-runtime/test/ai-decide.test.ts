@@ -41,17 +41,14 @@ describe("AiDecideRouterService", () => {
   const lead = (turn: string): RoutingSession => session("s1", turn);
   const child = (agent: string, turn = "t1"): RoutingSession => ({ ...session("s1", turn), agent });
 
-  function scoped(scope: "session" | "agent", choices: readonly string[] = []) {
+  function scoped(scope: "session" | "agent" | undefined, choices: readonly string[] = []) {
     const requests: AiDecideRequest[] = [];
-    const service = new AiDecideRouterService(
-      { aiDecideSubagentScope: scope },
-      {
-        invoke: (_client, request) => {
-          requests.push(request);
-          return Promise.resolve(responseFor(choices[requests.length - 1] ?? "choice_1"));
-        },
+    const service = new AiDecideRouterService(scope ? { aiDecideSubagentScope: scope } : {}, {
+      invoke: (_client, request) => {
+        requests.push(request);
+        return Promise.resolve(responseFor(choices[requests.length - 1] ?? "choice_1"));
       },
-    );
+    });
     const client = gatewayIdentity("client");
     const pool = candidates([endpoint("fast", "fast", 1), endpoint("thinking", "advanced", 3)]);
     const route = (value: RoutingSession) =>
@@ -65,8 +62,8 @@ describe("AiDecideRouterService", () => {
     return { service, client, requests, route };
   }
 
-  it("gives each subagent its own decision and affinity under agent scope", async () => {
-    const { service, client, requests, route } = scoped("agent", ["choice_1", "choice_2"]);
+  it("gives each subagent its own decision and affinity by default", async () => {
+    const { service, client, requests, route } = scoped(undefined, ["choice_1", "choice_2"]);
     const first = await route(lead("t1"));
     const own = await route(child("a1"));
     assert.equal(requests.length, 2);
@@ -99,7 +96,7 @@ describe("AiDecideRouterService", () => {
     service.dispose();
   });
 
-  it("shares the session record with subagents by default and still labels them", async () => {
+  it("shares the session record with subagents under session scope and still labels them", async () => {
     const { service, requests, route } = scoped("session");
     await route(lead("t1"));
     const reused = await route(child("a1"));

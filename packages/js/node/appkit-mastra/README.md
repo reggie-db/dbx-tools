@@ -189,9 +189,9 @@ starts, and does nothing when a call fails.
 ## Route subagents with AI Decide
 
 `aiDecideSubagentScope` sets how a delegated agent that uses an `ai-decide-*` model
-is routed. `session`, the default, shares the parent conversation's decision. `agent`
-decides from the task the parent delegated and keeps that agent's decision and
-upgrades separate, at the cost of at least one more routing call per agent.
+is routed. `agent`, the default, decides from the task the parent delegated and keeps
+that agent's decision and upgrades separate, at the cost of at least one more routing
+call per agent. `session` shares the parent conversation's decision.
 
 ## Add a plugin-provided MCP service
 

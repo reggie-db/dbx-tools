@@ -59,6 +59,7 @@ import {
   type ServingEndpointSummary,
 } from "@dbx-tools/shared-model";
 import {
+  MODEL_GATEWAY_DEFAULTS,
   aiDecideModelId,
   aiDecideTierFromModelId,
   type AiDecideUpgrade,
@@ -94,7 +95,8 @@ type SubagentScope = ResolvedModelGatewayOptions["aiDecideSubagentScope"];
 const aiDecideRouters = new Map<SubagentScope, AiDecideRouterService>();
 
 function aiDecideRouter(config: MastraPluginConfig): AiDecideRouterService {
-  const aiDecideSubagentScope = config.aiDecideSubagentScope ?? "session";
+  const aiDecideSubagentScope =
+    config.aiDecideSubagentScope ?? MODEL_GATEWAY_DEFAULTS.aiDecideSubagentScope;
   let router = aiDecideRouters.get(aiDecideSubagentScope);
   if (!router) {
     router = new AiDecideRouterService({ aiDecideSubagentScope });
