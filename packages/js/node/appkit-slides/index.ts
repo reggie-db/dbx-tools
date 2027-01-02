@@ -3,7 +3,7 @@
 // Hand edits are overwritten on the next generation; this file is read-only.
 
 export const PACKAGE_IDENTIFIER = "@dbx-tools/appkit-slides";
-export const PACKAGE_VERSION = "0.11.129";
+export const PACKAGE_VERSION = "0.11.130";
 export * as plugin from "./src/plugin.ts";
 export { deckBuilder } from "./src/deck-builder.ts";
 export { SLIDES_MCP_INSTRUCTIONS_MAX_LENGTH, SlidesPlugin, slides } from "./src/plugin.ts";
