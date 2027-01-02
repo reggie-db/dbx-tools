@@ -461,9 +461,6 @@
         },
         {
           "exec": "bun install"
-        },
-        {
-          "spawn": "bun-lockfile"
         }
       ],
       "condition": "bun -e \"process.exit(process.env.DBX_TOOLS_RELEASE_INSTALL === 'never' ? 1 : 0)\""
