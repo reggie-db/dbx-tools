@@ -910,11 +910,17 @@ more than 1,000 files. It keeps the names from `bun pm pack` and `uv build`:
 - `dbx_tools_<name>-<version>-py3-none-any.whl`
 - `dbx_tools_<name>-<version>.tar.gz`
 
-The job waits for the registries to serve the version, then checks each npm
-archive's SHA-512 against `dist.integrity` and each Python file's SHA-256 against
-the PyPI digest. A full workflow rerun can rebuild an archive with different
-bytes. If a digest differs, the job downloads the registry file, verifies its
+The job asks each registry once and never waits for it, because npm can take an
+unpredictable time to serve an accepted version. It checks each npm archive's
+SHA-512 against `dist.integrity` and each Python file's SHA-256 against the PyPI
+digest. If a digest differs, the job downloads the registry file, verifies its
 digest, and uploads that copy instead.
+
+If a registry does not serve a file yet, the job attaches the build artifact that
+the publisher uploaded (`--allow-unserved`). It does this only for artifacts from
+the first run attempt. A full workflow rerun can rebuild an archive with
+different bytes, so the job then fails at once, and you rerun it after the
+registry serves the version.
 
 The job creates a draft, uploads the files, and publishes only after the asset
 names and digests match the expected set. A rerun fills gaps in a draft and
@@ -946,6 +952,7 @@ can differ from the published files.
 Use `--tag` if the tag differs from `v<version>`. If the public endpoints are
 unreachable, point `--npm-registry` (default `https://registry.npmjs.org`) and
 `--pypi-index` (default `https://pypi.org/simple`) at read-only mirrors.
+Without `--allow-unserved`, the task fails if a registry does not serve a file.
 `--dry-run` runs all checks without writing to GitHub. Remove it to create or
 complete the release.
 

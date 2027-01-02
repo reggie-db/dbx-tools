@@ -36,6 +36,10 @@ export const ReleaseAssetsOptionsSchema = z
       .url()
       .default(PUBLIC_PYPI_INDEX_URL)
       .describe("PyPI simple index used to verify the distributions"),
+    allowUnserved: z
+      .boolean()
+      .default(false)
+      .describe("Attach files the registry does not serve yet; only for files just published"),
     dryRun: z.boolean().default(false).describe("Check everything without writing to GitHub"),
   })
   .refine((options) => options.npmDirectory || options.pypiDirectory, {

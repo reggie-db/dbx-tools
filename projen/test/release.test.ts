@@ -372,7 +372,7 @@ function assetFixture({ releaseAssets, nodeRelease, python }: AssetFixtureOption
 
 const validated = "needs['validate-release']";
 const toolCall =
-  'bun .release/tools/release-assets.mjs --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" "${directories[@]}"';
+  'bun .release/tools/release-assets.mjs --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" "${options[@]}"';
 
 function writeScopes(workflow: WorkflowDefinition): string[] {
   return Object.entries(workflow.jobs)
@@ -437,7 +437,7 @@ describe("release assets", () => {
     assert.deepEqual(job.permissions, { contents: "write" });
     assert.deepEqual(workflow.permissions, { contents: "read" });
     assert.deepEqual(writeScopes(workflow), ["release-assets"]);
-    assert.equal(job["timeout-minutes"], 30);
+    assert.equal(job["timeout-minutes"], 15);
     assert.deepEqual(job.env, { CI: "true" });
   });
 
@@ -486,13 +486,15 @@ describe("release assets", () => {
       RELEASE_TAG: `\${{ ${validated}.outputs.release_tag }}`,
       PUBLISH_NPM: `\${{ ${validated}.outputs.npm }}`,
       PUBLISH_PYPI: `\${{ ${validated}.outputs.pypi }}`,
+      FIRST_BUILD: `\${{ (${validated}.outputs.npm != 'true' || needs['build-npm'].outputs.build_attempt == '1') && (${validated}.outputs.pypi != 'true' || needs['build-python'].outputs.build_attempt == '1') }}`,
       GH_TOKEN: "${{ github.token }}",
       GH_REPO: "${{ github.repository }}",
     });
     assert.deepEqual(attach.run?.split("\n"), [
-      "directories=()",
-      'if [ "$PUBLISH_NPM" = "true" ]; then directories+=(--npm-directory .release/npm); fi',
-      'if [ "$PUBLISH_PYPI" = "true" ]; then directories+=(--pypi-directory .release/python); fi',
+      "options=()",
+      'if [ "$PUBLISH_NPM" = "true" ]; then options+=(--npm-directory .release/npm); fi',
+      'if [ "$PUBLISH_PYPI" = "true" ]; then options+=(--pypi-directory .release/python); fi',
+      'if [ "$FIRST_BUILD" = "true" ]; then options+=(--allow-unserved); fi',
       toolCall,
     ]);
   });

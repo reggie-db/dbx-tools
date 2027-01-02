@@ -1,9 +1,9 @@
 /**
  * Attach the files published to npm and PyPI to the GitHub release of one tag.
  *
- * Nothing is built or packed. Every asset is compared with the digest its
+ * Nothing is built or packed. Every asset is compared once with the digest its
  * registry reports, and a local file that differs is replaced by the registry
- * file. A new release stays a draft until GitHub reports the expected set.
+ * file. Nothing waits for a registry to serve a version. A new release stays a draft until GitHub reports the expected set.
  *
  * @module
  */
@@ -11,16 +11,12 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { spawn, temporaryDirectorySync, type ExecResult } from "@dbx-tools/core";
-import { log, mapConcurrent } from "@dbx-tools/shared-core";
+import { log, mapConcurrent, toError } from "@dbx-tools/shared-core";
 import { z } from "zod";
 import { pythonDistributionName } from "./_python-distribution.ts";
 import { readNpmArchiveManifest } from "./npm-release.ts";
-import {
-  DEFAULT_PUBLICATION_CONCURRENCY,
-  distributionFiles,
-  waitForPublications,
-  type PublicationProbe,
-} from "./publications.ts";
+import { DEFAULT_PUBLICATION_CONCURRENCY, distributionFiles } from "./publications.ts";
+import { PUBLICATION_REQUEST_TIMEOUT_SECONDS } from "./release-context.ts";
 
 const logger = log.logger("projen:release-assets");
 
@@ -104,6 +100,11 @@ export interface ReleaseAssetsOptions {
   readonly npmRegistry: string;
   /** PyPI simple index that reports the published digests. */
   readonly pypiIndex: string;
+  /**
+   * Attach local files that a registry does not serve yet. Use it only when they
+   * are the files the publisher uploaded, not a later rebuild.
+   */
+  readonly allowUnserved?: boolean;
   /** Run every check and log the planned changes without writing to GitHub. */
   readonly dryRun?: boolean;
   /** Replacement for the `gh` CLI. */
@@ -142,7 +143,7 @@ export async function publishReleaseAssets(options: ReleaseAssetsOptions): Promi
   try {
     const assets = await mapConcurrent(
       files,
-      (file) => verifiedAsset(file, published.get(file.name)!, scratch),
+      (file) => verifiedAsset(file, published.get(file.name), scratch),
       { concurrency: DEFAULT_PUBLICATION_CONCURRENCY },
     );
     await updateRelease(assets, options);
@@ -203,77 +204,90 @@ function npmFile(path: string, version: string): PackageFile {
   return { ecosystem: "npm", name, path, project: manifest.name };
 }
 
-/** Wait until both registries list every file and return their records by filename. */
+/**
+ * Ask each registry once for the published digests, keyed by filename. npm can
+ * take an unpredictable time to serve an accepted version, so nothing waits.
+ */
 async function registryFiles(
   files: readonly PackageFile[],
   options: ReleaseAssetsOptions,
 ): Promise<ReadonlyMap<string, RegistryFile>> {
   const records = new Map<string, RegistryFile>();
-  const probes: PublicationProbe[] = files
-    .filter(({ ecosystem }) => ecosystem === "npm")
-    .map((file) => ({
-      label: `${file.project}@${options.version}`,
-      available: async (signal) => {
-        const url = `${options.npmRegistry.replace(/\/+$/, "")}/${encodeURIComponent(file.project)}`;
-        const page = await registryPage(url, "application/vnd.npm.install-v1+json", signal);
-        if (!page) return false;
-        const published = NpmPackumentSchema.parse(page.body).versions[options.version];
-        if (published === undefined) return false;
-        const { dist } = NpmVersionSchema.parse(published);
-        records.set(file.name, {
-          digest: dist.integrity,
-          url: new URL(dist.tarball, page.url).href,
-        });
-        return true;
-      },
-    }));
   const projects = new Map<string, PackageFile[]>();
-  for (const file of files.filter(({ ecosystem }) => ecosystem === "pypi")) {
-    projects.set(file.project, [...(projects.get(file.project) ?? []), file]);
+  for (const file of files) {
+    const key = `${file.ecosystem}:${file.project}`;
+    projects.set(key, [...(projects.get(key) ?? []), file]);
   }
-  for (const [project, expected] of projects) {
-    probes.push({
-      label: `${project}==${options.version}`,
-      available: async (signal) => {
-        const url = `${options.pypiIndex.replace(/\/+$/, "")}/${encodeURIComponent(project)}/`;
-        const page = await registryPage(url, "application/vnd.pypi.simple.v1+json", signal);
-        if (!page) return false;
-        const published = new Map(
-          PypiProjectSchema.parse(page.body).files.map((file) => [file.filename, file]),
-        );
-        for (const { name } of expected) {
-          const file = published.get(name);
-          if (!file) return false;
-          if (!file.hashes.sha256) throw new Error(`PyPI reports no SHA-256 for ${name}`);
-          records.set(name, {
-            digest: file.hashes.sha256,
-            url: new URL(file.url, page.url).href,
-          });
-        }
-        return true;
-      },
-    });
+  await mapConcurrent(
+    [...projects.values()],
+    async (expected) => {
+      const { ecosystem, project } = expected[0]!;
+      try {
+        if (ecosystem === "npm") await readNpmRecord(expected[0]!, options, records);
+        else await readPypiRecords(project, expected, options, records);
+      } catch (error) {
+        logger.warn(`registry lookup failed for ${project}: ${toError(error).message}`);
+      }
+    },
+    { concurrency: DEFAULT_PUBLICATION_CONCURRENCY },
+  );
+  const unserved = files.filter(({ name }) => !records.has(name)).map(({ name }) => name);
+  if (unserved.length) {
+    const message = `${unserved.length} files are not served by their registry yet: ${unserved.join(", ")}`;
+    if (!options.allowUnserved) throw new Error(`${message}. Run this again later.`);
+    logger.warn(`${message}; attaching the uploaded build artifacts`);
   }
-  await waitForPublications(probes);
   return records;
+}
+
+async function readNpmRecord(
+  file: PackageFile,
+  options: ReleaseAssetsOptions,
+  records: Map<string, RegistryFile>,
+): Promise<void> {
+  const url = `${options.npmRegistry.replace(/\/+$/, "")}/${encodeURIComponent(file.project)}`;
+  const page = await registryPage(url, "application/vnd.npm.install-v1+json");
+  const published = page && NpmPackumentSchema.parse(page.body).versions[options.version];
+  if (!published) return;
+  const { dist } = NpmVersionSchema.parse(published);
+  records.set(file.name, { digest: dist.integrity, url: new URL(dist.tarball, page.url).href });
+}
+
+async function readPypiRecords(
+  project: string,
+  expected: readonly PackageFile[],
+  options: ReleaseAssetsOptions,
+  records: Map<string, RegistryFile>,
+): Promise<void> {
+  const url = `${options.pypiIndex.replace(/\/+$/, "")}/${encodeURIComponent(project)}/`;
+  const page = await registryPage(url, "application/vnd.pypi.simple.v1+json");
+  if (!page) return;
+  const names = new Set(expected.map(({ name }) => name));
+  for (const { filename, hashes, url: href } of PypiProjectSchema.parse(page.body).files) {
+    if (!names.has(filename)) continue;
+    if (!hashes.sha256) throw new Error(`PyPI reports no SHA-256 for ${filename}`);
+    records.set(filename, { digest: hashes.sha256, url: new URL(href, page.url).href });
+  }
 }
 
 /** Read one registry document, or `undefined` while the registry does not have it. */
 async function registryPage(
   url: string,
   accept: string,
-  signal: AbortSignal,
 ): Promise<{ readonly body: unknown; readonly url: string } | undefined> {
-  const response = await fetch(url, { headers: { accept }, signal });
+  const response = await fetch(url, {
+    headers: { accept },
+    signal: AbortSignal.timeout(PUBLICATION_REQUEST_TIMEOUT_SECONDS * 1_000),
+  });
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`Registry lookup failed for ${url}: ${response.status}`);
   return { body: await response.json(), url: response.url || url };
 }
 
-/** Select the bytes that match the registry: the local file, or else a download. */
+/** Select the published bytes: the local file, or a download when the registry reports others. */
 async function verifiedAsset(
   file: PackageFile,
-  published: RegistryFile,
+  published: RegistryFile | undefined,
   scratch: string,
 ): Promise<ReleaseAsset> {
   const registryDigest = (bytes: Uint8Array): string =>
@@ -282,7 +296,7 @@ async function verifiedAsset(
       : createHash("sha256").update(bytes).digest("hex");
   let path = file.path;
   let bytes: Uint8Array = readFileSync(path);
-  if (registryDigest(bytes) !== published.digest) {
+  if (published && registryDigest(bytes) !== published.digest) {
     logger.warn(`${file.name} differs from the registry; attaching the registry file`);
     const response = await fetch(published.url, {
       signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),

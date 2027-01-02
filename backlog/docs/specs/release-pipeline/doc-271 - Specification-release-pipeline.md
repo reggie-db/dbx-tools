@@ -3,7 +3,7 @@ id: doc-271
 title: Specification - release-pipeline
 type: specification
 created_date: '2026-12-11T22:46:20Z'
-updated_date: '2027-01-02T18:48:09Z'
+updated_date: '2027-01-02T19:26:40Z'
 ---
 # release-pipeline Specification
 
@@ -79,7 +79,7 @@ Releases SHALL publish npm packages only to public npm and Python distributions 
 - **THEN** no package is uploaded from that machine, and the tag-triggered workflow publishes the release
 
 ### Requirement: GitHub release assets match the published files
-With `releaseAssets` enabled, `release-assets` SHALL run only after every selected publisher succeeds. It SHALL attach every public package file from the selected ecosystems and no other assets, preserving the original names and the exact bytes served by npm or PyPI. The release SHALL remain a draft until all asset names and digests match. The workflow MUST NOT replace or delete published assets.
+With `releaseAssets` enabled, `release-assets` SHALL run only after every selected publisher succeeds. It SHALL attach every public package file from the selected ecosystems and no other assets, preserving the original names and the exact bytes published to npm or PyPI. It MUST NOT wait for a registry to serve a version. The release SHALL remain a draft until all asset names and digests match. The workflow MUST NOT replace or delete published assets.
 
 #### Scenario: Publication is incomplete or disabled
 - **GIVEN** a tag with `--publish none` or a failed or skipped build or publisher for a selected ecosystem
@@ -90,6 +90,11 @@ With `releaseAssets` enabled, `release-assets` SHALL run only after every select
 - **GIVEN** every selected publisher succeeded and a build artifact differs from the npm `dist.integrity` SHA-512 or PyPI SHA-256 digest
 - **WHEN** the job prepares the draft
 - **THEN** it downloads and verifies the registry file before uploading it instead of the build artifact
+
+#### Scenario: A registry does not serve a published file yet
+- **GIVEN** every selected publisher succeeded and a registry does not serve a file
+- **WHEN** the job checks that registry once
+- **THEN** it attaches the build artifact from the first run attempt without waiting, and fails at once if a later attempt rebuilt the artifact
 
 #### Scenario: Recovery or backfill for an existing tag
 - **GIVEN** the original build artifacts or, after expiry, the registry files

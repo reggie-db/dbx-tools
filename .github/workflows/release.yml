@@ -107,6 +107,7 @@ jobs:
       contents: read
     outputs:
       release_version: ${{ steps.release.outputs.release_version }}
+      build_attempt: ${{ steps.release.outputs.build_attempt }}
     env:
       CI: "true"
       ONNXRUNTIME_NODE_INSTALL: skip
@@ -137,7 +138,9 @@ jobs:
         id: release
         env:
           RELEASE_VERSION: ${{ needs['validate-release'].outputs.release_version }}
-        run: echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+        run: |-
+          echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
         shell: bash
       - name: Build npm archives
         id: build_npm_archives
@@ -209,6 +212,7 @@ jobs:
       contents: read
     outputs:
       release_version: ${{ steps.release.outputs.release_version }}
+      build_attempt: ${{ steps.release.outputs.build_attempt }}
     env:
       CI: "true"
       ONNXRUNTIME_NODE_INSTALL: skip
@@ -247,7 +251,9 @@ jobs:
         id: release
         env:
           RELEASE_VERSION: ${{ needs['validate-release'].outputs.release_version }}
-        run: echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+        run: |-
+          echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
         shell: bash
       - name: Build Python distributions
         id: build_python_distributions
@@ -280,6 +286,7 @@ jobs:
       contents: read
     outputs:
       release_version: ${{ steps.release.outputs.release_version }}
+      build_attempt: ${{ steps.release.outputs.build_attempt }}
     env:
       CI: "true"
       ONNXRUNTIME_NODE_INSTALL: skip
@@ -320,7 +327,9 @@ jobs:
         id: release
         env:
           RELEASE_VERSION: ${{ needs['validate-release'].outputs.release_version }}
-        run: echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+        run: |-
+          echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
         shell: bash
       - name: Setup Node.js
         id: setup_node_js
@@ -435,15 +444,17 @@ jobs:
           RELEASE_TAG: ${{ needs['validate-release'].outputs.release_tag }}
           PUBLISH_NPM: ${{ needs['validate-release'].outputs.npm }}
           PUBLISH_PYPI: ${{ needs['validate-release'].outputs.pypi }}
+          FIRST_BUILD: ${{ (needs['validate-release'].outputs.npm != 'true' || needs['build-npm'].outputs.build_attempt == '1') && (needs['validate-release'].outputs.pypi != 'true' || needs['build-python'].outputs.build_attempt == '1') }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |-
-          directories=()
-          if [ "$PUBLISH_NPM" = "true" ]; then directories+=(--npm-directory .release/npm); fi
-          if [ "$PUBLISH_PYPI" = "true" ]; then directories+=(--pypi-directory .release/python); fi
-          bun .release/tools/release-assets.mjs --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" "${directories[@]}"
+          options=()
+          if [ "$PUBLISH_NPM" = "true" ]; then options+=(--npm-directory .release/npm); fi
+          if [ "$PUBLISH_PYPI" = "true" ]; then options+=(--pypi-directory .release/python); fi
+          if [ "$FIRST_BUILD" = "true" ]; then options+=(--allow-unserved); fi
+          bun .release/tools/release-assets.mjs --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" "${options[@]}"
         shell: bash
-    timeout-minutes: 30
+    timeout-minutes: 15
   publish-pypi-node-runtime:
     needs: build-python
     runs-on: ubuntu-latest

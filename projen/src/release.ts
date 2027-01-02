@@ -242,7 +242,8 @@ function releaseAssetToolSteps(): JobStep[] {
 /**
  * Attach the already published files to the GitHub release. An ecosystem that the
  * run selects must have succeeded in every registry job, because a failed build
- * leaves its publishers `skipped`.
+ * leaves its publishers `skipped`. Files from the first build are the ones the
+ * publishers uploaded, so the tool may attach them before a registry serves them.
  */
 function releaseAssetsJob(registryJobs: readonly string[]): Job {
   const pypiJobs = registryJobs.filter((name) => name.startsWith(PYPI_PUBLISH_JOB_PREFIX));
@@ -289,7 +290,7 @@ function releaseAssetsJob(registryJobs: readonly string[]): Job {
     needs: [RELEASE_VALIDATION_JOB, ...ecosystems.map(({ buildJob }) => buildJob), ...registryJobs],
     runsOn: ["ubuntu-latest"],
     permissions: { contents: JobPermission.WRITE },
-    timeoutMinutes: 30,
+    timeoutMinutes: 15,
     env: { CI: "true" },
     steps: [
       download("release-tools", ".release/tools"),
@@ -311,16 +312,23 @@ function releaseAssetsJob(registryJobs: readonly string[]): Job {
               `\${{ ${validation}.outputs.${flag} }}`,
             ]),
           ),
+          FIRST_BUILD: `\${{ ${ecosystems
+            .map(
+              ({ flag, buildJob }) =>
+                `(${validation}.outputs.${flag} != 'true' || needs['${buildJob}'].outputs.build_attempt == '1')`,
+            )
+            .join(" && ")} }}`,
           GH_TOKEN: "${{ github.token }}",
           GH_REPO: "${{ github.repository }}",
         },
         run: [
-          "directories=()",
+          "options=()",
           ...ecosystems.map(
             ({ variable, directoryOption }) =>
-              `if [ "$${variable}" = "true" ]; then directories+=(${directoryOption}); fi`,
+              `if [ "$${variable}" = "true" ]; then options+=(${directoryOption}); fi`,
           ),
-          'bun .release/tools/release-assets.mjs --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" "${directories[@]}"',
+          'if [ "$FIRST_BUILD" = "true" ]; then options+=(--allow-unserved); fi',
+          'bun .release/tools/release-assets.mjs --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" "${options[@]}"',
         ].join("\n"),
       },
     ],
@@ -461,6 +469,7 @@ function releaseArtifactBuildJob(
     },
     outputs: {
       release_version: { stepId: "release", outputName: "release_version" },
+      build_attempt: { stepId: "release", outputName: "build_attempt" },
     },
     steps: [
       ...releaseCheckoutSteps(project, `Checkout ${flag} release source`),
@@ -472,7 +481,10 @@ function releaseArtifactBuildJob(
         env: {
           RELEASE_VERSION: `\${{ needs['${RELEASE_VALIDATION_JOB}'].outputs.release_version }}`,
         },
-        run: 'echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"',
+        run: [
+          'echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"',
+          'echo "build_attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"',
+        ].join("\n"),
       },
       ...steps,
     ],

@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2027-01-02T18:41:58Z'
-updated_date: '2027-01-02T18:55:13Z'
+updated_date: '2027-01-02T19:27:59Z'
 labels:
   - release
   - projen
@@ -153,4 +153,8 @@ Shared contract (settled before splitting):
 - Dry run for v0.11.129 with the artifacts of run 53282685625, through the local package proxy: 54 npm archives and 4 Python files match the registry digests; it would create a draft, upload 58 files and publish. Nothing was written.
 - waitForPublications moved to projen/src/publications.ts, because importing the verify-publications task into a bundle also runs that task's main.
 - The user then allowed a patch release, which verifies the remaining criteria on a real tag.
+
+2027-01-02 release v0.11.130 (run 53342865579): both registries accepted every package, but release-assets failed after 20 minutes because npm still did not serve @dbx-tools/core@0.11.130. No GitHub release was created.
+- The user then required that workflows never wait for npm. This replaces the "wait for registry visibility" requirement above: the tool asks each registry once. The job attaches a file that a registry does not serve yet only from a first-attempt build (--allow-unserved), because those are the bytes the publisher uploaded. A rebuilt artifact fails at once.
+- Tests after the change: 66 passed in 6 release files; tsc, typecheck:tests, lint, format:check, docs checks and version:check passed. A dry run of the bundled tool with unserved files took 4 seconds.
 <!-- SECTION:NOTES:END -->

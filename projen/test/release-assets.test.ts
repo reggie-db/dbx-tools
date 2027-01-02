@@ -111,7 +111,7 @@ describe("GitHub release assets", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  const publish = (gh: GhRunner, overrides: { dryRun?: boolean } = {}) =>
+  const publish = (gh: GhRunner, overrides: { allowUnserved?: boolean; dryRun?: boolean } = {}) =>
     publishReleaseAssets({
       version: VERSION,
       tag: TAG,
@@ -145,6 +145,28 @@ describe("GitHub release assets", () => {
 
     assert.deepEqual(state.release!.assets.get(WHEEL), asset("wheel"));
     assert.ok(requested.includes(`https://index.invalid/files/${WHEEL}#sha256=${sha256("wheel")}`));
+  });
+
+  it("fails without waiting when a registry does not serve a file", async () => {
+    registry.delete(SDIST);
+    const { state, run } = fakeGh();
+
+    await assert.rejects(publish(run), new RegExp(`not served by their registry yet: ${SDIST}`));
+
+    assert.deepEqual(state.commands, []);
+    assert.equal(requested.length, 1);
+  });
+
+  it("attaches just published files that a registry does not serve yet", async () => {
+    registry.delete(SDIST);
+    writeFileSync(join(pypiDirectory, "fixture", WHEEL), "rebuilt");
+    const { state, run } = fakeGh();
+
+    await publish(run, { allowUnserved: true });
+
+    assert.deepEqual(state.release!.assets.get(SDIST), asset("sdist"));
+    assert.deepEqual(state.release!.assets.get(WHEEL), asset("wheel"));
+    assert.equal(requested.filter((url) => url.endsWith("/fixture-pkg/")).length, 1);
   });
 
   it("writes nothing when the registry download fails verification", async () => {

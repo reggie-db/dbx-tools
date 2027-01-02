@@ -130,6 +130,7 @@ state.
 - The root release task first runs the package README policy tests without generating or building documentation. Keep this fast preflight before release side effects, including when `--no-validation` skips the full validation suite.
 - When retrying after a release failure, use `--no-validation` if the full validation suite already passed for the same source and the intervening change is limited to the failed documentation, publication, or release-mechanics step. Run the focused failed gate before retrying; rerun full validation when product, runtime, generated source, dependency, or test inputs changed.
 - When an agent actively owns the release work and has the implementation context, have that agent write the release notes and pass them with `--release-notes-text` or `--release-notes-file`. Prefer the default release-note generator only when no active agent can provide reliable contextual notes.
+- Never make a workflow wait or poll for npm (or PyPI) to serve a published version. It takes an unpredictable time and can exceed any timeout. Use the publisher's success and the build artifact; verify registry visibility later with `release:verify-publications`.
 - Keep the detailed release transaction, publication, verification, release-note, and GitHub Actions behavior in [projen/README.md](projen/README.md#run-tasks-from-the-root) and the generated `release --help` reference.
 
 ## Debugging Agent Events And Latency
